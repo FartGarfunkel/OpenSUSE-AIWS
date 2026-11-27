@@ -113,16 +113,13 @@ noVNC: `http://127.0.0.1:6080/vnc.html?autoconnect=1&resize=scale`
 
 ## Install media for other machines
 
-**Ready USB image:** [GitHub Releases](https://github.com/FartGarfunkel/OpenSUSE-AIWS/releases)
+**Ready USB image:** [v0.1.0 Release](https://github.com/FartGarfunkel/OpenSUSE-AIWS/releases/tag/v0.1.0) (3.8 GiB, split for GitHub’s 2 GiB cap)
 
 ```bash
-# check
+cat aiws-0.1.0-live-x86_64.iso.part-* > aiws-0.1.0-live-x86_64.iso
 sha256sum -c aiws-0.1.0-live-x86_64.iso.sha256
-# write (replace /dev/sdX)
 sudo dd if=aiws-0.1.0-live-x86_64.iso of=/dev/sdX bs=4M status=progress conv=fsync
 ```
-
-If the ISO was split (GitHub 2 GiB cap): `cat aiws-*.iso.part-* > aiws-0.1.0-live-x86_64.iso`
 
 The **Install** ISO runs stock openSUSE first-boot and **asks for a username**. Wheel / ai-ops is passwordless for system commands. Live USB uses the `linux` session user.
 
