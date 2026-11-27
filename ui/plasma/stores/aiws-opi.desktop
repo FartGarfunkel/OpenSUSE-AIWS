@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=OPI
+GenericName=openSUSE Package Installer
+Comment=Search and install OBS, Packman and vendor packages
+Exec=/usr/local/bin/aiws-opi
+Icon=applications-system
+Terminal=false
+Categories=System;Settings;PackageManager;Utility;X-SuSE-Core-System;
+Keywords=opi;obs;packman;store;software;zypper;
+StartupNotify=true

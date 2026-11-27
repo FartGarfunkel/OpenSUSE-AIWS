@@ -1,0 +1,3 @@
+OLLAMA_HOST=127.0.0.1:11435
+OLLAMA_MODELS=/var/lib/aiws/models/ollama
+OLLAMA_ORIGINS=*

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=AIWS CPU HUD
+Exec=kitty --class aiws-cpu --title "[1] CPU / CORES (btop-hud | gov: performance)" --config /etc/xdg/kitty/hud.conf -e /usr/local/bin/aiws-hud cpu
+X-KDE-autostart-after=panel
+X-KDE-startup-notify=false
+OnlyShowIn=KDE;

@@ -1,0 +1,14 @@
+#!/bin/bash
+# Start-menu launcher for the Snap Store.
+export PATH=/usr/local/bin:/usr/bin:/bin:/snap/bin
+if command -v snap-store >/dev/null 2>&1; then
+  exec snap-store "$@"
+fi
+if [ -x /snap/bin/snap-store ]; then
+  exec /snap/bin/snap-store "$@"
+fi
+# Store snap not installed yet — open Discover (rpm/flatpak) rather than a dead icon.
+if command -v plasma-discover >/dev/null 2>&1; then
+  exec plasma-discover "$@"
+fi
+exec xdg-open "https://snapcraft.io/store"

@@ -1,0 +1,12 @@
+{
+    "KPackageStructure": "KWin/Decoration",
+    "KPlugin": {
+        "Authors": [
+            { "Name": "AIWS" }
+        ],
+        "Description": "1px geeko-green frames and compact dark titlebars matching the AIWS desktop mock",
+        "Id": "kwin4_decoration_qml_aiws",
+        "License": "GPL",
+        "Name": "AIWS Geeko"
+    }
+}

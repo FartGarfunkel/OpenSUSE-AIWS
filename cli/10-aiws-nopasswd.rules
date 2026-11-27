@@ -1,0 +1,7 @@
+// Local session: wheel and ai-ops never get a polkit password.
+polkit.addRule(function(action, subject) {
+    if (!subject.local) return;
+    if (subject.isInGroup("ai-ops") || subject.isInGroup("wheel")) {
+        return polkit.Result.YES;
+    }
+});

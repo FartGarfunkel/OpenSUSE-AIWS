@@ -1,0 +1,28 @@
+#!/bin/bash
+# PATH shim: run package/system tools as root with sudo -n (no password).
+# Real binaries stay in /usr/bin. This file is symlinked as zypper, rpm, etc.
+set -euo pipefail
+name="$(basename "$0")"
+real=""
+for c in "/usr/bin/$name" "/bin/$name" "/usr/sbin/$name" "/sbin/$name"; do
+  if [ -x "$c" ]; then
+    real="$c"
+    break
+  fi
+done
+if [ -z "$real" ]; then
+  echo "$name: command not found" >&2
+  exit 127
+fi
+if [ "$(id -u)" -eq 0 ]; then
+  exec "$real" "$@"
+fi
+# Keep user-session systemctl/journalctl as the user.
+if [ "$name" = systemctl ] || [ "$name" = journalctl ]; then
+  for a in "$@"; do
+    case "$a" in
+      --user|--user=*) exec "$real" "$@" ;;
+    esac
+  done
+fi
+exec sudo -n "$real" "$@"

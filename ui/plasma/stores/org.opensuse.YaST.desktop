@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=YaST
+GenericName=Administrator Settings
+Comment=openSUSE installer and system configuration
+Exec=/sbin/yast2
+Icon=yast-control-center
+Terminal=false
+Categories=Qt;KDE;System;Settings;PackageManager;X-SuSE-Core-System;
+Keywords=yast;software;store;admin;
+StartupNotify=true

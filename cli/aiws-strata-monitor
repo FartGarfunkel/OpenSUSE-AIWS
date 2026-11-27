@@ -1,0 +1,388 @@
+#!/usr/bin/env python3
+"""Desktop Shell Strata Monitor — live local inference, fits the pane."""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import signal
+import sys
+import time
+import urllib.error
+import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
+
+OLLAMA = os.environ.get("OLLAMA_HOST", "127.0.0.1:11435")
+ENGINE = os.environ.get("STRATA_URL", "http://127.0.0.1:8080")
+CORE = os.environ.get("AIWS_CORE_URL", "http://127.0.0.1:11433/status")
+
+G = "\033[38;2;140;224;50m"
+M = "\033[38;2;147;161;151m"
+W = "\033[38;2;230;237;232m"
+R = "\033[38;2;248;81;73m"
+C = "\033[38;2;88;166;255m"
+Y = "\033[38;2;227;179;65m"
+DIM = "\033[38;2;90;107;94m"
+RST = "\033[0m"
+BOLD = "\033[1m"
+HIDE = "\033[?25l"
+SHOW = "\033[?25h"
+ALT_ON = "\033[?1049h"
+ALT_OFF = "\033[?1049l"
+WRAP_OFF = "\033[?7l"
+WRAP_ON = "\033[?7h"
+HOME = "\033[H"
+CLEAR = "\033[2J"
+EL = "\033[K"
+TRACK = (18, 24, 20)
+GREEN = (140, 224, 50)
+_ANSI = re.compile(r"\033\[[0-9;]*m")
+
+
+def vislen(s: str) -> int:
+    return len(_ANSI.sub("", s))
+
+
+def vis_clip(s: str, width: int) -> str:
+    if width <= 0:
+        return RST
+    if vislen(s) <= width:
+        return s + " " * (width - vislen(s))
+    out: list[str] = []
+    vis = 0
+    i = 0
+    n = len(s)
+    while i < n and vis < width:
+        if s.startswith("\033[", i):
+            j = s.find("m", i)
+            if j != -1:
+                out.append(s[i : j + 1])
+                i = j + 1
+                continue
+        out.append(s[i])
+        vis += 1
+        i += 1
+    out.append(RST)
+    return "".join(out)
+
+
+def paint(lines: list[str], cols: int, rows: int) -> str:
+    cols = max(1, cols)
+    rows = max(1, rows)
+    out: list[str] = [HOME]
+    for i in range(rows):
+        ln = vis_clip(lines[i] if i < len(lines) else "", cols)
+        out.append(ln)
+        out.append(EL)
+        if i < rows - 1:
+            out.append("\n")
+    return "".join(out)
+
+
+def get_json(url: str, timeout: float = 1.2) -> dict | None:
+    try:
+        req = urllib.request.Request(url, headers={"Accept": "application/json"})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read().decode())
+    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError, ValueError):
+        return None
+
+
+def bar(frac: float, width: int) -> str:
+    width = max(1, width)
+    frac = max(0.0, min(1.0, frac))
+    n = min(width, max(0, int(round(frac * width))))
+    r, g, b = GREEN
+    tr, tg, tb = TRACK
+    return (
+        f"\033[48;2;{r};{g};{b}m{' ' * n}{RST}"
+        f"\033[48;2;{tr};{tg};{tb}m{' ' * (width - n)}{RST}"
+    )
+
+
+def bytes_h(n: float | int | None) -> str:
+    if not n:
+        return "—"
+    n = float(n)
+    if n >= 1024**3:
+        return f"{n / 1024**3:.2f} GiB"
+    if n >= 1024**2:
+        return f"{n / 1024**2:.0f} MiB"
+    return f"{n / 1024:.0f} KiB"
+
+
+def until_label(iso: str) -> str:
+    if not iso:
+        return ""
+    try:
+        t = datetime.fromisoformat(iso.replace("Z", "+00:00"))
+        sec = (t - datetime.now(timezone.utc)).total_seconds()
+        if sec < 0:
+            return "expiring"
+        if sec < 90:
+            return f"{int(sec)}s"
+        return f"{int(sec / 60)}m"
+    except Exception:
+        return ""
+
+
+def _stat_size(p: Path) -> int:
+    try:
+        return p.stat().st_size
+    except OSError:
+        return 0
+
+
+def _alnum(s: str) -> str:
+    return "".join(ch.lower() for ch in s if ch.isalnum())
+
+
+def scan_library() -> list[dict]:
+    """Every local weight: Ollama, catalog, LiteRT-LM, files, in-progress .part."""
+    rows: list[dict] = []
+    seen: set[str] = set()
+    inodes: set[tuple[int, int]] = set()
+
+    def add(name: str, size: int, kind: str, loaded: bool = False, partial: bool = False, path: Path | None = None) -> None:
+        key = (name or "").strip().lower()
+        if not key:
+            return
+        a = _alnum(key)
+        if path is not None and path.is_file():
+            try:
+                st = path.stat()
+                mark = (st.st_dev, st.st_ino)
+                if mark in inodes:
+                    return
+                inodes.add(mark)
+            except OSError:
+                pass
+        for s in seen:
+            sa = _alnum(s)
+            if a == sa or (len(a) > 8 and (a.startswith(sa) or sa.startswith(a))):
+                return
+        seen.add(key)
+        rows.append(
+            {"name": name, "size": size, "kind": kind, "loaded": loaded, "partial": partial}
+        )
+
+    tags = get_json(f"http://{OLLAMA}/api/tags") or {}
+    ps = get_json(f"http://{OLLAMA}/api/ps") or {}
+    running_names = {(m.get("name") or m.get("model") or "") for m in (ps.get("models") or [])}
+    for m in tags.get("models") or []:
+        name = m.get("name") or m.get("model") or "?"
+        add(name, int(m.get("size") or 0), "ollama", name in running_names)
+
+    litert_api = get_json("http://127.0.0.1:9379/v1/models") or {}
+    litert_live = {m.get("id") for m in (litert_api.get("data") or []) if m.get("id")}
+
+    for cat in (
+        Path("/var/lib/aiws/models/catalog.json"),
+        Path.home() / ".local/share/aiws/models/catalog.json",
+    ):
+        if not cat.is_file():
+            continue
+        try:
+            data = json.loads(cat.read_text())
+        except (OSError, json.JSONDecodeError):
+            continue
+        for m in data.get("models") or []:
+            ident = m.get("id") or "?"
+            path = Path(m.get("path") or "")
+            kind = m.get("backend") or m.get("format") or "file"
+            add(ident, _stat_size(path) if path.is_file() else 0, kind, ident in litert_live, path=path if path.is_file() else None)
+
+    files_root = Path("/var/lib/aiws/models/files")
+    if files_root.is_dir():
+        for p in files_root.rglob("*"):
+            if p.suffix.lower() == ".part":
+                add(p.name.replace(".part", ""), _stat_size(p), "download", partial=True, path=p)
+            elif p.suffix.lower() in (".gguf", ".litertlm", ".strata"):
+                kind = {".gguf": "gguf", ".litertlm": "litertlm", ".strata": "strata"}[p.suffix.lower()]
+                add(p.stem, _stat_size(p), kind, path=p)
+
+    litert_home = Path.home() / ".litert-lm/models"
+    if litert_home.is_dir():
+        for d in litert_home.iterdir():
+            if not d.is_dir():
+                continue
+            bundle = d / "model.litertlm"
+            add(d.name, _stat_size(bundle) if bundle.is_file() else 0, "litertlm", d.name in litert_live, path=bundle if bundle.is_file() else None)
+
+    rows.sort(key=lambda r: (not r["loaded"], r["name"].lower()))
+    return rows, running_names, litert_live
+
+
+def snapshot() -> dict:
+    ollama_ps = get_json(f"http://{OLLAMA}/api/ps")
+    ollama_tags = get_json(f"http://{OLLAMA}/api/tags")
+    engine = None
+    for path in ("/v1/models", "/health", "/status"):
+        engine = get_json(ENGINE.rstrip("/") + path)
+        if engine is not None:
+            break
+    core = get_json(CORE)
+    running = (ollama_ps or {}).get("models") or []
+    library, _rn, litert_live = scan_library()
+    ollama_up = ollama_tags is not None or ollama_ps is not None
+    engine_up = engine is not None
+    litert_ready = any(m.get("kind") == "litertlm" for m in library)
+    litert_up = bool(litert_live)
+    return {
+        "ollama_up": ollama_up,
+        "engine_up": engine_up,
+        "litert_ready": litert_ready,
+        "litert_up": litert_up,
+        "live": bool(running) or engine_up or litert_up,
+        "running": running,
+        "library": library,
+        "core": core or {},
+        "engine": engine,
+    }
+
+
+def frame(d: dict, cols: int, rows: int) -> list[str]:
+    w = max(16, cols)
+    live = d.get("live")
+    ollama_up = d.get("ollama_up")
+    engine_up = d.get("engine_up")
+    if live:
+        state = f"{G}{BOLD}LIVE{RST}  {DIM}local inference{RST}"
+    elif ollama_up:
+        state = f"{Y}{BOLD}IDLE{RST}  {DIM}nothing in RAM{RST}"
+    else:
+        state = f"{R}{BOLD}DOWN{RST}  {DIM}Ollama off{RST}"
+    rule = DIM + "─" * w + RST
+    lines = [
+        vis_clip(f"{G}{BOLD}STRATA{RST}  {state}", w),
+        vis_clip(rule, w),
+        vis_clip(
+            f"  {G + '●' if ollama_up else R + '●'}{RST} Ollama {DIM}{OLLAMA}{RST}"
+            f"   {G + '●' if engine_up else DIM + '○'}{RST} {DIM}engine{RST}"
+            f"   {(G if d.get('litert_up') else Y if d.get('litert_ready') else DIM) + '●'}{RST} {DIM}LiteRT{RST}",
+            w,
+        ),
+        "",
+    ]
+
+    running = d.get("running") or []
+    library = d.get("library") or []
+    litert_loaded = [m for m in library if m.get("loaded") and m.get("kind") == "litertlm"]
+    lines.append(vis_clip(f"{M}LOADED{RST}", w))
+    if running or litert_loaded:
+        for m in running[:3]:
+            name = m.get("name") or m.get("model") or "?"
+            size = bytes_h(m.get("size"))
+            vram = bytes_h(m.get("size_vram"))
+            det = m.get("details") or {}
+            fam = det.get("family") or det.get("parameter_size") or ""
+            ctx = m.get("context_length") or m.get("context") or ""
+            proc = m.get("processor") or ""
+            left = f"  {G}{name}{RST}"
+            right = "  ".join(x for x in (size, f"VRAM {vram}" if vram != "—" else "", fam) if x)
+            lines.append(vis_clip(f"{left}  {W}{right}{RST}", w))
+            meta = []
+            if proc:
+                meta.append(str(proc))
+            if ctx:
+                meta.append(f"ctx {ctx}")
+            until = until_label(str(m.get("expires_at") or ""))
+            if until:
+                meta.append(until)
+            if meta:
+                lines.append(vis_clip(f"  {DIM}{' · '.join(meta)}{RST}", w))
+            bw = max(4, w - 2)
+            frac = 1.0 if m.get("size") else 0.0
+            if m.get("size") and m.get("size_vram"):
+                frac = min(1.0, float(m["size_vram"]) / max(float(m["size"]), 1))
+            lines.append("  " + bar(frac, bw))
+        for m in litert_loaded[:2]:
+            lines.append(vis_clip(f"  {G}{m.get('name')}{RST}  {W}{bytes_h(m.get('size'))}{RST}  {DIM}LiteRT-LM{RST}", w))
+    else:
+        lines.append(vis_clip(f"  {DIM}idle — strata run loads a model{RST}", w))
+
+    core = d.get("core") or {}
+    ram = core.get("ram") or {}
+    sl = core.get("slice") or {}
+    if ram or sl:
+        lines.append("")
+        inf = ram.get("inference_max_bytes") or sl.get("memory_max") or 0
+        cur = sl.get("memory_current") or 0
+        lines.append(vis_clip(f"{M}AIWS CORE{RST}  {W}{bytes_h(cur)}{RST}{DIM}/{bytes_h(inf)}{RST}", w))
+        if inf:
+            lines.append("  " + bar(cur / inf, max(4, w - 2)))
+        psi = ((core.get("psi") or {}).get("memory") or {}).get("some_avg10")
+        cpu = ((core.get("psi") or {}).get("cpu") or {}).get("some_avg10")
+        if psi is not None or cpu is not None:
+            lines.append(
+                vis_clip(
+                    f"  {DIM}PSI{RST}  mem {W}{float(psi or 0):.2f}{RST}  cpu {C}{float(cpu or 0):.2f}{RST}",
+                    w,
+                )
+            )
+
+    used = len(lines)
+    room = max(0, rows - used - 2)
+    lines.append("")
+    lines.append(vis_clip(f"{M}LIBRARY{RST}  {DIM}{len(library)} on disk{RST}", w))
+    if not library:
+        lines.append(vis_clip(f"  {DIM}empty — strata download gemma-3n-E2B{RST}", w))
+    else:
+        for m in library[: max(1, room - 2)]:
+            name = m.get("name") or "?"
+            kind = m.get("kind") or ""
+            if m.get("partial"):
+                mark = f"{Y}↓{RST}"
+                size = f"{bytes_h(m.get('size'))} downloading"
+            elif m.get("loaded"):
+                mark = f"{G}●{RST}"
+                size = f"{bytes_h(m.get('size'))}  {kind}"
+            else:
+                mark = f"{DIM}○{RST}"
+                size = f"{bytes_h(m.get('size'))}  {kind}"
+            lines.append(vis_clip(f"  {mark} {W}{name}{RST}  {DIM}{size}{RST}", w))
+    return lines
+
+
+def main() -> int:
+    running = True
+    dirty = True
+
+    def stop(*_a):
+        nonlocal running
+        running = False
+
+    def winch(*_a):
+        nonlocal dirty
+        dirty = True
+
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+    signal.signal(signal.SIGWINCH, winch)
+    sys.stdout.write(ALT_ON + HIDE + WRAP_OFF + CLEAR)
+    sys.stdout.flush()
+    try:
+        while running:
+            cols, rows = shutil.get_terminal_size((56, 18))
+            cols = max(16, cols - 1)
+            rows = max(6, rows)
+            if dirty:
+                sys.stdout.write(CLEAR)
+                dirty = False
+            body = paint(frame(snapshot(), cols, rows), cols, rows)
+            sys.stdout.write(body)
+            sys.stdout.flush()
+            for _ in range(10):
+                if not running or dirty:
+                    break
+                time.sleep(0.1)
+    finally:
+        sys.stdout.write(WRAP_ON + SHOW + ALT_OFF + RST)
+        sys.stdout.flush()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,582 @@
+#!/usr/bin/env python3
+"""Local Strata agent: chat with a real shell (passwordless sudo)."""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import urllib.request
+
+G = "\033[38;2;140;224;50m"
+M = "\033[38;2;147;161;151m"
+DIM = "\033[38;2;90;107;94m"
+R = "\033[38;2;248;81;73m"
+RST = "\033[0m"
+BOLD = "\033[1m"
+
+OLLAMA = os.environ.get("AIWS_OLLAMA_HOST") or "127.0.0.1:11435"
+if OLLAMA.endswith(":11434"):
+    OLLAMA = "127.0.0.1:11435"
+DEFAULT_MODEL = os.environ.get("AIWS_LOCAL_MODEL", "qwen2.5:1.5b")
+SYSTEM = """You are the system agent on AIWS (openSUSE Tumbleweed).
+You have FULL access: shell, sudo (no password), web search, HTTP fetch, files, packages.
+When the user wants work done, CALL A TOOL. Do not only describe commands.
+- run_shell: any bash (zypper -n in PKG, zypper -n dup, rpm, systemctl, git, curl, …)
+- web_search: look up current facts, packages, errors, docs
+- http_fetch: GET a URL and read the page
+After tools return, summarize briefly.
+"""
+TOOLS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "run_shell",
+            "description": "Run any bash command. sudo is passwordless. Full system access.",
+            "parameters": {
+                "type": "object",
+                "properties": {"command": {"type": "string"}},
+                "required": ["command"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "web_search",
+            "description": "Search the public web. Use for docs, errors, package names, news.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string"},
+                    "n": {"type": "integer", "description": "max results, default 5"},
+                },
+                "required": ["query"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "http_fetch",
+            "description": "HTTP GET a URL and return text (html/json/plain).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "url": {"type": "string"},
+                },
+                "required": ["url"],
+            },
+        },
+    },
+]
+
+
+def chat(model: str, messages: list, on_token=None) -> dict:
+    """Stream tokens so the user sees the model working; keep tool_calls."""
+    body = json.dumps(
+        {"model": model, "messages": messages, "tools": TOOLS, "stream": True}
+    ).encode()
+    req = urllib.request.Request(
+        f"http://{OLLAMA}/api/chat",
+        data=body,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    acc: dict = {"role": "assistant", "content": "", "tool_calls": []}
+    printed = False
+    with urllib.request.urlopen(req, timeout=300) as r:
+        for raw in r:
+            line = raw.decode("utf-8", "replace").strip()
+            if not line:
+                continue
+            try:
+                obj = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            msg = obj.get("message") or {}
+            chunk = msg.get("content") or ""
+            if chunk:
+                if on_token:
+                    on_token(chunk)
+                else:
+                    sys.stdout.write(chunk)
+                    sys.stdout.flush()
+                acc["content"] += chunk
+                printed = True
+            for tc in msg.get("tool_calls") or []:
+                acc["tool_calls"].append(tc)
+            if obj.get("done"):
+                break
+    if printed and not on_token:
+        sys.stdout.write("\n")
+        sys.stdout.flush()
+    return {"message": acc}
+
+
+UA = "AIWS-strata/1.0"
+
+
+def http_get(url: str, timeout: int = 20) -> str:
+    req = urllib.request.Request(url, headers={"User-Agent": UA})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        raw = r.read(400_000)
+        ctype = r.headers.get("Content-Type", "")
+    if "charset=" in ctype.lower():
+        enc = ctype.split("charset=", 1)[-1].split(";")[0].strip() or "utf-8"
+    else:
+        enc = "utf-8"
+    return raw.decode(enc, "replace")
+
+
+def web_search(query: str, n: int = 5) -> str:
+    n = max(1, min(int(n or 5), 8))
+    lines = [f"search: {query}"]
+    try:
+        import urllib.parse
+
+        q = urllib.parse.quote_plus(query)
+        wiki = http_get(
+            f"https://en.wikipedia.org/w/api.php?action=opensearch&search={q}&limit={n}&namespace=0&format=json"
+        )
+        data = json.loads(wiki)
+        titles, descs, urls = data[1], data[2], data[3]
+        for t, d, u in zip(titles, descs, urls):
+            lines.append(f"- {t}: {d} {u}".strip())
+    except Exception as e:
+        lines.append(f"(wikipedia: {e})")
+    try:
+        import urllib.parse
+
+        q = urllib.parse.quote_plus(query)
+        html = http_get(f"https://html.duckduckgo.com/html/?q={q}")
+        hrefs = re.findall(r'uddg=([^"&]+)', html)
+        titles = re.findall(r'class="result__a"[^>]*>(.*?)</a>', html, re.S)
+        seen = set()
+        count = 0
+        for href, title in zip(hrefs, titles):
+            try:
+                url = urllib.parse.unquote(href)
+            except Exception:
+                url = href
+            if "duckduckgo.com" in url or url in seen:
+                continue
+            seen.add(url)
+            title = re.sub(r"<[^>]+>", "", title)
+            title = re.sub(r"\s+", " ", title).strip()
+            lines.append(f"- {title} {url}")
+            count += 1
+            if count >= n:
+                break
+    except Exception as e:
+        lines.append(f"(duckduckgo: {e})")
+    return "\n".join(lines) if len(lines) > 1 else f"no results for {query}"
+
+
+def http_fetch(url: str) -> str:
+    url = url.strip()
+    if not url.startswith(("http://", "https://")):
+        url = "https://" + url
+    print(f"GET {url}", flush=True)
+    text = http_get(url)
+    text = re.sub(r"<script[\s\S]*?</script>", " ", text, flags=re.I)
+    text = re.sub(r"<style[\s\S]*?</style>", " ", text, flags=re.I)
+    text = re.sub(r"<[^>]+>", " ", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    if len(text) > 12000:
+        text = text[:12000] + "…"
+    return text or "(empty page)"
+
+
+_TTY = None
+_INTERACTIVE = {
+    "vim", "nvim", "vi", "less", "more", "nano", "htop", "btop", "top",
+    "console", "konsole", "kitty", "fish", "bash", "zsh", "tmux", "screen",
+}
+
+
+def save_tty() -> None:
+    global _TTY
+    try:
+        import termios
+
+        _TTY = termios.tcgetattr(sys.stdin.fileno())
+    except Exception:
+        _TTY = None
+
+
+def restore_tty() -> None:
+    if sys.stdin.isatty():
+        try:
+            import termios
+
+            if _TTY is not None:
+                termios.tcsetattr(sys.stdin.fileno(), termios.TCSADRAIN, _TTY)
+                return
+        except Exception:
+            pass
+        subprocess.run(
+            ["stty", "sane"],
+            stdin=sys.stdin,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+
+
+def polish_cmd(command: str) -> str:
+    """Keep zypper from waiting on [yes]; refuse full-screen apps that steal the TTY."""
+    s = command.strip()
+    first = s.split()[0] if s else ""
+    if first in _INTERACTIVE or first in ("sudo",) and len(s.split()) > 1 and s.split()[1] in _INTERACTIVE:
+        raise ValueError(
+            f"{first} is an interactive app and would freeze this chat. "
+            "Use the Start menu / a new kitty tab, or a non-interactive command."
+        )
+    parts = s.split()
+    # sudo zypper dup  →  sudo zypper -n dup
+    try:
+        zi = next(i for i, p in enumerate(parts) if p == "zypper" or p.endswith("/zypper"))
+        flags = set(parts)
+        if "-n" not in flags and "--non-interactive" not in flags:
+            parts.insert(zi + 1, "-n")
+            s = " ".join(parts)
+    except StopIteration:
+        pass
+    return s
+
+
+def run_shell(command: str) -> str:
+    command = command.strip()
+    if not command:
+        return "empty command"
+    try:
+        command = polish_cmd(command)
+    except ValueError as e:
+        print(str(e), flush=True)
+        return str(e)
+    print(f"{G}⚙{RST}  {command}", flush=True)
+    argv = ["bash", "-lc", command]
+    if shutil.which("stdbuf"):
+        argv = ["stdbuf", "-oL", "-eL", *argv]
+    p = subprocess.Popen(
+        argv,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        bufsize=1,
+    )
+    chunks: list[str] = []
+    try:
+        assert p.stdout is not None
+        for line in p.stdout:
+            print(line, end="", flush=True)
+            chunks.append(line)
+            if len(chunks) > 4000:
+                chunks = chunks[-2000:]
+        p.wait(timeout=3600)
+    except KeyboardInterrupt:
+        p.terminate()
+        try:
+            p.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            p.kill()
+        print("\n^C", flush=True)
+    except subprocess.TimeoutExpired:
+        p.kill()
+        print("\n(command timed out)", flush=True)
+    finally:
+        restore_tty()
+    code = p.returncode if p.returncode is not None else -1
+    mark = f"{G}✓{RST}" if code == 0 else f"{R}✗{RST}"
+    print(f"{mark}  exit {code}", flush=True)
+    body = "".join(chunks)
+    if len(body) > 8000:
+        body = body[:4000] + "\n…\n" + body[-2000:]
+    return f"exit {code}\n{body}"
+
+
+def extract_calls(msg: dict) -> list[tuple[str, dict]]:
+    """Official tool_calls plus what small Qwen models write as text."""
+    cmds: list[tuple[str, dict]] = []
+    for tc in msg.get("tool_calls") or []:
+        fn = tc.get("function") or {}
+        name = fn.get("name") or ""
+        raw = fn.get("arguments") or "{}"
+        if isinstance(raw, str):
+            try:
+                raw = json.loads(raw)
+            except json.JSONDecodeError:
+                raw = {"command": raw, "query": raw, "url": raw}
+        if not isinstance(raw, dict):
+            raw = {}
+        cmds.append((name, raw))
+    text = msg.get("content") or ""
+    for m in re.finditer(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", text, re.S):
+        try:
+            obj = json.loads(m.group(1))
+            args = obj.get("arguments") or {}
+            if isinstance(args, str):
+                args = json.loads(args)
+            cmds.append((obj.get("name") or "run_shell", args if isinstance(args, dict) else {}))
+        except json.JSONDecodeError:
+            pass
+    for m in re.finditer(r"```(?:bash|sh|shell)?\n(.*?)```", text, re.S):
+        block = m.group(1).strip()
+        if block and not block.startswith("#"):
+            cmds.append(("run_shell", {"command": block.splitlines()[0]}))
+    for m in re.finditer(r"run_shell\(\s*[\"'](.+?)[\"']\s*\)", text):
+        cmds.append(("run_shell", {"command": m.group(1)}))
+    out = []
+    seen = set()
+    for item in cmds:
+        key = repr(item)
+        if key not in seen:
+            seen.add(key)
+            out.append(item)
+    return out
+
+
+def wants_action(prompt: str) -> bool:
+    p = prompt.lower()
+    keys = (
+        "run ", "install", "zypper", "dup", "update", "whoami", "rpm ",
+        "systemctl", "reboot", "start ", "stop ", "enable", "disable",
+        "download", "pull", "remove", "uninstall", "execute", "command",
+        "shell", "sudo", "search", "look up", "google", "web", "http",
+    )
+    return any(k in p for k in keys)
+
+
+def ensure_model(model: str) -> str:
+    try:
+        req = urllib.request.Request(f"http://{OLLAMA}/api/tags", method="GET")
+        with urllib.request.urlopen(req, timeout=10) as r:
+            tags = json.loads(r.read().decode())
+        names = [t.get("name", "") for t in tags.get("models") or []]
+        for n in names:
+            if n == model or n.startswith(model):
+                return n
+    except Exception:
+        pass
+    print(f"pulling {model}…", flush=True)
+    p = subprocess.run(["ollama", "pull", model], env={**os.environ, "OLLAMA_HOST": OLLAMA})
+    if p.returncode != 0:
+        sys.exit(f"could not pull {model}")
+    return model
+
+
+def turn(messages: list, model: str, prompt: str) -> None:
+    messages.append({"role": "user", "content": prompt})
+    forced = False
+    for _ in range(8):
+        print(f"{DIM}…{RST}", end="\r", flush=True)
+        data = chat(model, messages)
+        msg = data.get("message") or {}
+        messages.append(msg)
+        cmds = extract_calls(msg)
+        if not cmds and wants_action(prompt) and not forced:
+            forced = True
+            messages.append(
+                {
+                    "role": "user",
+                    "content": "You did not call a tool. Call run_shell, web_search, or http_fetch now.",
+                }
+            )
+            continue
+        if not cmds:
+            text = (msg.get("content") or "").strip()
+            if text:
+                text = re.sub(r"<tool_call>.*?</tool_call>", "", text, flags=re.S).strip()
+            if text:
+                print(text, flush=True)
+            elif wants_action(prompt):
+                print("(no tool call — prefix with ! for a raw command, e.g.  !whoami)", flush=True)
+            return
+        for name, args in cmds:
+            if name == "web_search":
+                q = str(args.get("query") or args.get("command") or "")
+                print(f"search {q}", flush=True)
+                result = web_search(q, args.get("n") or 5)
+                print(result[:1500], flush=True)
+            elif name == "http_fetch":
+                result = http_fetch(str(args.get("url") or args.get("command") or ""))
+                print(result[:800], flush=True)
+            else:
+                result = run_shell(str(args.get("command") or args.get("query") or ""))
+            messages.append({"role": "tool", "content": result, "tool_name": name})
+    print("(stopped after too many tool rounds)")
+
+
+BANG = ""  # command catalog lives in Strata Monitor
+
+
+def list_models() -> list[str]:
+    try:
+        req = urllib.request.Request(f"http://{OLLAMA}/api/tags", method="GET")
+        with urllib.request.urlopen(req, timeout=10) as r:
+            tags = json.loads(r.read().decode())
+        return [t.get("name", "") for t in tags.get("models") or [] if t.get("name")]
+    except Exception:
+        return []
+
+
+def remember_cmd(messages: list, cmd: str, result: str, save: bool) -> None:
+    """Ch: shell output goes into the chat so the model can talk about it."""
+    if not save:
+        return
+    messages.append(
+        {
+            "role": "user",
+            "content": f"The user executed `{cmd}` and here is the output:\n---\n{result[-6000:]}\n---",
+        }
+    )
+    messages.append({"role": "assistant", "content": "Command finished."})
+
+
+def bang_split(line: str) -> tuple[str, str, bool]:
+    """Return (kind, rest, save_history). kind is x, w, s, m, c, help, or raw."""
+    save = True
+    s = line
+    if s.startswith("!!"):
+        save = False
+        s = "!" + s[2:]
+    if s.startswith("!x "):
+        return "x", s[3:].strip(), save
+    if s.startswith("!w "):
+        return "w", s[3:].strip(), save
+    if s.startswith("!s "):
+        rest = s[3:].strip()
+        kind = "s" if rest.startswith("http") else "w"
+        return kind, rest, save
+    if s.startswith("!m"):
+        return "m", s[2:].strip(), save
+    if s in ("!c", "!clear", "/clear"):
+        return "c", "", save
+    if s in ("!h", "!help", "/help"):
+        return "help", "", save
+    if s.startswith("/model"):
+        return "m", s[6:].strip(), save
+    if s in ("/compact",):
+        return "compact", "", save
+    if s in ("/stop",):
+        return "stop", "", save
+    if s in ("/status",):
+        return "status", "", save
+    if s.startswith("!"):
+        return "x", s[1:].lstrip(), save
+    return "", line, save
+
+
+def repl(model: str) -> int:
+    try:
+        import readline  # noqa: F401  — Ch-style up-arrow history
+
+        readline.parse_and_bind("tab: complete")
+    except Exception:
+        pass
+    model = ensure_model(model)
+    save_tty()
+    print(f"{G}{BOLD}strata{RST}  {M}{model}{RST}  {DIM}bypass · local{RST}")
+    messages = [{"role": "system", "content": SYSTEM}]
+    prompt = f"{G}>{RST} "
+    while True:
+        restore_tty()
+        try:
+            line = input(prompt).strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            break
+        if not line:
+            continue
+        if line in ("/bye", "/exit", "/quit"):
+            break
+        try:
+            kind, rest, save = bang_split(line)
+            if kind == "help":
+                continue
+            if kind == "compact":
+                keep = [messages[0]]
+                tail = [m for m in messages[1:] if m.get("role") in ("user", "assistant")][-6:]
+                messages[:] = keep + tail
+                print(f"{DIM}compacted{RST}")
+                continue
+            if kind == "stop":
+                subprocess.run(["strata", "stop"], check=False)
+                continue
+            if kind == "status":
+                print(f"{model}  ollama {OLLAMA}  tools on")
+                continue
+            if kind == "c":
+                messages = [{"role": "system", "content": SYSTEM}]
+                print("chat cleared")
+                continue
+            if kind == "m":
+                if not rest:
+                    for n in list_models():
+                        print((" *" if n == model else "  "), n)
+                else:
+                    names = list_models()
+                    hit = next((n for n in names if n == rest or n.startswith(rest)), None)
+                    if hit:
+                        model = hit
+                        print("model", model)
+                    else:
+                        print("unknown model; try !m")
+                continue
+            if kind == "w":
+                result = web_search(rest)
+                print(result, flush=True)
+                remember_cmd(messages, f"!w {rest}", result, save)
+                continue
+            if kind == "s":
+                result = http_fetch(rest)
+                print(result[:2000], flush=True)
+                remember_cmd(messages, f"!s {rest}", result, save)
+                continue
+            if kind == "x":
+                result = run_shell(rest)
+                remember_cmd(messages, rest, result, save)
+                continue
+            turn(messages, model, line)
+        except Exception as e:
+            print("error:", e, file=sys.stderr)
+            restore_tty()
+    restore_tty()
+    return 0
+
+
+def main(argv: list[str]) -> int:
+    chat_mode = False
+    model = DEFAULT_MODEL
+    args: list[str] = []
+    i = 0
+    while i < len(argv):
+        if argv[i] in ("--model", "-m") and i + 1 < len(argv):
+            model = argv[i + 1]
+            i += 2
+            continue
+        if argv[i] in ("--chat", "--repl"):
+            chat_mode = True
+            i += 1
+            continue
+        if argv[i] in ("-h", "--help"):
+            print("strata run                 chat with a live shell")
+            print("strata do \"install fortune-mod with zypper -n\"")
+            print("In chat, !whoami runs a command immediately.")
+            return 0
+        args.append(argv[i])
+        i += 1
+    prompt = " ".join(args).strip()
+    if chat_mode or not prompt:
+        return repl(model)
+    model = ensure_model(model)
+    messages = [{"role": "system", "content": SYSTEM}]
+    turn(messages, model, prompt)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

@@ -1,0 +1,19 @@
+<!DOCTYPE Menu PUBLIC "-//freedesktop//DTD Menu 1.0//EN"
+ "http://www.freedesktop.org/standards/menu-spec/1.0/menu.dtd">
+<Menu>
+  <Name>Applications</Name>
+  <Menu>
+    <Name>Software</Name>
+    <Directory>aiws-software.directory</Directory>
+    <Include>
+      <Category>PackageManager</Category>
+      <Filename>org.kde.discover.desktop</Filename>
+      <Filename>org.opensuse.YaST.desktop</Filename>
+      <Filename>aiws-yast-software.desktop</Filename>
+      <Filename>it.mijorus.gearlever.desktop</Filename>
+      <Filename>aiws-opi.desktop</Filename>
+      <Filename>aiws-flathub.desktop</Filename>
+      <Filename>aiws-snap-store.desktop</Filename>
+    </Include>
+  </Menu>
+</Menu>

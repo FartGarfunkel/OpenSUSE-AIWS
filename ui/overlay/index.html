@@ -1,0 +1,1036 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>openSUSE 13.1 / Plasma Hybrid Geeko AI Desktop (btop/htop Telemetry)</title>
+<style>
+  :root {
+    --bg-dark: #0e120f;
+    --panel-top: #1d241f;
+    --panel-bottom: #0f1411;
+    --border-highlight: rgba(140, 224, 50, 0.38);
+    --geeko-green: #8ce032;
+    --geeko-mid: #5ea31c;
+    --geeko-glow: rgba(140, 224, 50, 0.25);
+    --text-main: #e6ede8;
+    --text-muted: #93a197;
+    --danger: #f85149;
+    --warn: #e3b341;
+    --cyan: #58a6ff;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+
+  body {
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    font-family: 'Noto Sans', 'Segoe UI', system-ui, sans-serif;
+    background-color: #0b0e0c;
+    background-image: url('wallpaper.png');
+    background-size: cover;
+    background-position: center bottom;
+    background-size: cover;
+    background-position: center bottom;
+    background-repeat: no-repeat;
+    color: var(--text-main);
+    position: relative;
+  }
+
+  .desktop-terminal {
+    position: absolute;
+    top: 14px;
+    left: 14px;
+    width: calc(100vw - 455px);
+    height: calc(100vh - 74px);
+    background: rgba(11, 15, 12, 0.68);
+    border: 1px solid rgba(140, 224, 50, 0.28);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.06), 0 8px 32px rgba(0,0,0,0.65);
+    border-radius: 4px;
+    backdrop-filter: blur(4px);
+    display: flex;
+    flex-direction: column;
+    z-index: 1;
+  }
+
+  .terminal-header {
+    padding: 6px 12px;
+    background: linear-gradient(180deg, rgba(33, 42, 36, 0.88), rgba(20, 26, 22, 0.88));
+    border-bottom: 1px solid rgba(140, 224, 50, 0.25);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+
+  .terminal-badge {
+    background: rgba(140, 224, 50, 0.14);
+    color: var(--geeko-green);
+    border: 1px solid var(--geeko-mid);
+    padding: 1px 7px;
+    border-radius: 3px;
+    font-weight: 600;
+    font-size: 10px;
+  }
+
+  .terminal-body {
+    flex: 1;
+    padding: 12px;
+    font-family: 'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
+    font-size: 12.5px;
+    line-height: 1.48;
+    overflow-y: auto;
+    user-select: text;
+    cursor: text;
+  }
+
+  .terminal-body iframe { width: 100%; height: 100%; border: 0; background: transparent; }
+  .term-line { margin-bottom: 4px; white-space: pre-wrap; word-break: break-word; }
+  .prompt-user { color: var(--geeko-green); font-weight: bold; }
+  .prompt-path { color: var(--cyan); }
+  .prompt-root { color: var(--danger); font-weight: bold; }
+
+  .term-input-row { display: flex; align-items: center; margin-top: 4px; }
+  #term-input {
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--text-main);
+    font-family: inherit;
+    font-size: 12.5px;
+    flex: 1;
+    margin-left: 8px;
+  }
+
+  /* Detailed btop/htop Style Right-Side Widgets */
+  .widget {
+    position: absolute;
+    width: 415px;
+    background: linear-gradient(180deg, rgba(16, 21, 18, 0.90), rgba(10, 14, 11, 0.94));
+    border: 1px solid rgba(140, 224, 50, 0.38);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.07), 0 8px 26px rgba(0, 0, 0, 0.72);
+    border-radius: 4px;
+    backdrop-filter: blur(7px);
+    z-index: 4;
+    overflow: hidden;
+    font-family: 'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
+  }
+
+  .widget-header {
+    padding: 5px 10px;
+    background: linear-gradient(180deg, rgba(36, 47, 40, 0.94), rgba(20, 27, 22, 0.94));
+    border-bottom: 1px solid rgba(140, 224, 50, 0.28);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    cursor: grab;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    color: var(--geeko-green);
+  }
+
+  .widget-header:active { cursor: grabbing; }
+  .widget-content { padding: 8px 10px; font-size: 11px; }
+
+  .btop-sub {
+    display: flex;
+    justify-content: space-between;
+    color: var(--text-muted);
+    font-size: 10px;
+    margin-bottom: 5px;
+    border-bottom: 1px dashed rgba(255,255,255,0.08);
+    padding-bottom: 4px;
+  }
+
+  /* Per-Core htop/btop Grid */
+  .core-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 3px 10px;
+    margin-bottom: 7px;
+  }
+
+  .core-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 10px;
+  }
+
+  .core-id { color: var(--geeko-green); width: 22px; }
+  .core-meter {
+    flex: 1;
+    height: 7px;
+    background: #070a08;
+    border: 1px solid rgba(255,255,255,0.08);
+    display: flex;
+    overflow: hidden;
+  }
+
+  .seg-usr { background: #8ce032; height: 100%; transition: width 0.35s; }
+  .seg-sys { background: #f85149; height: 100%; transition: width 0.35s; }
+  .seg-io  { background: #58a6ff; height: 100%; transition: width 0.35s; }
+  .core-val { width: 32px; text-align: right; color: var(--text-main); }
+
+  /* Braille/Sparkline Graph Canvas */
+  .spark-box {
+    width: 100%;
+    height: 36px;
+    background: #070a08;
+    border: 1px solid rgba(140, 224, 50, 0.22);
+    margin-bottom: 6px;
+    position: relative;
+  }
+
+  .spark-label {
+    position: absolute;
+    top: 2px;
+    left: 5px;
+    font-size: 9px;
+    color: rgba(230, 237, 232, 0.65);
+    pointer-events: none;
+  }
+
+  /* Segmented Memory / VRAM Bars */
+  .mem-row { margin-bottom: 5px; }
+  .mem-head { display: flex; justify-content: space-between; font-size: 10px; margin-bottom: 2px; }
+  .mem-bar {
+    width: 100%;
+    height: 8px;
+    background: #070a08;
+    border: 1px solid rgba(255,255,255,0.1);
+    display: flex;
+  }
+
+  .legend-row {
+    display: flex;
+    gap: 10px;
+    font-size: 9.5px;
+    color: var(--text-muted);
+    margin-bottom: 4px;
+  }
+
+  .dot { display: inline-block; width: 7px; height: 7px; margin-right: 3px; }
+
+  /* Live Process Table (htop/btop style) */
+  .proc-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 10px;
+  }
+
+  .proc-table th {
+    text-align: left;
+    color: var(--geeko-green);
+    border-bottom: 1px solid rgba(140, 224, 50, 0.28);
+    padding: 2px 3px;
+    font-weight: 700;
+  }
+
+  .proc-table td {
+    padding: 2.5px 3px;
+    border-bottom: 1px solid rgba(255,255,255,0.04);
+    color: #d6e0d9;
+  }
+
+  .proc-table tr:hover td { background: rgba(140, 224, 50, 0.12); }
+
+  .pill-btn {
+    background: linear-gradient(180deg, rgba(140, 224, 50, 0.22), rgba(94, 163, 28, 0.15));
+    border: 1px solid var(--geeko-mid);
+    color: var(--geeko-green);
+    padding: 4px 8px;
+    border-radius: 3px;
+    font-family: inherit;
+    font-size: 10.5px;
+    font-weight: 700;
+    cursor: pointer;
+    width: 100%;
+    margin-top: 4px;
+  }
+
+  .pill-btn:hover { background: var(--geeko-green); color: #0c100d; }
+  .pill-btn.active { background: var(--danger); border-color: var(--danger); color: #fff; }
+
+  /* Floating Windows */
+  .floating-window {
+    position: absolute;
+    width: 480px;
+    background: rgba(20, 25, 22, 0.96);
+    border: 1px solid var(--geeko-mid);
+    box-shadow: 0 14px 36px rgba(0,0,0,0.85);
+    border-radius: 4px;
+    z-index: 12;
+    display: none;
+    flex-direction: column;
+  }
+
+  .floating-window.visible { display: flex; }
+
+  .win-titlebar {
+    padding: 6px 10px;
+    background: linear-gradient(180deg, #2b362f, #1a211c);
+    border-bottom: 1px solid rgba(140, 224, 50, 0.3);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    cursor: grab;
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .win-controls button {
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.15);
+    color: var(--text-main);
+    width: 20px;
+    height: 20px;
+    border-radius: 3px;
+    cursor: pointer;
+    font-size: 11px;
+    margin-left: 4px;
+  }
+
+  .win-controls button:hover { background: var(--geeko-green); color: #000; }
+  .win-body { padding: 14px; font-size: 12.5px; line-height: 1.5; color: #cfd8d2; }
+
+  /* Hybrid openSUSE 13.1 + KDE Plasma Bottom Panel */
+  .plasma-panel {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: 44px;
+    background: linear-gradient(180deg, rgba(29, 36, 31, 0.95) 0%, rgba(15, 20, 17, 0.97) 100%);
+    border-top: 1px solid var(--border-highlight);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.09), 0 -4px 16px rgba(0,0,0,0.75);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 6px;
+    z-index: 25;
+    backdrop-filter: blur(10px);
+  }
+
+  .panel-section { display: flex; align-items: center; gap: 6px; height: 100%; }
+
+  .geeko-start-btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 34px;
+    padding: 0 11px;
+    background: linear-gradient(180deg, rgba(140, 224, 50, 0.18), rgba(75, 131, 19, 0.12));
+    border: 1px solid rgba(140, 224, 50, 0.45);
+    border-radius: 4px;
+    color: var(--text-main);
+    font-weight: 700;
+    font-size: 12.5px;
+    cursor: pointer;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.12);
+  }
+
+  .geeko-start-btn:hover, .geeko-start-btn.open {
+    background: linear-gradient(180deg, #8ce032, #63a81e);
+    color: #0b0f0c;
+    box-shadow: 0 0 14px var(--geeko-glow);
+  }
+
+  .start-logo-img {
+    width: 24px;
+    height: 24px;
+    object-fit: contain;
+    filter: drop-shadow(0 1px 2px rgba(0,0,0,0.6));
+  }
+
+  .panel-sep { width: 1px; height: 24px; background: rgba(255,255,255,0.12); margin: 0 2px; }
+
+  .quick-icon {
+    width: 32px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 15px;
+    border: 1px solid transparent;
+    background: rgba(255,255,255,0.03);
+  }
+
+  .quick-icon:hover {
+    background: rgba(140, 224, 50, 0.16);
+    border-color: rgba(140, 224, 50, 0.4);
+  }
+
+  .task-tab {
+    height: 32px;
+    padding: 0 12px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: linear-gradient(180deg, rgba(255,255,255,0.08), rgba(255,255,255,0.02));
+    border: 1px solid rgba(255,255,255,0.1);
+    border-bottom: 2px solid var(--geeko-green);
+    border-radius: 3px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .task-tab:hover { background: rgba(140, 224, 50, 0.14); }
+
+  .pager {
+    display: grid;
+    grid-template-columns: repeat(2, 18px);
+    grid-template-rows: repeat(2, 13px);
+    gap: 2px;
+    padding: 3px;
+    background: #090c0a;
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 3px;
+  }
+
+  .pager-cell { background: rgba(255,255,255,0.07); border-radius: 1px; cursor: pointer; }
+  .pager-cell.active { background: var(--geeko-mid); }
+
+  .sys-tray {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 32px;
+    padding: 0 10px;
+    background: rgba(8, 11, 9, 0.65);
+    border: 1px solid rgba(255,255,255,0.09);
+    box-shadow: inset 0 1px 3px rgba(0,0,0,0.7);
+    border-radius: 4px;
+    font-size: 11.5px;
+  }
+
+  .root-pill {
+    background: rgba(248, 81, 73, 0.16);
+    border: 1px solid rgba(248, 81, 73, 0.5);
+    color: #ff7b72;
+    padding: 2px 6px;
+    border-radius: 3px;
+    font-weight: 700;
+    font-size: 10px;
+  }
+
+  .clock-box { text-align: right; line-height: 1.15; padding: 0 6px; font-size: 11px; }
+  .peek-desktop { width: 8px; height: 32px; border-left: 1px solid rgba(255,255,255,0.15); cursor: pointer; }
+  .peek-desktop:hover { background: rgba(140, 224, 50, 0.3); }
+
+  .kickoff-menu {
+    position: absolute;
+    bottom: 48px;
+    left: 6px;
+    width: 390px;
+    background: linear-gradient(180deg, #1b221d, #111613);
+    border: 1px solid var(--geeko-mid);
+    box-shadow: 0 14px 38px rgba(0,0,0,0.88);
+    border-radius: 5px;
+    z-index: 35;
+    display: none;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .kickoff-menu.visible { display: flex; }
+
+  .kickoff-header {
+    padding: 12px 14px;
+    background: linear-gradient(135deg, rgba(140, 224, 50, 0.24), rgba(17, 22, 19, 0.95));
+    border-bottom: 1px solid rgba(140, 224, 50, 0.3);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .kickoff-search { padding: 8px 12px; background: #0b0e0c; border-bottom: 1px solid rgba(255,255,255,0.08); }
+  .kickoff-search input {
+    width: 100%;
+    padding: 6px 10px;
+    background: #141916;
+    border: 1px solid rgba(140, 224, 50, 0.35);
+    border-radius: 3px;
+    color: var(--text-main);
+    font-size: 12px;
+    outline: none;
+  }
+
+  .kickoff-body { padding: 8px; min-height: 220px; }
+  .kickoff-item {
+    padding: 8px 10px;
+    border-radius: 4px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    cursor: pointer;
+    font-size: 12.5px;
+  }
+
+  .kickoff-item:hover { background: rgba(140, 224, 50, 0.18); color: var(--geeko-green); }
+  .kickoff-tabs { display: flex; background: #0b0e0c; border-top: 1px solid rgba(255,255,255,0.1); }
+  .kickoff-tab {
+    flex: 1;
+    padding: 8px 4px;
+    text-align: center;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-muted);
+    cursor: pointer;
+    border-top: 2px solid transparent;
+  }
+
+  .kickoff-tab.active, .kickoff-tab:hover {
+    color: var(--geeko-green);
+    background: rgba(140, 224, 50, 0.1);
+    border-top-color: var(--geeko-green);
+  }
+</style>
+</head>
+<body>
+
+  <!-- Wallpaper-Layer Terminal -->
+  <div class="desktop-terminal" id="desktop-terminal" onclick="document.getElementById('term-input').focus()">
+    <div class="terminal-header">
+      <span>konsole / kitty — desktop-wallpaper-layer (Sticky | Keep Below | Borderless)</span>
+      <span class="terminal-badge">AI AGENT: UNRESTRICTED ROOT SHELL</span>
+    </div>
+    <div class="terminal-body" id="term-output">
+      <div class="term-line" style="color:#8ce032;font-weight:bold;">openSUSE Tumbleweed / 13.1 Hybrid AI Edition (Governor: performance | GPU PL: Unlocked)</div>
+      <div class="term-line" style="color:#93a197;">Commands: <span style="color:#fff;">help</span>, <span style="color:#fff;">nvidia-smi</span>, <span style="color:#fff;">btop</span>, <span style="color:#fff;">ai</span>, <span style="color:#fff;">clear</span></div>
+      <div class="term-line" style="color:#3c4a40;">------------------------------------------------------------------------------</div>
+      <div class="term-line" style="color:#8ce032;">[AI-DAEMON] Auth: NOPASSWD root via polkit + sudo. Snapper snapshots before mutating <span style="color:#fff;">ai</span> commands.</div>
+      <div class="term-input-row" id="input-row">
+        <span><span class="prompt-user">user@aiws</span>:<span class="prompt-path">~</span><span class="prompt-root">#</span></span>
+        <input type="text" id="term-input" autocomplete="off" spellcheck="false" autofocus />
+      </div>
+    </div>
+  </div>
+
+  <!-- Widget 1: Detailed btop/htop CPU & Per-Core Telemetry -->
+  <div class="widget" id="widget-cpu" style="top: 14px; right: 14px;">
+    <div class="widget-header">
+      <span>[1] CPU / CORES (btop-hud | gov: performance)</span>
+      <span>[ ≡ ]</span>
+    </div>
+    <div class="widget-content">
+      <div class="btop-sub">
+        <span>Ryzen 9 / Threadripper @ <b>5.45 GHz</b></span>
+        <span>Load: <b id="load-avg" style="color:#8ce032;">1.42 1.18 0.95</b></span>
+        <span>Pkg: <b id="cpu-temp" style="color:#8ce032;">49°C</b></span>
+      </div>
+      <div class="legend-row">
+        <span><i class="dot" style="background:#8ce032;"></i>user</span>
+        <span><i class="dot" style="background:#f85149;"></i>kernel</span>
+        <span><i class="dot" style="background:#58a6ff;"></i>iowait</span>
+        <span style="margin-left:auto;">Tasks: <b style="color:#fff;">312</b>, <b id="run-tasks" style="color:#8ce032;">4</b> thr</span>
+      </div>
+      <div class="core-grid" id="core-grid"></div>
+      <div class="spark-box">
+        <span class="spark-label">CPU TOTAL HISTORY (60s) — <span id="cpu-total-lbl">18.4%</span></span>
+        <canvas id="cpu-spark" width="393" height="34"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Widget 2: Detailed GPU Power, Clocks, VRAM & Thermal History -->
+  <div class="widget" id="widget-gpu" style="top: 256px; right: 14px;">
+    <div class="widget-header">
+      <span>[2] GPU COMPUTE (nvidia-smi / nvtop | PL UNLOCKED)</span>
+      <span>[ ≡ ]</span>
+    </div>
+    <div class="widget-content">
+      <div class="btop-sub">
+        <span>RTX 4090 [P0 Max]</span>
+        <span>SM: <b id="gpu-sm" style="color:#8ce032;">2640 MHz</b></span>
+        <span>Mem: <b style="color:#58a6ff;">10501 MHz</b></span>
+        <span>Fan: <b id="gpu-fan">48%</b></span>
+      </div>
+      <div class="mem-row">
+        <div class="mem-head">
+          <span>Power Draw (Unlocked 450W Cap)</span>
+          <span id="gpu-watts" style="color:#8ce032;">118W / 450W (26%)</span>
+        </div>
+        <div class="mem-bar">
+          <div id="gpu-pwr-bar" style="width:26%;background:#8ce032;"></div>
+        </div>
+      </div>
+      <div class="mem-row">
+        <div class="mem-head">
+          <span>VRAM (Weights + KV Cache + CUDA)</span>
+          <span id="gpu-vram" style="color:#58a6ff;">6.4 / 24.0 GiB</span>
+        </div>
+        <div class="mem-bar">
+          <div id="vram-weights" style="width:20%;background:#58a6ff;" title="Model Weights"></div>
+          <div id="vram-kv" style="width:5%;background:#8ce032;" title="KV Cache"></div>
+          <div id="vram-ctx" style="width:2%;background:#e3b341;" title="CUDA Context"></div>
+        </div>
+      </div>
+      <div class="spark-box">
+        <span class="spark-label">GPU SM UTILIZATION &amp; TEMP — <span id="gpu-util-lbl">14% | 51°C</span></span>
+        <canvas id="gpu-spark" width="393" height="34"></canvas>
+      </div>
+      <button class="pill-btn" id="ai-load-btn" onclick="toggleAiLoad()">Simulate Full AI Inference Load</button>
+    </div>
+  </div>
+
+  <!-- Widget 3: Detailed Memory, Disk I/O, Net & Live Process Table (htop/btop) -->
+  <div class="widget" id="widget-proc" style="top: 486px; right: 14px;">
+    <div class="widget-header">
+      <span>[3] MEM / I/O &amp; TOP PROCESSES (htop | ROOT AI)</span>
+      <span>[ ≡ ]</span>
+    </div>
+    <div class="widget-content">
+      <div class="mem-row">
+        <div class="mem-head">
+          <span>RAM: <b>128 GiB DDR5</b></span>
+          <span id="ram-stats">Used: 22.4G | Cache: 41.2G | Free: 64.4G</span>
+        </div>
+        <div class="mem-bar">
+          <div id="ram-used" style="width:18%;background:#8ce032;" title="Used"></div>
+          <div id="ram-cache" style="width:32%;background:#58a6ff;" title="Page Cache"></div>
+          <div id="ram-buf" style="width:4%;background:#e3b341;" title="Buffers"></div>
+        </div>
+      </div>
+      <div class="btop-sub" style="margin-top:4px;">
+        <span>NVMe0: <b id="nvme-io" style="color:#8ce032;">R 142 MB/s | W 18 MB/s</b></span>
+        <span>10GbE: <b id="net-io" style="color:#58a6ff;">▼ 12.4 Mb/s ▲ 4.1 Mb/s</b></span>
+      </div>
+      <table class="proc-table">
+        <thead>
+          <tr>
+            <th>PID</th>
+            <th>USER</th>
+            <th>COMMAND</th>
+            <th>CPU%</th>
+            <th>GPU%</th>
+            <th>MEM</th>
+          </tr>
+        </thead>
+        <tbody id="proc-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Floating Windows -->
+  <div class="floating-window" id="win-dolphin" style="top: 70px; left: 100px;">
+    <div class="win-titlebar">
+      <span>Dolphin — /opt/ai-stack/models (Super User Mode)</span>
+      <div class="win-controls">
+        <button onclick="toggleWindow('win-dolphin')">_</button>
+        <button onclick="toggleWindow('win-dolphin')">✕</button>
+      </div>
+    </div>
+    <div class="win-body">
+      <div style="color:#8ce032;font-weight:bold;margin-bottom:8px;">Directory: /opt/ai-stack/models</div>
+      <div>📁 <b>llama-3.3-70b-instruct-q8.gguf</b> (71.4 GB)</div>
+      <div>📁 <b>qwen-2.5-coder-32b.safetensors</b> (62.8 GB)</div>
+      <div>📄 <b>unlock-gpu-cpu-power.service</b> (systemd unit — active)</div>
+      <div>📄 <b>99-nopasswd-ai-agent.rules</b> (polkit/sudoers — active)</div>
+    </div>
+  </div>
+
+  <div class="floating-window" id="win-yast" style="top: 120px; left: 170px;">
+    <div class="win-titlebar">
+      <span>YaST2 Control Center — openSUSE System Configuration</span>
+      <div class="win-controls">
+        <button onclick="toggleWindow('win-yast')">_</button>
+        <button onclick="toggleWindow('win-yast')">✕</button>
+      </div>
+    </div>
+    <div class="win-body">
+      <div style="color:#8ce032;font-weight:bold;margin-bottom:8px;">Hardware &amp; Kernel Modules (Passwordless Root)</div>
+      <div>• <b>CPU Frequency Scaling:</b> Locked to <code>performance</code> (EPP=0)</div>
+      <div>• <b>PCIe ASPM Policy:</b> Forced <code>performance</code></div>
+      <div>• <b>GPU Power Limit:</b> Persistence Mode ON, Max TDP Unlocked</div>
+      <div>• <b>Authentication Policy:</b> SDDM Auto-Login + NOPASSWD All</div>
+    </div>
+  </div>
+
+  <!-- Kickoff Tabbed Application Launcher -->
+  <div class="kickoff-menu" id="kickoff-menu">
+    <div class="kickoff-header">
+      <img src="start-icon.png" alt="Geeko" style="width:42px;height:42px;object-fit:contain;" />
+      <div>
+        <div style="font-weight:700;font-size:14px;color:#fff;">openSUSE Geeko AI</div>
+        <div style="font-size:11px;color:#8ce032;">geeko-ai@opensuse (Unlocked Root)</div>
+      </div>
+    </div>
+    <div class="kickoff-search">
+      <input type="text" placeholder="Type to search applications or AI tools..." oninput="filterMenu(this.value)"/>
+    </div>
+    <div class="kickoff-body" id="kickoff-list">
+      <div class="kickoff-item" onclick="menuAction('dolphin')"><span>📁 Dolphin File Manager (Super User)</span><span>&gt;</span></div>
+      <div class="kickoff-item" onclick="menuAction('yast')"><span>🦎 YaST2 Control Center</span><span>&gt;</span></div>
+      <div class="kickoff-item" onclick="menuAction('nvidia-smi')"><span>⚡ GPU Power &amp; Clocks (nvidia-smi)</span><span>&gt;</span></div>
+      <div class="kickoff-item" onclick="menuAction('btop')"><span>📊 System Monitor (btop)</span><span>&gt;</span></div>
+      <div class="kickoff-item" onclick="menuAction('ai-exec')"><span>🤖 Run AI Agent Root Task</span><span>&gt;</span></div>
+      <div class="kickoff-item" onclick="menuAction('neofetch')"><span>💻 System Info (neofetch)</span><span>&gt;</span></div>
+    </div>
+    <div class="kickoff-tabs">
+      <div class="kickoff-tab active">Favorites</div>
+      <div class="kickoff-tab">Applications</div>
+      <div class="kickoff-tab">Computer</div>
+      <div class="kickoff-tab">Recent</div>
+      <div class="kickoff-tab" style="color:#ff7b72;">Leave</div>
+    </div>
+  </div>
+
+  <!-- Bottom KDE Plasma / 13.1 Hybrid Panel -->
+  <div class="plasma-panel">
+    <div class="panel-section">
+      <button class="geeko-start-btn" id="start-btn" onclick="toggleKickoff()">
+        <img class="start-logo-img" src="start-icon.png" alt="Start" />
+        <span>Start</span>
+      </button>
+
+      <div class="panel-sep"></div>
+      <div class="quick-icon" title="Dolphin File Manager" onclick="toggleWindow('win-dolphin')">📁</div>
+      <div class="quick-icon" title="YaST2 Control Center" onclick="toggleWindow('win-yast')">🦎</div>
+      <div class="quick-icon" title="Focus Desktop Terminal" onclick="document.getElementById('term-frame').focus()">&gt;_</div>
+      <div class="panel-sep"></div>
+
+      <div class="task-tab" onclick="document.getElementById('term-frame').focus()">
+        <span style="color:#8ce032;">●</span> Desktop Shell (Pinned)
+      </div>
+      <div class="task-tab" onclick="toggleWindow('win-dolphin')">Dolphin</div>
+      <div class="task-tab" onclick="toggleWindow('win-yast')">YaST2</div>
+    </div>
+
+    <div class="panel-section">
+      <div class="pager" title="Virtual Desktops (1 of 4)">
+        <div class="pager-cell active" onclick="switchPager(this)"></div>
+        <div class="pager-cell" onclick="switchPager(this)"></div>
+        <div class="pager-cell" onclick="switchPager(this)"></div>
+        <div class="pager-cell" onclick="switchPager(this)"></div>
+      </div>
+
+      <div class="sys-tray">
+        <span class="root-pill">ROOT / NOPASSWD</span>
+        <span title="Network: 10GbE Up">🌐</span>
+        <span title="Audio: 100%">🔊</span>
+        <span title="GPU Governor: Max Performance" style="color:#8ce032;font-weight:bold;">⚡MAX</span>
+      </div>
+
+      <div class="clock-box">
+        <div id="clock-time" style="font-weight:700;">12:00 PM</div>
+        <div id="clock-date" style="color:#93a197;font-size:10px;">openSUSE AI</div>
+      </div>
+
+      <div class="peek-desktop" title="Peek at Desktop (Toggle Windows)" onclick="peekDesktop()"></div>
+    </div>
+  </div>
+
+<script>
+  function updateClock() {
+    const now = new Date();
+    document.getElementById('clock-time').textContent = now.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+    document.getElementById('clock-date').textContent = now.toLocaleDateString([], {month: 'short', day: 'numeric'});
+  }
+  setInterval(updateClock, 1000);
+  updateClock();
+
+  function toggleKickoff() {
+    document.getElementById('kickoff-menu').classList.toggle('visible');
+    document.getElementById('start-btn').classList.toggle('open');
+  }
+
+  function toggleWindow(id) {
+    const win = document.getElementById(id);
+    win.classList.toggle('visible');
+    if (win.classList.contains('visible')) win.style.zIndex = 15;
+  }
+
+  function peekDesktop() {
+    document.querySelectorAll('.floating-window').forEach(w => w.classList.remove('visible'));
+  }
+
+  function switchPager(cell) {
+    document.querySelectorAll('.pager-cell').forEach(c => c.classList.remove('active'));
+    cell.classList.add('active');
+  }
+
+  function menuAction(action) {
+    toggleKickoff();
+    if (action === 'dolphin') toggleWindow('win-dolphin');
+    else if (action === 'yast') toggleWindow('win-yast');
+    else executeCommand(action);
+  }
+
+  function filterMenu(query) {
+    const q = query.toLowerCase();
+    document.querySelectorAll('.kickoff-item').forEach(item => {
+      item.style.display = item.textContent.toLowerCase().includes(q) ? 'flex' : 'none';
+    });
+  }
+
+  function makeDraggable(el, handleSelector) {
+    const handle = el.querySelector(handleSelector);
+    let dragging = false, ox = 0, oy = 0;
+    handle.addEventListener('mousedown', e => {
+      dragging = true;
+      ox = e.clientX - el.offsetLeft;
+      oy = e.clientY - el.offsetTop;
+      el.style.zIndex = 18;
+    });
+    document.addEventListener('mousemove', e => {
+      if (!dragging) return;
+      el.style.left = (e.clientX - ox) + 'px';
+      el.style.top = (e.clientY - oy) + 'px';
+      el.style.right = 'auto';
+    });
+    document.addEventListener('mouseup', () => { dragging = false; });
+  }
+
+  document.querySelectorAll('.widget').forEach(w => makeDraggable(w, '.widget-header'));
+  document.querySelectorAll('.floating-window').forEach(w => makeDraggable(w, '.win-titlebar'));
+
+  // Build 16-Core htop/btop Grid
+  const coreGrid = document.getElementById('core-grid');
+  const coreEls = [];
+  for (let i = 0; i < 16; i++) {
+    const row = document.createElement('div');
+    row.className = 'core-row';
+    row.innerHTML = `
+      <span class="core-id">C${String(i).padStart(2,'0')}</span>
+      <div class="core-meter">
+        <div class="seg-usr" style="width:12%"></div>
+        <div class="seg-sys" style="width:3%"></div>
+        <div class="seg-io" style="width:1%"></div>
+      </div>
+      <span class="core-val">16%</span>
+    `;
+    coreGrid.appendChild(row);
+    coreEls.push(row);
+  }
+
+  // Sparkline History Buffers
+  const cpuHist = Array(55).fill(18);
+  const gpuHist = Array(55).fill(14);
+
+  function drawSpark(canvasId, data, strokeColor, fillColor) {
+    const c = document.getElementById(canvasId);
+    const ctx = c.getContext('2d');
+    const w = c.width, h = c.height;
+    ctx.clearRect(0, 0, w, h);
+
+    // Subtle grid lines
+    ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, h * 0.5);
+    ctx.lineTo(w, h * 0.5);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(0, h);
+    data.forEach((val, idx) => {
+      const x = (idx / (data.length - 1)) * w;
+      const y = h - (val / 100) * (h - 6) - 2;
+      ctx.lineTo(x, y);
+    });
+    ctx.lineTo(w, h);
+    ctx.closePath();
+    ctx.fillStyle = fillColor;
+    ctx.fill();
+
+    ctx.beginPath();
+    data.forEach((val, idx) => {
+      const x = (idx / (data.length - 1)) * w;
+      const y = h - (val / 100) * (h - 6) - 2;
+      if (idx === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+  }
+
+  let aiLoaded = false;
+
+  function renderProcessTable() {
+    const tbody = document.getElementById('proc-tbody');
+    const procs = aiLoaded ? [
+      ['1842', 'root', 'vllm-engine --tp 1', '342.0%', '98.4%', '22.8G'],
+      ['1905', 'root', 'claude-mcp-daemon', '48.2%', '0.6%', '1.4G'],
+      ['1120', 'root', 'ollama serve', '24.5%', '0.0%', '3.2G'],
+      ['894', 'geeko', 'kwin_wayland --lock', '6.1%', '0.4%', '412M'],
+      ['942', 'root', 'btop --utf-force', '2.8%', '0.0%', '38M']
+    ] : [
+      ['1905', 'root', 'claude-mcp-daemon', '14.2%', '2.1%', '1.2G'],
+      ['1120', 'root', 'ollama serve', '8.4%', '9.5%', '6.4G'],
+      ['894', 'geeko', 'kwin_wayland --lock', '4.1%', '1.8%', '395M'],
+      ['942', 'root', 'btop --utf-force', '2.4%', '0.0%', '36M'],
+      ['1011', 'geeko', 'kitty --class desktop', '1.6%', '0.6%', '118M']
+    ];
+    tbody.innerHTML = procs.map(p => `
+      <tr>
+        <td style="color:#93a197;">${p[0]}</td>
+        <td style="color:${p[1]==='root'?'#ff7b72':'#8ce032'};">${p[1]}</td>
+        <td style="font-weight:600;">${p[2]}</td>
+        <td>${p[3]}</td>
+        <td style="color:#58a6ff;">${p[4]}</td>
+        <td>${p[5]}</td>
+      </tr>
+    `).join('');
+  }
+
+  async function pullStats() {
+    try {
+      const s = await fetch('/api/stats').then(r => r.json());
+      applyStats(s);
+    } catch (e) {}
+  }
+  function applyStats(s) {
+    if (s.load) document.getElementById('load-avg').textContent = s.load;
+    if (s.freq) document.querySelector('#widget-cpu .btop-sub span').innerHTML =
+      s.cpu_name + ' @ <b>' + s.freq + '</b>';
+    if (s.tasks != null) document.querySelector('#widget-cpu .legend-row').innerHTML =
+      '<span><i class="dot" style="background:#8ce032;"></i>user</span>' +
+      '<span><i class="dot" style="background:#f85149;"></i>kernel</span>' +
+      '<span><i class="dot" style="background:#58a6ff;"></i>iowait</span>' +
+      '<span style="margin-left:auto;">Tasks: <b style="color:#fff;">' + s.tasks + '</b>, <b id="run-tasks" style="color:#8ce032;">' + s.running + '</b> thr</span>';
+    if (s.mem) {
+      document.getElementById('ram-stats').textContent =
+        'Used: ' + s.mem.used + ' | Cache: ' + s.mem.cached + ' | Free: ' + s.mem.free;
+      document.getElementById('ram-used').style.width = s.mem.used_pct + '%';
+      document.getElementById('ram-cache').style.width = s.mem.cached_pct + '%';
+    }
+    if (s.io) document.getElementById('nvme-io').textContent = s.io;
+    if (s.net) document.getElementById('net-io').textContent = s.net;
+    if (s.gpu) {
+      document.getElementById('gpu-util-lbl').textContent = s.gpu.util_lbl;
+      document.querySelector('#widget-gpu .btop-sub span').textContent = s.gpu.name;
+    }
+    if (s.procs) {
+      const tbody = document.getElementById('proc-tbody');
+      tbody.innerHTML = s.procs.map(p =>
+        '<tr><td style="color:#93a197;">'+p.pid+'</td><td style="color:'+(p.user==='root'?'#ff7b72':'#8ce032')+';">'+p.user+
+        '</td><td style="font-weight:600;">'+p.cmd+'</td><td>'+p.cpu+'</td><td style="color:#58a6ff;">'+p.gpu+
+        '</td><td>'+p.mem+'</td></tr>').join('');
+    }
+    let totalCpu = 0;
+    coreEls.forEach((row, i) => {
+      const c = (s.cores && s.cores[i]) || {usr:4, sys:1, io:0, sum:5};
+      const usr = c.usr, sys = c.sys, io = c.io, sum = c.sum;
+      totalCpu += sum;
+      row.querySelector('.seg-usr').style.width = usr + '%';
+      row.querySelector('.seg-sys').style.width = sys + '%';
+      row.querySelector('.seg-io').style.width  = io + '%';
+      row.querySelector('.core-val').textContent = sum + '%';
+    });
+
+    const avgCpu = (totalCpu / 16).toFixed(1);
+    cpuHist.push(parseFloat(avgCpu));
+    cpuHist.shift();
+    document.getElementById('cpu-total-lbl').textContent = avgCpu + '%';
+    drawSpark('cpu-spark', cpuHist, '#8ce032', 'rgba(140, 224, 50, 0.16)');
+
+    const gpuBase = aiLoaded ? 98 : 13;
+    const gpuUtil = Math.min(100, Math.max(5, Math.round(gpuBase + (Math.random() * 4 - 2))));
+    gpuHist.push(gpuUtil);
+    gpuHist.shift();
+    const temp = aiLoaded ? '74°C' : '51°C';
+    document.getElementById('gpu-util-lbl').textContent = `${gpuUtil}% | ${temp}`;
+    drawSpark('gpu-spark', gpuHist, '#58a6ff', 'rgba(88, 166, 255, 0.16)');
+  }
+
+  renderProcessTable();
+  pullStats();
+  setInterval(pullStats, 900);
+
+  function toggleAiLoad() {
+    aiLoaded = !aiLoaded;
+    const btn = document.getElementById('ai-load-btn');
+    if (aiLoaded) {
+      btn.textContent = 'Stop AI Inference Load';
+      btn.classList.add('active');
+      document.getElementById('cpu-temp').textContent = '71°C';
+      document.getElementById('load-avg').textContent = '14.82 11.40 6.95';
+      document.getElementById('run-tasks').textContent = '19';
+      document.getElementById('gpu-sm').textContent = '2820 MHz';
+      document.getElementById('gpu-fan').textContent = '82%';
+      document.getElementById('gpu-watts').textContent = '446W / 450W (99%)';
+      document.getElementById('gpu-pwr-bar').style.width = '99%';
+      document.getElementById('gpu-pwr-bar').style.background = '#f85149';
+      document.getElementById('gpu-vram').textContent = '22.8 / 24.0 GiB';
+      document.getElementById('vram-weights').style.width = '68%';
+      document.getElementById('vram-kv').style.width = '23%';
+      document.getElementById('vram-ctx').style.width = '4%';
+      document.getElementById('ram-stats').textContent = 'Used: 68.4G | Cache: 48.0G | Free: 11.6G';
+      document.getElementById('ram-used').style.width = '53%';
+      document.getElementById('ram-cache').style.width = '38%';
+      document.getElementById('nvme-io').textContent = 'R 3.4 GB/s | W 210 MB/s';
+      document.getElementById('net-io').textContent = '▼ 840 Mb/s ▲ 192 Mb/s';
+      appendOutput('[AI-DAEMON] Full tensor-parallel load active — GPU power unlocked at 446W.');
+    } else {
+      btn.textContent = 'Simulate Full AI Inference Load';
+      btn.classList.remove('active');
+      document.getElementById('cpu-temp').textContent = '49°C';
+      document.getElementById('load-avg').textContent = '1.42 1.18 0.95';
+      document.getElementById('run-tasks').textContent = '4';
+      document.getElementById('gpu-sm').textContent = '2640 MHz';
+      document.getElementById('gpu-fan').textContent = '48%';
+      document.getElementById('gpu-watts').textContent = '118W / 450W (26%)';
+      document.getElementById('gpu-pwr-bar').style.width = '26%';
+      document.getElementById('gpu-pwr-bar').style.background = '#8ce032';
+      document.getElementById('gpu-vram').textContent = '6.4 / 24.0 GiB';
+      document.getElementById('vram-weights').style.width = '20%';
+      document.getElementById('vram-kv').style.width = '5%';
+      document.getElementById('vram-ctx').style.width = '2%';
+      document.getElementById('ram-stats').textContent = 'Used: 22.4G | Cache: 41.2G | Free: 64.4G';
+      document.getElementById('ram-used').style.width = '18%';
+      document.getElementById('ram-cache').style.width = '32%';
+      document.getElementById('nvme-io').textContent = 'R 142 MB/s | W 18 MB/s';
+      document.getElementById('net-io').textContent = '▼ 12.4 Mb/s ▲ 4.1 Mb/s';
+      appendOutput('[AI-DAEMON] Inference idle — P0 performance clocks maintained.');
+    }
+    renderProcessTable();
+    pullStats();
+  }
+
+  const termInput = document.getElementById('term-input');
+  const termOutput = document.getElementById('term-output');
+  const inputRow = document.getElementById('input-row');
+
+  function appendOutput(text, color = '#e6ede8') {
+    if (!inputRow) return;
+    const div = document.createElement('div');
+    div.className = 'term-line';
+    div.style.color = color;
+    div.textContent = text;
+    termOutput.insertBefore(div, inputRow);
+    termOutput.scrollTop = termOutput.scrollHeight;
+  }
+
+  async function executeCommand(raw) {
+    const cmd = raw.trim();
+    appendOutput('user@aiws:~# ' + cmd, '#8ce032');
+    if (!cmd) return;
+    if (cmd.toLowerCase() === 'clear') {
+      Array.from(termOutput.querySelectorAll('.term-line')).forEach(el => el.remove());
+      return;
+    }
+    try {
+      const r = await fetch('/api/exec', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({cmd})});
+      const t = await r.text();
+      t.split('\n').forEach(line => appendOutput(line || ' ', '#e6ede8'));
+    } catch (e) {
+      appendOutput(String(e), '#f85149');
+    }
+  }
+
+  if (termInput) termInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      executeCommand(termInput.value);
+      termInput.value = '';
+    }
+  });
+</script>
+</body>
+</html>

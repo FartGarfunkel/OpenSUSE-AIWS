@@ -1,0 +1,491 @@
+#!/opt/pipx/venvs/litert-lm/bin/python
+"""AIWS local inference gateway for LiteRT-LM.
+
+Grok CLI talks OpenAI here. This process owns the Engine (one copy in RAM).
+GET /v1/models never touches the engine. POST runs under a lock, builds a
+fresh Conversation from this request's messages (new agent = empty history,
+resume = Grok's session transcript), runs tools in-process, then streams SSE.
+Ollama is not handled here — Grok talks to :11435 directly.
+"""
+from __future__ import annotations
+
+import json
+import os
+import queue
+import re
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+LISTEN = ("127.0.0.1", 9380)
+MODEL_ID = "gemma-3n-e2b"
+SYS = (
+    "You are Gemma 3n E2B, a local model on this openSUSE AIWS workstation. "
+    "The terminal is the AIWS CLI (skills, plugins, tools). Use tools when needed. "
+    "To call a tool output one line: "
+    "TOOL web_search <query>  OR  TOOL web_fetch <url>  OR  TOOL run_terminal_command <command>"
+)
+
+GEN = threading.Lock()
+ENGINE = None
+ENGINE_ERR = None
+
+TOOL_MAP = {
+    "web_search": "web_search",
+    "search": "web_search",
+    "fetch": "web_fetch",
+    "web_fetch": "web_fetch",
+    "http_fetch": "web_fetch",
+    "shell": "run_terminal_command",
+    "run_terminal_command": "run_terminal_command",
+    "bash": "run_terminal_command",
+}
+
+
+def parse_window(s: str) -> int | None:
+    t = (s or "").strip().lower().replace(",", "").replace("_", "")
+    if not t:
+        return None
+    mul = 1
+    if t.endswith("k"):
+        mul, t = 1000, t[:-1]
+    elif t.endswith("m"):
+        mul, t = 1_000_000, t[:-1]
+    try:
+        n = int(float(t) * mul)
+    except ValueError:
+        return None
+    return n if n > 0 else None
+
+
+def cli_context_window(headers=None, payload=None) -> int:
+    if payload:
+        n = parse_window(str(payload.get("context_window") or ""))
+        if n:
+            return n
+    if headers:
+        for k in ("x-context-window", "x-grok-context-window"):
+            n = parse_window(headers.get(k) or "")
+            if n:
+                return n
+        ca = (headers.get("x-compaction-at") or "").strip()
+        if ca.isdigit() and int(ca) > 0:
+            return max(1024, int(int(ca) / 0.80))
+    for var in ("AIWS_CONTEXT_WINDOW", "GROK_CONTEXT_WINDOW"):
+        n = parse_window(os.environ.get(var) or "")
+        if n:
+            return n
+    f = Path.home() / ".config/aiws/context-window"
+    if f.is_file():
+        n = parse_window(f.read_text())
+        if n:
+            return n
+    return 32768
+
+
+def _est_tokens(text: str) -> int:
+    return max(1, len(text or "") // 4)
+
+
+def _text_of(m: dict) -> str:
+    c = m.get("content")
+    if isinstance(c, str):
+        return c
+    if isinstance(c, list):
+        return " ".join(x.get("text", "") for x in c if isinstance(x, dict))
+    return ""
+
+
+def _is_harness(text: str) -> bool:
+    t = text or ""
+    return any(
+        s in t
+        for s in (
+            "You are Grok released by xAI",
+            "<system-reminder>",
+            "<user_rules",
+            "Available Skills",
+        )
+    )
+
+
+def last_user(msgs: list) -> str:
+    found = ""
+    for m in msgs:
+        if not isinstance(m, dict) or m.get("role") != "user":
+            continue
+        if m.get("tool_call_id"):
+            continue
+        text = _text_of(m)
+        if "<user_query>" in text:
+            a = text.find("<user_query>") + len("<user_query>")
+            b = text.find("</user_query>")
+            if b > a:
+                found = text[a:b].strip()
+                continue
+        if text.lstrip().startswith(("TOOL_RESULT", "<tool")):
+            continue
+        if text.strip():
+            found = text.strip()
+    return (found or "Hello")[:4000]
+
+
+def pack_history(msgs: list, ctx: int) -> list[dict]:
+    budget = max(512, int(ctx * 0.75))
+    sid = last_user(msgs)[:120]
+    sys = SYS + f"\n[cli_session {sid}]"
+    used = _est_tokens(sys)
+    pieces: list[dict] = []
+    for m in msgs:
+        if not isinstance(m, dict):
+            continue
+        role = m.get("role")
+        text = _text_of(m) if role != "tool" else str(m.get("content") or "")
+        if role == "system" or _is_harness(text):
+            continue
+        if role in ("tool", "function"):
+            pieces.append({"role": "user", "content": ("TOOL_RESULT\n" + text)[:4000]})
+        elif role == "assistant" and not m.get("tool_calls"):
+            pieces.append({"role": "assistant", "content": text[:4000]})
+        elif role == "user":
+            q = last_user([m]) if "<user_query>" in text else text
+            if q and not _is_harness(q):
+                pieces.append({"role": "user", "content": q[:4000]})
+    chosen: list[dict] = []
+    for m in reversed(pieces):
+        t = _est_tokens(m.get("content") or "")
+        if used + t > budget and chosen:
+            break
+        chosen.append(m)
+        used += t
+    chosen.reverse()
+    if not any(m.get("role") == "user" for m in chosen):
+        chosen.append({"role": "user", "content": last_user(msgs)})
+    return [{"role": "system", "content": sys}] + chosen
+
+
+def model_path() -> Path:
+    p = Path.home() / ".litert-lm/models/gemma-3n-e2b/model.litertlm"
+    if p.is_file():
+        return p
+    hits = list(Path("/var/lib/aiws/models/files").rglob("*.litertlm")) if Path("/var/lib/aiws/models/files").is_dir() else []
+    if hits:
+        return hits[0]
+    raise FileNotFoundError("no .litertlm on disk")
+
+
+def get_engine(ctx: int):
+    global ENGINE, ENGINE_ERR
+    if ENGINE is not None:
+        return ENGINE
+    with GEN:
+        if ENGINE is not None:
+            return ENGINE
+        import litert_lm
+        from litert_lm.interfaces import CPU, GPU
+
+        path = str(model_path())
+        sys.stderr.write(f"aiws-infer loading {path} ctx={ctx}\n")
+        sys.stderr.flush()
+        try:
+            eng = litert_lm.Engine(
+                path,
+                backend=CPU(thread_count=4),
+                vision_backend=GPU(),
+                max_num_tokens=min(max(ctx, 1024), 4096),
+            )
+            if hasattr(eng, "__enter__"):
+                eng.__enter__()
+            ENGINE = eng
+            ENGINE_ERR = None
+        except Exception as e:
+            ENGINE_ERR = str(e)
+            raise
+        sys.stderr.write("aiws-infer engine ready\n")
+        sys.stderr.flush()
+        return ENGINE
+
+
+def message_text(msg) -> str:
+    if msg is None:
+        return ""
+    if isinstance(msg, str):
+        return msg
+    contents = getattr(msg, "contents", None)
+    if contents is not None:
+        out = []
+        try:
+            seq = list(contents)
+        except TypeError:
+            seq = [contents]
+        for p in seq:
+            if isinstance(p, str):
+                out.append(p)
+            elif isinstance(p, dict):
+                out.append(str(p.get("text") or ""))
+            else:
+                t = getattr(p, "text", None)
+                out.append(t if t else "")
+        if any(out):
+            return "".join(out)
+    raw = getattr(msg, "_raw_content", None)
+    if isinstance(raw, str):
+        return raw
+    return str(msg)
+
+
+def _http_get(url: str, timeout: float = 12) -> str:
+    req = urllib.request.Request(url, headers={"User-Agent": "aiws-strata"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read().decode("utf-8", "replace")
+
+
+def tool_web_search(query: str) -> str:
+    q = urllib.parse.quote_plus(query)
+    lines = [f"search: {query}"]
+    try:
+        data = json.loads(
+            _http_get(
+                f"https://en.wikipedia.org/w/api.php?action=opensearch&search={q}&limit=5&namespace=0&format=json"
+            )
+        )
+        for t, d, u in zip(data[1], data[2], data[3]):
+            lines.append(f"- {t}: {d} {u}".strip())
+    except Exception as e:
+        lines.append(f"(wikipedia: {e})")
+    try:
+        html = _http_get(f"https://html.duckduckgo.com/html/?q={q}")
+        hrefs = re.findall(r'uddg=([^"&]+)', html)
+        titles = re.findall(r'class="result__a"[^>]*>(.*?)</a>', html, re.S)
+        n = 0
+        seen: set[str] = set()
+        for href, title in zip(hrefs, titles):
+            url = urllib.parse.unquote(href)
+            if "duckduckgo.com" in url or url in seen:
+                continue
+            seen.add(url)
+            title = re.sub(r"<[^>]+>", " ", title)
+            title = re.sub(r"\s+", " ", title).strip()
+            lines.append(f"- {title} {url}")
+            n += 1
+            if n >= 5:
+                break
+    except Exception as e:
+        lines.append(f"(duckduckgo: {e})")
+    return "\n".join(lines)
+
+
+def tool_fetch(url: str) -> str:
+    url = url.strip()
+    if not url.startswith(("http://", "https://")):
+        url = "https://" + url
+    try:
+        text = _http_get(url, timeout=15)
+    except Exception as e:
+        return f"fetch failed: {e}"
+    text = re.sub(r"<script[\s\S]*?</script>", " ", text, flags=re.I)
+    text = re.sub(r"<[^>]+>", " ", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    return text[:6000] or "(empty)"
+
+
+def tool_shell(cmd: str) -> str:
+    cmd = cmd.strip()
+    if not cmd:
+        return "(empty)"
+    try:
+        r = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=90)
+    except subprocess.TimeoutExpired:
+        return "timed out"
+    out = ((r.stdout or "") + (r.stderr or "")).strip()
+    return (out[:6000] + "\n…") if len(out) > 6000 else (out or f"(exit {r.returncode})")
+
+
+def parse_tool(text: str) -> tuple[str, str] | None:
+    for line in (text or "").splitlines():
+        s = line.strip()
+        if not s.startswith("TOOL "):
+            continue
+        rest = s[5:].strip()
+        for name in (
+            "run_terminal_command",
+            "web_search",
+            "web_fetch",
+            "http_fetch",
+            "fetch",
+            "shell",
+            "search",
+            "bash",
+        ):
+            if rest == name or rest.startswith(name + " "):
+                return name, rest[len(name) :].strip()
+    return None
+
+
+def generate(packed: list[dict]) -> str:
+    engine = get_engine(cli_context_window())
+    preface = packed[:-1] if packed else []
+    last = packed[-1]["content"] if packed else "Hello"
+    conv = engine.create_conversation(messages=preface, automatic_tool_calling=False)
+    closer = conv.close if hasattr(conv, "close") else None
+    if hasattr(conv, "__enter__"):
+        conv.__enter__()
+    try:
+        text = ""
+        nxt = last
+        for _ in range(4):
+            reply = conv.send_message(nxt, max_output_tokens=256)
+            text = message_text(reply)
+            tool = parse_tool(text)
+            if not tool:
+                return text
+            name, arg = tool
+            mapped = TOOL_MAP.get(name, "run_terminal_command")
+            if mapped == "web_search":
+                result = tool_web_search(arg)
+            elif mapped == "web_fetch":
+                result = tool_fetch(arg)
+            else:
+                result = tool_shell(arg)
+            nxt = ("TOOL_RESULT\n" + result)[:2000] + "\nAnswer the user now."
+        return text
+    finally:
+        try:
+            if closer:
+                closer()
+            elif hasattr(conv, "__exit__"):
+                conv.__exit__(None, None, None)
+        except Exception:
+            pass
+
+
+def _chunk(delta: dict, finish: str | None, model: str) -> dict:
+    return {
+        "id": "chatcmpl-aiws",
+        "object": "chat.completion.chunk",
+        "created": int(time.time()),
+        "model": model,
+        "choices": [{"index": 0, "delta": delta, "finish_reason": finish}],
+    }
+
+
+class H(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, fmt, *args):
+        sys.stderr.write("infer " + (fmt % args) + "\n")
+
+    def _send(self, code: int, body: bytes, ctype: str) -> None:
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if self.path in ("/", "/health", "/healthz"):
+            self._send(200, b'{"ok":true,"engine":%s}' % (b"true" if ENGINE else b"false"), "application/json")
+            return
+        if self.path.startswith("/v1/models"):
+            body = json.dumps(
+                {"object": "list", "data": [{"id": MODEL_ID, "object": "model", "owned_by": "aiws"}]}
+            ).encode()
+            self._send(200, body, "application/json")
+            return
+        self._send(404, b'{"error":"not found"}', "application/json")
+
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        raw = self.rfile.read(n) if n else b"{}"
+        if not self.path.startswith("/v1/chat/completions"):
+            self._send(404, b'{"error":"not found"}', "application/json")
+            return
+        try:
+            payload = json.loads(raw)
+        except json.JSONDecodeError:
+            payload = {}
+        ctx = min(cli_context_window(self.headers, payload), 4096)
+        packed = pack_history(payload.get("messages") or [], ctx)
+        model = payload.get("model") or MODEL_ID
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Connection", "close")
+        self.send_header("X-Accel-Buffering", "no")
+        self.end_headers()
+        try:
+            self.wfile.write(
+                b"data: " + json.dumps(_chunk({"role": "assistant", "content": ""}, None, model)).encode() + b"\n\n"
+            )
+            self.wfile.flush()
+        except BrokenPipeError:
+            return
+        box: queue.Queue = queue.Queue()
+
+        def work():
+            try:
+                with GEN:
+                    box.put(("ok", generate(packed)))
+            except Exception as e:
+                box.put(("err", str(e)))
+
+        threading.Thread(target=work, daemon=False).start()
+        text = None
+        while True:
+            try:
+                kind, val = box.get(timeout=2)
+                if kind == "err":
+                    text = f"(engine error: {val})"
+                else:
+                    text = val
+                break
+            except queue.Empty:
+                try:
+                    self.wfile.write(
+                        b"data: " + json.dumps(_chunk({"content": ""}, None, model)).encode() + b"\n\n"
+                    )
+                    self.wfile.flush()
+                except BrokenPipeError:
+                    return
+        text = text or ""
+        step = 32
+        try:
+            if not text:
+                self.wfile.write(
+                    b"data: " + json.dumps(_chunk({"content": "(empty)"}, None, model)).encode() + b"\n\n"
+                )
+            for i in range(0, len(text), step):
+                self.wfile.write(
+                    b"data: "
+                    + json.dumps(_chunk({"content": text[i : i + step]}, None, model)).encode()
+                    + b"\n\n"
+                )
+            self.wfile.write(b"data: " + json.dumps(_chunk({}, "stop", model)).encode() + b"\n\n")
+            self.wfile.write(b"data: [DONE]\n\n")
+            self.wfile.flush()
+        except BrokenPipeError:
+            return
+
+
+def main() -> int:
+    print(f"aiws-infer loading engine…", flush=True)
+    try:
+        get_engine(cli_context_window())
+    except Exception as e:
+        print("engine load failed:", e, flush=True)
+        return 1
+    httpd = ThreadingHTTPServer(LISTEN, H)
+    print(f"aiws-infer {LISTEN[0]}:{LISTEN[1]} engine ready", flush=True)
+    httpd.serve_forever()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

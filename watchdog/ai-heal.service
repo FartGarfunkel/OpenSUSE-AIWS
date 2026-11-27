@@ -1,0 +1,8 @@
+[Unit]
+Description=AI workstation integrity check (userspace)
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/ai-heal.sh
+Nice=10

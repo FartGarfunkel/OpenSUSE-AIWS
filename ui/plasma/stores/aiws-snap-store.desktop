@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Snap Store
+GenericName=Snap Software Store
+Comment=Install apps from the Snap Store
+Exec=/usr/local/bin/aiws-snap-store
+Icon=snapcraft
+Terminal=false
+Categories=System;Settings;PackageManager;Utility;X-SuSE-Core-System;
+Keywords=snap;snapd;store;software;apps;
+StartupNotify=true

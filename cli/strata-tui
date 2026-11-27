@@ -1,0 +1,594 @@
+#!/usr/bin/env python3
+"""Strata TUI — Grok dashboard mix + Claude session mix, geeko chrome."""
+from __future__ import annotations
+
+import importlib.machinery
+import json
+import os
+import sys
+import types
+import uuid
+from datetime import datetime
+from pathlib import Path
+
+from textual import work
+from textual.app import App, ComposeResult
+from textual.binding import Binding
+from textual.containers import Horizontal, Vertical
+from textual.screen import ModalScreen, Screen
+from textual.widgets import Button, Footer, Header, Input, Label, ListItem, ListView, RichLog, Static
+
+try:
+    _HERE = Path(__file__).resolve().parent
+except NameError:
+    _HERE = Path("/usr/share/aiws/cli")
+
+HOME = Path.home()
+ROOT = Path(os.environ.get("XDG_DATA_HOME", HOME / ".local/share")) / "aiws" / "strata"
+SESS = ROOT / "sessions"
+PLUG = ROOT / "plugins"
+AGENT_PATHS = [
+    Path("/usr/local/bin/strata-agent"),
+    Path("/usr/share/aiws/cli/strata-agent"),
+    _HERE / "strata-agent",
+]
+
+SLASH = [
+    ("/help", "command menu"),
+    ("/model", "switch local model"),
+    ("/resume", "session list (home)"),
+    ("/dashboard", "home"),
+    ("/new", "fresh session"),
+    ("/clear", "clear transcript"),
+    ("/compact", "trim history"),
+    ("/stop", "unload RAM"),
+    ("/plugins", "plugins"),
+    ("/status", "session info"),
+    ("/rename", "rename session"),
+    ("/bye", "quit"),
+]
+
+
+def load_agent():
+    for p in AGENT_PATHS:
+        if p.is_file():
+            loader = importlib.machinery.SourceFileLoader("strata_agent", str(p))
+            mod = types.ModuleType("strata_agent")
+            loader.exec_module(mod)
+            return mod
+    raise SystemExit("strata-agent missing")
+
+
+ag = load_agent()
+
+
+def ensure_dirs() -> None:
+    SESS.mkdir(parents=True, exist_ok=True)
+    PLUG.mkdir(parents=True, exist_ok=True)
+    sample = PLUG / "hello" / "plugin.json"
+    if not sample.exists():
+        sample.parent.mkdir(parents=True, exist_ok=True)
+        sample.write_text(
+            json.dumps(
+                {"name": "hello", "description": "Example plugin", "commands": {"hello": "hi"}},
+                indent=2,
+            )
+            + "\n"
+        )
+
+
+def list_sessions() -> list[dict]:
+    out = []
+    for p in sorted(SESS.glob("*.json"), key=lambda x: x.stat().st_mtime, reverse=True):
+        try:
+            d = json.loads(p.read_text())
+            d["_mtime"] = p.stat().st_mtime
+            out.append(d)
+        except Exception:
+            continue
+    return out
+
+
+def save_session(sess: dict) -> None:
+    SESS.mkdir(parents=True, exist_ok=True)
+    blob = {k: v for k, v in sess.items() if not k.startswith("_")}
+    (SESS / f"{sess['id']}.json").write_text(json.dumps(blob, indent=2) + "\n")
+
+
+def new_session(model: str) -> dict:
+    return {
+        "id": uuid.uuid4().hex[:12],
+        "title": "new session",
+        "model": model,
+        "created": datetime.now().isoformat(timespec="seconds"),
+        "messages": [{"role": "system", "content": ag.SYSTEM}],
+    }
+
+
+def list_plugins() -> list[dict]:
+    out = []
+    for p in PLUG.glob("*/plugin.json"):
+        try:
+            d = json.loads(p.read_text())
+            out.append(d)
+        except Exception:
+            continue
+    return out
+
+
+def ago(iso: str) -> str:
+    try:
+        t = datetime.fromisoformat(iso)
+        s = max(0, (datetime.now() - t).total_seconds())
+    except Exception:
+        return ""
+    if s < 90:
+        return "now"
+    if s < 3600:
+        return f"{int(s // 60)}m"
+    if s < 86400:
+        return f"{int(s // 3600)}h"
+    return f"{int(s // 86400)}d"
+
+
+def row_label(s: dict) -> str:
+    title = (s.get("title") or "session")[:28]
+    model = (s.get("model") or "")[:14]
+    age = ago(s.get("created") or "")
+    return f"◆  {title}  ·  {model}     idle                    {age}"
+
+
+class Palette(ModalScreen):
+    CSS = """
+    Palette { align: center middle; }
+    #pal { width: 58; max-height: 24; background: #0b0e0c; border: solid #5ea31c; padding: 1 2; }
+    #pal-title { color: #8ce032; text-style: bold; }
+    """
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="pal"):
+            yield Label("Commands", id="pal-title")
+            for cmd, desc in SLASH:
+                cid = "p" + cmd.replace("/", "_")
+                yield Button(f"{cmd:<14} {desc}", id=cid)
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        raw = str(event.button.label).split()
+        self.dismiss(raw[0] if raw else None)
+
+
+class PluginScreen(ModalScreen):
+    CSS = """
+    PluginScreen { align: center middle; }
+    #plug { width: 60; height: 16; background: #0b0e0c; border: solid #5ea31c; padding: 1 2; }
+    """
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="plug"):
+            yield Label("Plugins")
+            plugs = list_plugins()
+            if not plugs:
+                yield Label("  empty  —  ~/.local/share/aiws/strata/plugins/<name>/plugin.json")
+            for p in plugs:
+                yield Label(f"  {p.get('name')}  —  {p.get('description', '')}")
+            yield Button("close", id="close")
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        self.dismiss()
+
+
+class ModelScreen(ModalScreen):
+    CSS = """
+    ModelScreen { align: center middle; }
+    #mod { width: 48; height: 16; background: #0b0e0c; border: solid #5ea31c; padding: 1 2; }
+    """
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="mod"):
+            yield Label("Models")
+            names = ag.list_models() if hasattr(ag, "list_models") else []
+            if not names:
+                yield Label("  no local Ollama models")
+            for i, n in enumerate(names):
+                yield Button(n, id=f"mod{i}")
+            yield Button("close", id="close")
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "close":
+            self.dismiss(None)
+        else:
+            self.dismiss(str(event.button.label))
+
+
+class Dash(Screen):
+    """Grok-style agent dashboard: action row, session rows, dispatch box."""
+
+    BINDINGS = [
+        Binding("n", "go_new", "New", show=False),
+        Binding("enter", "go_open", "Open", show=False),
+        Binding("q", "app.quit", "Quit", show=False),
+        Binding("question_mark", "help", "Help", show=False),
+        Binding("ctrl+p", "help", "Commands", show=False),
+    ]
+    CSS = """
+    Dash { background: #0b0e0c; }
+    #top { height: 3; padding: 1 2 0 2; }
+    #brand { color: #8ce032; text-style: bold; width: 16; }
+    #actions { width: 1fr; }
+    #list { height: 1fr; padding: 0 1; }
+    #dispatch { height: 5; padding: 0 2 0 2; }
+    #hint { height: 1; color: #5a6b5e; padding: 0 2; }
+    ListView { height: 1fr; }
+    ListItem { padding: 0 1; height: 1; }
+    ListItem.-highlight { background: #15240e; color: #e6ede8; }
+    """
+
+    def compose(self) -> ComposeResult:
+        with Horizontal(id="top"):
+            yield Label("STRATA", id="brand")
+            with Horizontal(id="actions"):
+                yield Button("+ New", id="d-new")
+                yield Button("Resume", id="d-cont")
+                yield Button("Plugins", id="d-plugs")
+        yield ListView(id="d-list")
+        yield Static("╭ cwd · local ─────────────────────────────────────────╮\n│ ❯  start a session                                          │\n╰─ dispatch ───────────────────────────────────────────╯", id="dispatch")
+        yield Label("↑/↓ select  ·  Enter open  ·  n new  ·  ? commands  ·  q quit", id="hint")
+
+    def on_mount(self) -> None:
+        self.fill()
+
+    def fill(self) -> None:
+        lv = self.query_one("#d-list", ListView)
+        self._ids = []
+        rows = list_sessions()
+        self.run_worker(self._fill(lv, rows))
+
+    async def _fill(self, lv: ListView, rows: list[dict]) -> None:
+        await lv.clear()
+        if not rows:
+            await lv.append(ListItem(Label("  (no sessions yet — + New or type below)")))
+            self._ids = []
+            return
+        for s in rows:
+            self._ids.append(s["id"])
+            await lv.append(ListItem(Label(row_label(s))))
+
+    async def action_go_new(self) -> None:
+        await self.app.action_new_session()
+        self.app.pop_screen()
+
+    def action_go_open(self) -> None:
+        lv = self.query_one("#d-list", ListView)
+        idx = lv.index or 0
+        ids = getattr(self, "_ids", [])
+        if ids and idx < len(ids):
+            self.app.load_session(ids[idx])
+        self.app.pop_screen()
+
+    def action_help(self) -> None:
+        self.app.action_palette()
+
+    async def on_button_pressed(self, event: Button.Pressed) -> None:
+        i = event.button.id or ""
+        if i == "d-new":
+            await self.action_go_new()
+        elif i == "d-cont":
+            rec = list_sessions()
+            if rec:
+                self.app.load_session(rec[0]["id"])
+            self.app.pop_screen()
+        elif i == "d-plugs":
+            self.app.action_plugins()
+
+    def on_list_view_selected(self, event: ListView.Selected) -> None:
+        self.action_go_open()
+
+
+class StrataApp(App):
+    TITLE = "strata"
+    CSS = """
+    Screen { background: #0b0e0c; color: #e6ede8; }
+    #side { width: 28; background: #070a08; border-right: solid #2a3d1a; }
+    #side-title { color: #8ce032; padding: 1 1 0 1; text-style: bold; }
+    #chat { height: 1fr; }
+    #slash { height: auto; max-height: 8; color: #93a197; padding: 0 1; display: none; }
+    #status { height: 1; color: #5a6b5e; padding: 0 1; }
+    #in { dock: bottom; height: 3; border-top: solid #5ea31c; }
+    ListView { height: 1fr; }
+    ListItem { padding: 0 1; height: 1; }
+    ListItem.-highlight { background: #15240e; }
+    Header { background: #0b0e0c; color: #8ce032; }
+    Footer { background: #0b0e0c; }
+    """
+    BINDINGS = [
+        Binding("ctrl+n", "new_session", "New"),
+        Binding("ctrl+p", "palette", "Commands"),
+        Binding("ctrl+r", "dashboard", "Resume"),
+        Binding("f2", "plugins", "Plugins"),
+        Binding("d", "dashboard", "Home"),
+        Binding("question_mark", "palette", "Help"),
+        Binding("escape", "dashboard", "Home"),
+    ]
+
+    def __init__(self, model: str):
+        super().__init__()
+        ensure_dirs()
+        self.model = model
+        self.sess = new_session(model)
+        self.busy = False
+        self._sid: list[str] = []
+
+    def compose(self) -> ComposeResult:
+        yield Header(show_clock=False)
+        with Horizontal():
+            with Vertical(id="side"):
+                yield Label("Sessions", id="side-title")
+                yield ListView(id="sessions")
+                yield Button("Home", id="home")
+                yield Button("New", id="new")
+                yield Button("Plugins", id="plugbtn")
+            with Vertical():
+                yield RichLog(id="chat", wrap=True, highlight=True, markup=True)
+                yield Static("", id="slash")
+                yield Static("", id="status")
+                yield Input(placeholder="❯  message  ·  / commands  ·  !x shell", id="in")
+        yield Footer()
+
+    def on_mount(self) -> None:
+        self.run_worker(self.refresh_sessions())
+        self.set_status()
+        self.push_screen(Dash())
+
+    def set_status(self) -> None:
+        n = len([m for m in self.sess["messages"] if m.get("role") == "user"])
+        cwd = Path.cwd().name
+        self.query_one("#status", Static).update(
+            f"{cwd}  │  {self.model}  │  bypass  │  {n} turns  │  {self.sess['id']}"
+        )
+
+    def action_dashboard(self) -> None:
+        if isinstance(self.screen, Dash):
+            return
+        save_session(self.sess)
+        self.push_screen(Dash())
+
+    async def refresh_sessions(self) -> None:
+        rows = []
+        seen: set[str] = set()
+        for s in [self.sess] + list_sessions():
+            if s["id"] in seen:
+                continue
+            seen.add(s["id"])
+            rows.append(s)
+        self._sid = [s["id"] for s in rows]
+        lv = self.query_one("#sessions", ListView)
+        await lv.clear()
+        for s in rows:
+            await lv.append(ListItem(Label(row_label(s)[:40])))
+
+    async def action_new_session(self) -> None:
+        save_session(self.sess)
+        self.sess = new_session(self.model)
+        try:
+            self.query_one("#chat", RichLog).clear()
+        except Exception:
+            pass
+        self.set_status()
+        await self.refresh_sessions()
+
+    def load_session(self, sid: str) -> None:
+        save_session(self.sess)
+        p = SESS / f"{sid}.json"
+        if not p.exists():
+            return
+        self.sess = json.loads(p.read_text())
+        self.model = self.sess.get("model") or self.model
+        try:
+            log = self.query_one("#chat", RichLog)
+            log.clear()
+            for m in self.sess.get("messages") or []:
+                if m.get("role") == "user":
+                    log.write(f"[bold #8ce032]>[/] {m.get('content','')[:800]}")
+                elif m.get("role") == "assistant" and m.get("content"):
+                    log.write(m.get("content", "")[:4000])
+        except Exception:
+            pass
+        self.set_status()
+        self.run_worker(self.refresh_sessions())
+
+    def action_palette(self) -> None:
+        def done(cmd):
+            if cmd:
+                self.handle_line(cmd)
+
+        self.push_screen(Palette(), done)
+
+    def action_plugins(self) -> None:
+        self.push_screen(PluginScreen())
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        i = event.button.id or ""
+        if i == "new":
+            self.run_worker(self.action_new_session())
+        elif i == "plugbtn":
+            self.action_plugins()
+        elif i == "home":
+            self.action_dashboard()
+
+    def on_list_view_selected(self, event: ListView.Selected) -> None:
+        if event.list_view.id != "sessions":
+            return
+        idx = event.list_view.index
+        if idx is None or idx < 0 or idx >= len(self._sid):
+            return
+        sid = self._sid[idx]
+        if sid != self.sess["id"]:
+            self.load_session(sid)
+
+    def on_input_changed(self, event: Input.Changed) -> None:
+        hint = self.query_one("#slash", Static)
+        v = event.value
+        if v.startswith("/"):
+            hits = [f"{c}  {d}" for c, d in SLASH if c.startswith(v) or v[1:] in c]
+            hint.update("\n".join(hits[:6]) if hits else "")
+            hint.display = bool(hits)
+        else:
+            hint.update("")
+            hint.display = False
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        text = event.value.strip()
+        event.input.value = ""
+        self.query_one("#slash", Static).display = False
+        if text:
+            self.handle_line(text)
+
+    def handle_line(self, text: str) -> None:
+        log = self.query_one("#chat", RichLog)
+        if text in ("/bye", "/quit", "/exit"):
+            save_session(self.sess)
+            self.exit()
+            return
+        if text in ("/help", "/", "/?"):
+            self.action_palette()
+            return
+        if text in ("/dashboard", "/resume", "/home"):
+            self.action_dashboard()
+            return
+        if text.startswith("/model"):
+            rest = text[6:].strip()
+
+            def picked(name):
+                if name:
+                    self.model = name
+                    self.sess["model"] = name
+                    self.set_status()
+                    log.write(f"[#5a6b5e]model {name}[/]")
+
+            if rest:
+                picked(rest)
+            else:
+                self.push_screen(ModelScreen(), picked)
+            return
+        if text in ("/clear",):
+            self.sess["messages"] = [{"role": "system", "content": ag.SYSTEM}]
+            log.clear()
+            return
+        if text in ("/compact",):
+            keep = [self.sess["messages"][0]]
+            tail = [m for m in self.sess["messages"][1:] if m.get("role") in ("user", "assistant")][-6:]
+            self.sess["messages"] = keep + tail
+            log.write("[#5a6b5e]compacted[/]")
+            return
+        if text in ("/stop",):
+            os.system("strata stop >/dev/null 2>&1")
+            log.write("[#5a6b5e]unloaded[/]")
+            return
+        if text in ("/plugins",):
+            self.action_plugins()
+            return
+        if text in ("/new",):
+            self.run_worker(self.action_new_session())
+            return
+        if text.startswith("/status"):
+            log.write(f"{self.model}  {self.sess['id']}  {len(self.sess['messages'])} msgs")
+            return
+        if text.startswith("/rename "):
+            self.sess["title"] = text[8:].strip()[:60]
+            save_session(self.sess)
+            self.run_worker(self.refresh_sessions())
+            return
+        if text.startswith("!w "):
+            log.write(f"[#8ce032]⚙[/] {text[3:]}")
+            log.write(ag.web_search(text[3:])[:2000])
+            return
+        if text.startswith("!s "):
+            log.write(f"[#8ce032]⚙[/] {text[3:]}")
+            log.write(ag.http_fetch(text[3:])[:2000])
+            return
+        if text.startswith("!x ") or (text.startswith("!") and not text.startswith("!m")):
+            cmd = text[3:] if text.startswith("!x ") else text[1:]
+            log.write(f"[#8ce032]⚙[/] {cmd}")
+            self.do_shell(cmd)
+            return
+        if self.busy:
+            log.write("[#f85149]busy[/]")
+            return
+        log.write(f"[bold #8ce032]>[/] {text}")
+        if self.sess["title"] == "new session":
+            self.sess["title"] = text[:40]
+            save_session(self.sess)
+            self.run_worker(self.refresh_sessions())
+        self.do_turn(text)
+
+    @work(thread=True, exclusive=True)
+    def do_shell(self, cmd: str) -> None:
+        result = ag.run_shell(cmd)
+        self.call_from_thread(self._after_shell, cmd, result)
+
+    def _after_shell(self, cmd: str, result: str) -> None:
+        log = self.query_one("#chat", RichLog)
+        log.write(result[-3000:] if result else "")
+        ag.remember_cmd(self.sess["messages"], cmd, result, True)
+        save_session(self.sess)
+
+    @work(thread=True, exclusive=True)
+    def do_turn(self, text: str) -> None:
+        self.busy = True
+        buf: list[str] = []
+
+        def tok(c):
+            buf.append(c)
+            if len(buf) == 1 or len(buf) % 8 == 0:
+                self.call_from_thread(self._tok, "".join(buf))
+                buf.clear()
+
+        self.sess["messages"].append({"role": "user", "content": text})
+        try:
+            data = ag.chat(self.model, self.sess["messages"], on_token=tok)
+            if buf:
+                self.call_from_thread(self._tok, "".join(buf))
+            msg = data.get("message") or {}
+            self.sess["messages"].append(msg)
+            for name, args in ag.extract_calls(msg):
+                if name == "web_search":
+                    q = str(args.get("query") or "")
+                    self.call_from_thread(self._note, f"⚙ search {q}")
+                    res = ag.web_search(q)
+                elif name == "http_fetch":
+                    u = str(args.get("url") or "")
+                    self.call_from_thread(self._note, f"⚙ GET {u}")
+                    res = ag.http_fetch(u)
+                else:
+                    cmd = str(args.get("command") or "")
+                    self.call_from_thread(self._note, f"⚙ {cmd}")
+                    res = ag.run_shell(cmd)
+                self.sess["messages"].append({"role": "tool", "content": res, "tool_name": name})
+                self.call_from_thread(self._note, (res or "")[-1500:])
+        except Exception as e:
+            self.call_from_thread(self._note, f"error {e}")
+        save_session(self.sess)
+        self.busy = False
+        self.call_from_thread(self.set_status)
+
+    def _tok(self, s: str) -> None:
+        self.query_one("#chat", RichLog).write(s, scroll_end=True)
+
+    def _note(self, s: str) -> None:
+        self.query_one("#chat", RichLog).write(s)
+
+
+def main(argv: list[str]) -> int:
+    model = os.environ.get("AIWS_LOCAL_MODEL", "qwen2.5:1.5b")
+    if argv:
+        model = argv[0]
+    try:
+        model = ag.ensure_model(model)
+    except Exception:
+        pass
+    StrataApp(model).run()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

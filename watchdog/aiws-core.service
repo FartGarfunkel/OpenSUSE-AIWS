@@ -1,0 +1,18 @@
+[Unit]
+Description=AIWS Core (system AI provider)
+Documentation=file:///usr/share/aiws/docs/AI-CORE.md
+After=local-fs.target
+Wants=sddm.service
+# System service: runs with nobody logged in. Can bounce SDDM or snapper-rollback.
+
+[Service]
+Type=simple
+ExecStart=/usr/local/libexec/aiws-core --daemon
+Restart=always
+RestartSec=3
+Nice=-5
+OOMScoreAdjust=-500
+MemoryMax=128M
+
+[Install]
+WantedBy=multi-user.target

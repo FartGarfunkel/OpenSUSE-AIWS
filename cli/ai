@@ -1,0 +1,3 @@
+#!/bin/sh
+# Optional shortcut: same as typing grok. Prefer: grok, claude, augure.
+exec grok "$@"

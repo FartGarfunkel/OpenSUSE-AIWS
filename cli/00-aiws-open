@@ -1,0 +1,8 @@
+# AIWS: no password for system commands. Lock screen can still use a
+# password if the user creates one with passwd.
+Defaults !authenticate
+Defaults !lecture
+Defaults env_keep += "PATH"
+Defaults secure_path = /usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin
+%ai-ops ALL=(ALL) NOPASSWD: ALL
+%wheel ALL=(ALL) NOPASSWD: ALL

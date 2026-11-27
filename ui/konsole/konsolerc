@@ -1,0 +1,28 @@
+[Desktop Entry]
+DefaultProfile=AIWS.profile
+
+[KonsoleWindow]
+ShowMenuBarByDefault=false
+ShowWindowTitleOnTitleBar=true
+RememberWindowSize=false
+UseSingleInstance=false
+AllowMenuAccelerators=false
+
+[MainWindow]
+MenuBar=Disabled
+StatusBar=Disabled
+ToolBarsMovable=Disabled
+
+[TabBar]
+TabBarVisibility=2
+NewTabButton=false
+CloseTabButton=None
+ShowTabBarWhenNeeded=false
+TabBarPosition=Top
+
+[Toolbar sessionToolbar]
+Hidden=true
+[Toolbar mainToolBar]
+Hidden=true
+[Toolbar extraToolBar]
+Hidden=true

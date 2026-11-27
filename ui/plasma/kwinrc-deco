@@ -1,0 +1,9 @@
+[org.kde.kdecoration2]
+library=org.kde.kwin.aurorae
+theme=kwin4_decoration_qml_aiws
+ButtonsOnLeft=
+ButtonsOnRight=IAX
+BorderSize=Tiny
+BorderSizeAuto=false
+CloseOnDoubleClickOnMenu=false
+ShowToolTips=false

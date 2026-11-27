@@ -1,0 +1,12 @@
+[Unit]
+Description=AIWS: add interactive users to ai-ops and seed skel configs
+After=local-fs.target systemd-user-sessions.service
+ConditionPathExists=/usr/libexec/aiws-provision
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/aiws-provision
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=AIWS Plasma Setup
+Exec=/usr/local/bin/aiws-plasma-setup.sh
+X-KDE-autostart-after=panel
+X-KDE-startup-notify=false
+OnlyShowIn=KDE;

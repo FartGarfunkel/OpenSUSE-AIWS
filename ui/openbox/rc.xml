@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<openbox_config xmlns="http://openbox.org/3.4/rc">
+  <resistance><strength>10</strength><screen_edge_strength>20</screen_edge_strength></resistance>
+  <focus><focusNew>yes</focusNew><followMouse>no</followMouse></focus>
+  <theme>
+    <name>AIWS</name>
+    <titleLayout>NLIMC</titleLayout>
+    <keepBorder>yes</keepBorder>
+    <animateIconify>no</animateIconify>
+    <font place="ActiveWindow"><name>Noto Sans</name><size>10</size><weight>Bold</weight></font>
+    <font place="InactiveWindow"><name>Noto Sans</name><size>10</size><weight>Normal</weight></font>
+    <font place="MenuHeader"><name>Noto Sans</name><size>10</size></font>
+    <font place="MenuItem"><name>Noto Sans</name><size>10</size></font>
+  </theme>
+  <menu>
+    <file>menu.xml</file>
+  </menu>
+  <desktops>
+    <number>4</number>
+    <firstdesk>1</firstdesk>
+    <popupTime>0</popupTime>
+  </desktops>
+  <keyboard>
+    <chainQuitKey>C-g</chainQuitKey>
+    <keybind key="W-Return"><action name="Execute"><command>kitty --class aiws-term</command></action></keybind>
+    <keybind key="W-d"><action name="Execute"><command>kitty --class aiws-mon -e btop</command></action></keybind>
+    <keybind key="A-F4"><action name="Close"/></keybind>
+    <keybind key="A-Tab"><action name="NextWindow"><dialog>list</dialog></action></keybind>
+  </keyboard>
+  <mouse>
+    <context name="Frame">
+      <mousebind button="A-Left" action="Press"><action name="Focus"/><action name="Raise"/><action name="Unshade"/></mousebind>
+      <mousebind button="A-Left" action="Drag"><action name="Move"/></mousebind>
+    </context>
+    <context name="Titlebar">
+      <mousebind button="Left" action="Press"><action name="Focus"/><action name="Raise"/></mousebind>
+      <mousebind button="Left" action="Drag"><action name="Move"/></mousebind>
+    </context>
+  </mouse>
+  <applications>
+    <application class="aiws-term">
+      <decor>yes</decor>
+      <focus>yes</focus>
+      <position force="yes"><x>14</x><y>14</y></position>
+      <size><width>1450</width><height>1000</height></size>
+    </application>
+    <application class="aiws-mon">
+      <decor>yes</decor>
+      <position force="yes"><x>1486</x><y>14</y></position>
+      <size><width>420</width><height>1000</height></size>
+    </application>
+    <application class="Xfce4-panel">
+      <decor>no</decor>
+      <layer>above</layer>
+    </application>
+  </applications>
+</openbox_config>

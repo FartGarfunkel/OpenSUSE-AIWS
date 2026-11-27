@@ -1,0 +1,46 @@
+[General]
+count=4
+rules=aiws-term,aiws-cpu,aiws-gpu,aiws-proc
+
+[aiws-term]
+Description=Left desktop shell
+wmclass=aiws-term
+wmclassmatch=1
+position=14,14
+positionrule=2
+size=1465,1008
+sizerule=3
+noborder=false
+noborderrule=2
+below=true
+belowrule=2
+
+[aiws-cpu]
+Description=CPU HUD
+wmclass=aiws-cpu
+wmclassmatch=1
+position=1491,14
+positionrule=2
+size=415,240
+sizerule=3
+noborder=false
+
+[aiws-gpu]
+Description=GPU HUD
+wmclass=aiws-gpu
+wmclassmatch=1
+position=1491,266
+positionrule=2
+size=415,226
+sizerule=3
+noborder=false
+
+[aiws-proc]
+Description=MEM/PROC HUD
+wmclass=aiws-proc
+wmclassmatch=1
+position=1491,504
+positionrule=2
+size=415,518
+sizerule=3
+noborder=false

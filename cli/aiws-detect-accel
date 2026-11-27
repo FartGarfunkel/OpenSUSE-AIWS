@@ -1,0 +1,32 @@
+#!/bin/bash
+# Print what this machine can actually run. Used at first boot and by `models status`.
+set -euo pipefail
+echo "CPU    $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2 | sed 's/^ //')"
+echo "RAM    $(awk '/MemTotal/{printf "%.0f GiB\n", $2/1024/1024}' /proc/meminfo)"
+echo "GPUs:"
+if command -v lspci >/dev/null; then
+  lspci -nn | grep -iE 'vga|3d|display' | sed 's/^/  /'
+fi
+nvidia=0 amd=0 intel=0 virtio=0
+gpu_lines=$(lspci -nn 2>/dev/null | grep -iE 'VGA compatible|3D controller|Display controller' || true)
+echo "$gpu_lines" | grep -qi 'NVIDIA' && nvidia=1 || true
+echo "$gpu_lines" | grep -qiE 'AMD/ATI|1002:' && amd=1 || true
+echo "$gpu_lines" | grep -qiE 'Intel.*\[8086:|8086:' && intel=1 || true
+echo "$gpu_lines" | grep -qiE 'Virtio|1af4:' && virtio=1 || true
+
+echo "Backends this OS will use:"
+echo "  GGUF dense / MoE (Mixtral, Qwen-MoE, DeepSeek, Llama, Gemma) — llama.cpp (kept; not deleted)"
+if [ "$nvidia" = 1 ]; then
+  echo "    NVIDIA → CUDA (Strata native for Qwen3.8/Hy4/Inkling + llama.cpp CUDA for the rest)"
+elif [ "$amd" = 1 ] && [ "$virtio" = 0 ]; then
+  echo "    AMD    → HIP/Vulkan (Strata rx6000/rdna for gfx1030+ ; llama.cpp Vulkan/ROCm for Mixtral etc.)"
+elif [ "$intel" = 1 ]; then
+  echo "    Intel  → SYCL/Vulkan (Strata Arc is experimental; llama.cpp Vulkan for generic GGUF)"
+else
+  echo "    GPU    → none visible (virtio or headless) — CPU llama.cpp / LiteRT-LM only, small models"
+fi
+echo "  .litertlm — LiteRT-LM CPU (and GPU when the runtime supports this SoC)"
+echo "  .strata packs — native Strata engine when a real NVIDIA/AMD GPU is present"
+echo
+echo "This fork NEVER drops Mixtral/generic GGUF. Upstream Strata talked about deleting"
+echo "third_party/strata-llama after a native vision tower; AIWS keeps that tree."

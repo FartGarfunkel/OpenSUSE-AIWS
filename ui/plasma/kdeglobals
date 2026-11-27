@@ -1,0 +1,22 @@
+[General]
+ColorScheme=BreezeDark
+Name=Breeze Dark
+widgetStyle=Breeze
+
+[KDE]
+LookAndFeelPackage=org.kde.breezedark.desktop
+widgetStyle=Breeze
+
+[Icons]
+Theme=breeze-dark
+
+[WM]
+activeBackground=43,54,47
+activeBlend=230,237,232
+activeForeground=140,224,50
+inactiveBackground=20,26,22
+inactiveBlend=147,161,151
+inactiveForeground=147,161,151
+frame=94,163,28
+inactiveFrame=42,51,44
+activeTitleBtnBg=43,54,47

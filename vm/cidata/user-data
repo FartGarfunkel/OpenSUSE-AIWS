@@ -1,0 +1,27 @@
+#cloud-config
+hostname: aiws
+manage_etc_hosts: true
+disable_root: false
+ssh_pwauth: true
+chpasswd:
+  expire: false
+  users:
+    - name: root
+      password: aiws
+      type: text
+    - name: aiws
+      password: aiws
+      type: text
+users:
+  - name: aiws
+    gecos: AI Workstation
+    groups: [users, wheel]
+    sudo: ALL=(ALL) NOPASSWD: ALL
+    shell: /bin/bash
+    lock_passwd: false
+    plain_text_passwd: aiws
+runcmd:
+  - [ sh, -c, "echo PermitRootLogin yes >> /etc/ssh/sshd_config" ]
+  - [ sh, -c, "echo PasswordAuthentication yes >> /etc/ssh/sshd_config" ]
+  - [ systemctl, enable, --now, sshd ]
+  - [ touch, /var/lib/aiws-cloud-init-done ]
