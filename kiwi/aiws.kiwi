@@ -42,6 +42,7 @@
   </preferences>
   <preferences profiles="Live">
     <type image="iso" primary="true" flags="overlay" firmware="uefi"
+          filesystem="squashfs" squashfscompression="zstd"
           kernelcmdline="quiet splash" hybridpersistent_filesystem="ext4"
           hybridpersistent="true" mediacheck="true"/>
   </preferences>
