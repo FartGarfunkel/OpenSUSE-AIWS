@@ -64,7 +64,7 @@ qemu-system-x86_64 -name "AIWS install test" -enable-kvm -machine q35 -cpu host 
 
 [[ -x $TOOLS/venv/bin/websockify ]] || { python3 -m venv "$TOOLS/venv" && "$TOOLS/venv/bin/pip" install -q websockify; }
 [[ -d $TOOLS/noVNC ]] || git clone -q --depth 1 https://github.com/novnc/noVNC.git "$TOOLS/noVNC"
-"$TOOLS/venv/bin/websockify" --web "$TOOLS/noVNC" "127.0.0.1:$WEB_PORT" "127.0.0.1:$((5900 + VNC_DISPLAY))" \
+setsid "$TOOLS/venv/bin/websockify" --web "$TOOLS/noVNC" "127.0.0.1:$WEB_PORT" "127.0.0.1:$((5900 + VNC_DISPLAY))" \
   >"$RUN/websockify.log" 2>&1 &
 echo $! >"$RUN/websockify.pid"
 say "screen: $URL"

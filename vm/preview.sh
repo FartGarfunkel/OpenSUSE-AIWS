@@ -97,7 +97,7 @@ else
 fi
 
 if [[ ! -f $RUN/websockify.pid ]] || ! kill -0 "$(cat "$RUN/websockify.pid")" 2>/dev/null; then
-  "$TOOLS/venv/bin/websockify" --web "$TOOLS/noVNC" "127.0.0.1:$WEB_PORT" "127.0.0.1:$((5900 + VNC_DISPLAY))" \
+  setsid "$TOOLS/venv/bin/websockify" --web "$TOOLS/noVNC" "127.0.0.1:$WEB_PORT" "127.0.0.1:$((5900 + VNC_DISPLAY))" \
     >"$RUN/websockify.log" 2>&1 &
   echo $! >"$RUN/websockify.pid"
 fi
