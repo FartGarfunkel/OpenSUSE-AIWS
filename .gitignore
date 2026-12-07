@@ -8,3 +8,5 @@ vm/images/
 vm/run/
 vm/.tools/
 vm/ssh/
+iso/*.iso
+iso/*.iso.sha256

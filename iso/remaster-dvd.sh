@@ -5,10 +5,11 @@
 #
 # Result: the stock graphical Tumbleweed installer (YaST), fully offline.
 # You pick language, disks, desktop (KDE, GNOME, Xfce, ...) and create your
-# user as usual. AIWS rides along as a signed add-on repository on the same
-# medium; its pattern is selected automatically with any desktop.
+# user as usual. AIWS rides along as an add-on repository on the same medium
+# (built and signed by openSUSE's own mksusecd), and every desktop choice
+# includes the AIWS pattern.
 #
-# Needs: rpm-build createrepo_c xorriso gpg zstd curl (no root).
+# Needs: rpm-build xorriso zstd curl mksusecd (no root).
 set -euo pipefail
 DVD=$(readlink -f "${1:?usage: iso/remaster-dvd.sh <tumbleweed-dvd.iso> [out.iso]}")
 REPO=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
@@ -19,14 +20,12 @@ SNAP=$(awk '{print $3}' "$_p" 2>/dev/null | sed 's/-0$//'); rm -f "$_p"
 [[ -n $SNAP ]] || SNAP=unknown
 OUT=$(readlink -f "${2:-$REPO/iso/OpenSUSE-AIWS-$VERSION-Tumbleweed-$SNAP-x86_64.iso}")
 W=${AIWS_BUILD:-$HOME/.cache/aiws-build}          # no spaces: rpmbuild needs that
-GNUPGHOME=${AIWS_GNUPGHOME:-$HOME/.local/share/aiws-build/gnupg}
 OSS=https://download.opensuse.org/tumbleweed/repo/oss
 EXTRA_PKGS="ollama python313-textual python313-pyside6 kitty nvtop btop fastfetch jetbrains-mono-fonts
   rsvg-convert zram-generator nodejs-default npm-default ripgrep fd fzf git-lfs podman"
 say() { printf '\033[38;2;115;186;37m▸\033[0m %s\n' "$*"; }
 die() { printf '\033[31m✗\033[0m %s\n' "$*" >&2; exit 1; }
-for t in rpmbuild createrepo_c xorriso gpg zstd curl; do command -v $t >/dev/null || die "missing $t"; done
-export GNUPGHOME
+for t in rpmbuild xorriso zstd curl mksusecd; do command -v $t >/dev/null || die "missing $t"; done
 mkdir -p "$W" && rm -rf "$W/addon" "$W/media" "$W/rpm" && mkdir -p "$W/addon" "$W/media"
 
 # 1. AIWS RPMs from the current git HEAD ----------------------------------------
@@ -65,57 +64,41 @@ say "verifying openSUSE signatures on $n packages"
 rpm -K --quiet "$W"/addon/x86_64/*.rpm $(ls "$W"/addon/noarch/*.rpm | grep -v -e '/aiws' -e '/patterns-aiws') ||
   die "signature check failed"
 
-# 3. Signed add-on repository ----------------------------------------------------
-say "creating the signed AIWS add-on repository"
-if ! gpg --list-secret-keys "OpenSUSE AIWS" >/dev/null 2>&1; then
-  mkdir -p "$GNUPGHOME" && chmod 700 "$GNUPGHOME"
-  gpg --batch --pinentry-mode loopback --passphrase '' --quick-gen-key \
-    "OpenSUSE AIWS <aiws@localhost>" rsa4096 sign 5y
-fi
-createrepo_c -q --general-compress-type zstd "$W/addon"
-gpg --batch --yes --armor --detach-sign -u "OpenSUSE AIWS" "$W/addon/repodata/repomd.xml"
-gpg --batch --yes --armor --export "OpenSUSE AIWS" >"$W/addon/repodata/repomd.xml.key"
-KEYID=$(gpg --with-colons --list-keys "OpenSUSE AIWS" | awk -F: '/^pub/{print tolower(substr($5,9))}')
-cp "$W/addon/repodata/repomd.xml.key" "$W/media/gpg-pubkey-$KEYID.asc"
-mkdir -p "$W/media/aiws/media.1"
-printf 'OpenSUSE AIWS\n%s\n1\n' "$(date -u +%Y%m%d%H%M%S)" >"$W/media/aiws/media.1/media"
+# 3. Installer tweaks (overlay merged over the DVD) ---------------------------------
+say "preparing installer overlay"
+OV=$W/media/overlay; mkdir -p "$OV/boot/x86_64" "$OV/EFI/BOOT" "$OV/boot/x86_64/loader"
+xorriso -osirrox on -indev "$DVD" -extract /boot/x86_64/control.xml "$OV/boot/x86_64/control.xml" \
+  -extract /EFI/BOOT/grub.cfg "$OV/EFI/BOOT/grub.cfg" \
+  -extract /boot/x86_64/loader/isolinux.cfg "$OV/boot/x86_64/loader/isolinux.cfg" >/dev/null 2>&1
+chmod -R u+w "$OV"
+# every desktop role installs the AIWS pattern (still untickable in Software)
+python3 -I - "$OV/boot/x86_64/control.xml" <<'PY'
+import re, sys
+f = sys.argv[1]; x = open(f).read(); n = 0
+def add(m):
+    global n
+    role, pats = m.group(1), m.group(2)
+    if role in ("kde", "gnome", "xfce", "generic_desktop") and "aiws" not in pats.split():
+        n += 1
+        return m.group(0).replace(pats, pats + " aiws")
+    return m.group(0)
+x = re.sub(r"<id>(\w+)</id>(?:(?!</system_role>).)*?<default_patterns>([^<]*)</default_patterns>", add, x, flags=re.S)
+open(f, "w").write(x)
+print(f"  control.xml: aiws added to {n} desktop roles")
+PY
+sed -i "s/menuentry 'Installation'/menuentry 'Install OpenSUSE AIWS (Tumbleweed $SNAP)'/" "$OV/EFI/BOOT/grub.cfg"
+sed -i '/^label linux/{n;s/menu label .*/menu label ^Install OpenSUSE AIWS/}' "$OV/boot/x86_64/loader/isolinux.cfg"
 
-# 4. Tell YaST about it --------------------------------------------------------------
-cat >"$W/media/add_on_products.xml" <<'EOF'
-<?xml version="1.0"?>
-<add_on_products xmlns="http://www.suse.com/1.0/yast2ns" xmlns:config="http://www.suse.com/1.0/configns">
-  <product_items config:type="list">
-    <product_item>
-      <name>OpenSUSE AIWS</name>
-      <url>relurl://aiws</url>
-      <path>/</path>
-      <ask_user config:type="boolean">false</ask_user>
-      <selected config:type="boolean">true</selected>
-      <check_name>OpenSUSE AIWS</check_name>
-    </product_item>
-  </product_items>
-</add_on_products>
-EOF
-
-# 5. Boot menu title (GRUB/isolinux read these directly) ---------------------------
-xorriso -osirrox on -indev "$DVD" -extract /EFI/BOOT/grub.cfg "$W/media/grub.cfg" \
-  -extract /boot/x86_64/loader/isolinux.cfg "$W/media/isolinux.cfg" >/dev/null 2>&1
-chmod u+w "$W/media/grub.cfg" "$W/media/isolinux.cfg"
-sed -i "s/menuentry 'Installation'/menuentry 'Install OpenSUSE AIWS (Tumbleweed $SNAP)'/" "$W/media/grub.cfg"
-sed -i 's/^\(\s*menu label\s*\)\^*Installation/\1^Install OpenSUSE AIWS/' "$W/media/isolinux.cfg"
-
-# 6. Repack, keeping the original BIOS + UEFI boot setup ----------------------------
-say "writing $(basename "$OUT")"
+# 4. Build with mksusecd: add-on repo, re-signed CHECKSUMS (key trusted by the
+#    installer), original BIOS/UEFI/USB layout preserved ------------------------
+command -v mksusecd >/dev/null || die "missing mksusecd (zypper in mksusecd)"
+say "writing $(basename "$OUT") with mksusecd"
 rm -f "$OUT"
-xorriso -indev "$DVD" -outdev "$OUT" -boot_image any replay \
-  -volid "openSUSE-Tumbleweed-DVD-x86_64" \
-  -map "$W/addon" /aiws \
-  -map "$W/media/aiws/media.1" /aiws/media.1 \
-  -map "$W/media/add_on_products.xml" /add_on_products.xml \
-  -map "$W/media/gpg-pubkey-$KEYID.asc" "/gpg-pubkey-$KEYID.asc" \
-  -map "$W/media/grub.cfg" /EFI/BOOT/grub.cfg \
-  -map "$W/media/isolinux.cfg" /boot/x86_64/loader/isolinux.cfg \
-  -commit >"$W/xorriso.log" 2>&1 || { tail -20 "$W/xorriso.log"; die "xorriso failed"; }
+# shellcheck disable=SC2046
+mksusecd --create "$OUT" --addon-name "OpenSUSE AIWS" --addon-alias aiws --addon-prio 90 \
+  --addon $(find "$W/addon" -name '*.rpm' | sort) \
+  --volume "AIWS-TW-x86_64" --application "OpenSUSE AIWS $VERSION" \
+  "$DVD" "$OV" >"$W/mksusecd.log" 2>&1 || { tail -30 "$W/mksusecd.log"; die "mksusecd failed"; }
 (cd "$(dirname "$OUT")" && sha256sum "$(basename "$OUT")" >"$(basename "$OUT").sha256")
 say "done: $OUT ($(du -h "$OUT" | cut -f1))"
 say "write to USB: sudo dd if=\"$OUT\" of=/dev/sdX bs=4M status=progress conv=fsync"
