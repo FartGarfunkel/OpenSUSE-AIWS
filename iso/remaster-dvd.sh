@@ -90,7 +90,9 @@ sed -i "s/menuentry 'Installation'/menuentry 'Install OpenSUSE AIWS (Tumbleweed 
 sed -i '/^label linux/{n;s/menu label .*/menu label ^Install OpenSUSE AIWS/}' "$OV/boot/x86_64/loader/isolinux.cfg"
 
 # 4. mksusecd mounts the ISO itself when it has root; otherwise unpack it ------
-SRC=$DVD; RUN=()
+# mksusecd cannot handle spaces in paths: stage everything under $W
+ln -sfn "$DVD" "$W/source.iso"
+SRC=$W/source.iso; RUN=()
 if sudo -n true 2>/dev/null; then
   RUN=(sudo -n)
 else
@@ -109,11 +111,12 @@ command -v mksusecd >/dev/null || die "missing mksusecd (zypper in mksusecd)"
 say "writing $(basename "$OUT") with mksusecd"
 rm -f "$OUT"
 # shellcheck disable=SC2046
-"${RUN[@]}" mksusecd --create "$OUT" --addon-name "OpenSUSE AIWS" --addon-alias aiws --addon-prio 90 \
+"${RUN[@]}" mksusecd --create "$W/out.iso" --addon-name "OpenSUSE AIWS" --addon-alias aiws --addon-prio 90 \
   --addon $(find "$W/addon" -name '*.rpm' | sort) \
   --volume "AIWS-TW-x86_64" --application "OpenSUSE AIWS $VERSION" \
   "$SRC" "$OV" >"$W/mksusecd.log" 2>&1 || { tail -30 "$W/mksusecd.log"; die "mksusecd failed"; }
-[[ ${#RUN[@]} -gt 0 ]] && sudo -n chown "$(id -u):$(id -g)" "$OUT"
+[[ ${#RUN[@]} -gt 0 ]] && sudo -n chown "$(id -u):$(id -g)" "$W/out.iso"
+mv -f "$W/out.iso" "$OUT"
 (cd "$(dirname "$OUT")" && sha256sum "$(basename "$OUT")" >"$(basename "$OUT").sha256")
 say "done: $OUT ($(du -h "$OUT" | cut -f1))"
 say "write to USB: sudo dd if=\"$OUT\" of=/dev/sdX bs=4M status=progress conv=fsync"
