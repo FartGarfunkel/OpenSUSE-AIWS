@@ -58,7 +58,7 @@ qemu-system-x86_64 -name "AIWS install test" -enable-kvm -machine q35 -cpu host 
   -boot menu=on,order=dc \
   -device virtio-vga,xres="$XRES",yres="$YRES" -display none -vnc "127.0.0.1:$VNC_DISPLAY" \
   -device qemu-xhci -device usb-tablet -device usb-kbd \
-  -nic user,model=virtio-net-pci -device virtio-rng-pci \
+  -nic user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:2223-:22 -device virtio-rng-pci \
   -monitor "unix:$RUN/monitor.sock,server,nowait" \
   -serial "file:$RUN/serial.log" -daemonize -pidfile "$RUN/qemu.pid"
 
