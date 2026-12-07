@@ -27,6 +27,7 @@ rebuilt for openSUSE: no Arch, no pacman, and no lock-in to one desktop.
 | **Default apps, one managed set** | Vivaldi (default browser), Zen, Zed, VS Code, Claude Desktop (beta), Grok Bot and Grok Build, Blender, Godot, Krita, GIMP, Inkscape, Kdenlive, OBS, Audacity, Wave Terminal, ArtCraft Launcher, Alpaca, Blockbench, Discover, Myrlyn, YaST Software, Flathub, Gear Lever, Podman, Distrobox. Open-source apps come on the ISO; vendor apps install from the vendor's signed repo on first boot. `aiws apps list`. See [docs/APPS.md](docs/APPS.md) |
 | **Safe by default** | Btrfs + snapper snapshots before every package change. Boot an older snapshot from the boot menu if anything breaks |
 | **AIWS Hyprland session** | Whatever desktop you install, the login screen also offers **AIWS Hyprland**: Omarchy's Hyprland desktop (Super-key bindings, waybar, mako, hyprlock) on Tumbleweed packages, with the AIWS hotkeys, the Desk on workspace 1, Geeko colours and an agent/models/passwordless waybar module. Your desktop stays the default. See [docs/HYPRLAND.md](docs/HYPRLAND.md) |
+| **AIWS Shell: kitty + fish with Wave's best ideas** | fish is the default shell. **Alt+A** asks AI about the line or fixes the last failed command, **Alt+Shift+A** turns English into a command. In kitty: **Ctrl+Shift+A** AI chat split, **Ctrl+Shift+E** view any path on screen, **Ctrl+Shift+W** workspaces, **Ctrl+Shift+S** SSH connections. `aiws ai`, `aiws view`, `aiws ws`, `aiws ssh`. See [docs/SHELL.md](docs/SHELL.md) |
 
 ## Install
 
@@ -57,6 +58,10 @@ aiws models search qwen3 coder gguf    # Hugging Face
 aiws monitor             # system + AI monitor
 aiws control             # Control Center
 aiws security password on|off
+aiws ai "why did that fail?"   # or: aiws ai fix · aiws ai cmd "find big files"
+aiws view README.md       # also images, PDFs, folders, URLs (kitty split)
+aiws ws save work         # kitty workspaces: save | open | list
+aiws ssh                  # pick a host, opens in a kitty tab
 ```
 
 ## How it fits together
