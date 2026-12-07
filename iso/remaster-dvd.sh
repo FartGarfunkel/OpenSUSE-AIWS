@@ -13,7 +13,10 @@ set -euo pipefail
 DVD=$(readlink -f "${1:?usage: iso/remaster-dvd.sh <tumbleweed-dvd.iso> [out.iso]}")
 REPO=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
 VERSION=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' "$REPO/src/aiws/__init__.py")
-SNAP=$(xorriso -osirrox on -indev "$DVD" -extract /media.1/products /dev/stdout 2>/dev/null | awk '{print $3}' | sed 's/-0$//')
+_p=$(mktemp); rm -f "$_p"
+xorriso -osirrox on -indev "$DVD" -extract /media.1/products "$_p" >/dev/null 2>&1 || true
+SNAP=$(awk '{print $3}' "$_p" 2>/dev/null | sed 's/-0$//'); rm -f "$_p"
+[[ -n $SNAP ]] || SNAP=unknown
 OUT=$(readlink -f "${2:-$REPO/iso/OpenSUSE-AIWS-$VERSION-Tumbleweed-$SNAP-x86_64.iso}")
 W=${AIWS_BUILD:-$HOME/.cache/aiws-build}          # no spaces: rpmbuild needs that
 GNUPGHOME=${AIWS_GNUPGHOME:-$HOME/.local/share/aiws-build/gnupg}
