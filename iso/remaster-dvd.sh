@@ -26,7 +26,7 @@ EXTRA_PKGS="ollama python313-textual python313-pyside6 kitty nvtop btop fastfetc
 say() { printf '\033[38;2;115;186;37m▸\033[0m %s\n' "$*"; }
 die() { printf '\033[31m✗\033[0m %s\n' "$*" >&2; exit 1; }
 for t in rpmbuild xorriso zstd curl mksusecd; do command -v $t >/dev/null || die "missing $t"; done
-mkdir -p "$W" && rm -rf "$W/addon" "$W/media" "$W/rpm" && mkdir -p "$W/addon" "$W/media"
+mkdir -p "$W" && chmod -R u+w "$W/addon" "$W/media" "$W/rpm" 2>/dev/null; rm -rf "$W/addon" "$W/media" "$W/rpm" && mkdir -p "$W/addon" "$W/media"
 
 # 1. AIWS RPMs from the current git HEAD ----------------------------------------
 say "building AIWS $VERSION RPMs"
@@ -43,7 +43,7 @@ rm -f "$W/addon/noarch/agama-products-aiws-"*.rpm   # Agama product: not for the
 
 # 2. Dependencies the DVD lacks, from the official OSS repo ----------------------
 say "resolving packages the DVD does not carry"
-M=$W/meta; mkdir -p "$M"
+M=$W/meta; [[ -d $M/dvd-repodata ]] && chmod -R u+w "$M/dvd-repodata" && rm -rf "$M/dvd-repodata"; mkdir -p "$M"
 xorriso -osirrox on -indev "$DVD" -extract /repodata "$M/dvd-repodata" >/dev/null 2>&1
 zstd -dqfc "$M"/dvd-repodata/*-primary.xml.zst >"$M/dvd-primary.xml"
 curl -fsSL "$OSS/repodata/repomd.xml" -o "$M/oss-repomd.xml"
@@ -66,7 +66,7 @@ rpm -K --quiet "$W"/addon/x86_64/*.rpm $(ls "$W"/addon/noarch/*.rpm | grep -v -e
 
 # 3. Installer tweaks (overlay merged over the DVD) ---------------------------------
 say "preparing installer overlay"
-OV=$W/media/overlay; mkdir -p "$OV/boot/x86_64" "$OV/EFI/BOOT" "$OV/boot/x86_64/loader"
+OV=$W/media/overlay; [[ -d $OV ]] && chmod -R u+w "$OV" && rm -rf "$OV"; mkdir -p "$OV/boot/x86_64" "$OV/EFI/BOOT" "$OV/boot/x86_64/loader"
 xorriso -osirrox on -indev "$DVD" -extract /boot/x86_64/control.xml "$OV/boot/x86_64/control.xml" \
   -extract /EFI/BOOT/grub.cfg "$OV/EFI/BOOT/grub.cfg" \
   -extract /boot/x86_64/loader/isolinux.cfg "$OV/boot/x86_64/loader/isolinux.cfg" >/dev/null 2>&1
