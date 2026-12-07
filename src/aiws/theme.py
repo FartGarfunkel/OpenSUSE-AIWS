@@ -83,10 +83,27 @@ def apply_kde(p: dict, wp: Path | None) -> list[str]:
     done = []
     d = DATA_HOME / "color-schemes"
     d.mkdir(parents=True, exist_ok=True)
-    (d / "AIWSGeeko.colors").write_text(kde_colors(p))
-    if shutil.which("plasma-apply-colorscheme"):
-        subprocess.call(["plasma-apply-colorscheme", "AIWSGeeko"], stdout=subprocess.DEVNULL)
-        done.append("KDE colours")
+    (d / "AIWSGeeko.colors").write_text(kde_colors(p))   # still offered as an option
+    # Defaults: Breeze Dark global theme + Breeze Dark icons (settings: theme.kde_*)
+    laf = settings.get("theme.kde_lookandfeel", "org.kde.breezedark.desktop")
+    if laf and shutil.which("plasma-apply-lookandfeel"):
+        # no --resetLayout: panels, widgets and the desk stay as they are
+        subprocess.call(["plasma-apply-lookandfeel", "--apply", laf],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        done.append(f"KDE global theme {laf}")
+    scheme = settings.get("theme.kde_colors", "BreezeDark")
+    if scheme and shutil.which("plasma-apply-colorscheme"):
+        subprocess.call(["plasma-apply-colorscheme", scheme], stdout=subprocess.DEVNULL)
+        done.append(f"KDE colours {scheme}")
+    icons = settings.get("theme.kde_icons", "breeze-dark")
+    changeicons = next((c for c in ("/usr/libexec/plasma-changeicons", "/usr/lib64/libexec/plasma-changeicons",
+                                    "/usr/lib/libexec/plasma-changeicons") if os.path.exists(c)), None)
+    if icons:
+        if changeicons:
+            subprocess.call([changeicons, icons], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        elif shutil.which("kwriteconfig6"):
+            subprocess.call(["kwriteconfig6", "--file", "kdeglobals", "--group", "Icons", "--key", "Theme", icons])
+        done.append(f"KDE icons {icons}")
     if wp and shutil.which("plasma-apply-wallpaperimage"):
         subprocess.call(["plasma-apply-wallpaperimage", str(wp)], stdout=subprocess.DEVNULL)
         done.append("KDE wallpaper")
@@ -160,6 +177,7 @@ def apply_terminals(p: dict) -> list[str]:
     kd.mkdir(parents=True, exist_ok=True)
     (kd / "aiws-geeko.conf").write_text(
         "# AIWS Geeko (managed by aiws theme)\n"
+        f"shell {os.environ.get('SHELL', '/bin/bash')} --login\n"
         f"font_family {t['font']}\nfont_size {t['font_size']}\nbackground {t['background']}\n"
         f"foreground {t['foreground']}\ncursor {t['cursor']}\nselection_background {t['selection_bg']}\n"
         f"selection_foreground {t['selection_fg']}\nbackground_opacity {t['opacity']}\n"

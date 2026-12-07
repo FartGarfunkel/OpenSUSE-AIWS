@@ -579,12 +579,16 @@ def _bind_live(kga: KGlobalAccel, want: dict[tuple[str, str], list[str]], clear:
     for tgt, combos in want.items():
         for c in combos:
             wanted_by_key[qt_key(c)] = tgt
-    # 1. free every key we want from whoever else holds it
+    # 1. free every key we want from whoever else holds it (remembering what it had,
+    #    so `aiws keys reset` gives back exactly that, e.g. a user's or a widget's own key)
+    before = st.setdefault("before", {})
     for key, tgt in wanted_by_key.items():
         for owner in kga.owners(key):
             if owner == tgt:
                 continue
             cur = kga.keys(*owner) or []
+            if owner not in want:
+                before.setdefault("\x1f".join(owner), [list(k) for k in cur])
             kga.set(*owner, [k for k in cur if k[0] != key or any(k[1:])])
             touched.add(owner)
     # 2. Krohnkite actions that keep no key
@@ -610,10 +614,28 @@ def _bind_live(kga: KGlobalAccel, want: dict[tuple[str, str], list[str]], clear:
     return n
 
 
+def _desktop_shortcuts(did: str, action: str) -> str:
+    """X-KDE-Shortcuts of an app (or one of its [Desktop Action]s), tab-separated.
+    kglobalaccel's own copies (share/kglobalaccel/) win over share/applications/."""
+    ga = [d.parent / "kglobalaccel" / did for d in _app_dirs()]
+    f = next((p for p in ga if p.is_file()), None) or _desktop_file(did)
+    if not f:
+        return ""
+    want = "[Desktop Entry]" if action == "_launch" else f"[Desktop Action {action}]"
+    section = ""
+    for line in f.read_text(errors="replace").splitlines():
+        if line.startswith("["):
+            section = line.strip()
+        elif section == want and line.startswith("X-KDE-Shortcuts="):
+            return line.split("=", 1)[1].replace(",", "\t")
+    return ""
+
+
 def _bind_offline(want: dict[tuple[str, str], list[str]], clear: list[tuple[str, str]], st: dict) -> int:
     """No session bus: edit kglobalshortcutsrc (read at next login)."""
     rc = CFG / "kglobalshortcutsrc"
     text = rc.read_text() if rc.exists() else ""
+    unesc = {"t": "\t", "n": "\n", "s": " ", "\\": "\\"}
     entries: dict[tuple[str, str], str] = {}
     group = ""
     for line in text.splitlines():
@@ -621,19 +643,20 @@ def _bind_offline(want: dict[tuple[str, str], list[str]], clear: list[tuple[str,
             group = line.strip()[1:-1].replace("][", "\x00")
         elif "=" in line and group:
             k, v = line.split("=", 1)
-            entries[(group, k)] = v
+            # KConfig escapes (\t between keys, \\ before kglobalaccel's own "\,")
+            entries[(group, k)] = re.sub(r"\\(.)", lambda m: unesc.get(m.group(1), "\\" + m.group(1)), v)
     taken = {c.lower(): tgt for tgt, combos in want.items() for c in combos}
     touched = {tuple(t) for t in st.get("touched", [])}
 
     def where(comp: str) -> list[str]:
         return ["services", comp] if comp.endswith(".desktop") else [comp]
 
-    for (grp, action), val in entries.items():
+    for (grp, action), val in list(entries.items()):
         comp = grp.split("\x00")[-1] if grp.startswith("services\x00") else grp
         if grp.startswith("services\x00"):
             cur, rest = val, None
         else:
-            parts = val.split(",")
+            parts = re.split(r"(?<!\\),", val)     # current,default,friendly ("\," inside)
             cur, rest = parts[0], parts[1:]
         keys = [k for k in cur.split("\t") if k and k != "none"]
         if not any(k.lower() in taken and taken[k.lower()] != (comp, action) for k in keys):
@@ -648,13 +671,15 @@ def _bind_offline(want: dict[tuple[str, str], list[str]], clear: list[tuple[str,
             touched.add(tgt)
     for (comp, action), combos in want.items():
         if comp.endswith(".desktop"):
-            _kwrite("kglobalshortcutsrc", where(comp), action, "\t".join(combos))
+            old = [entries.get((f"services\x00{comp}", action)) or _desktop_shortcuts(comp, action)]
         else:
-            old = entries.get((comp, action), "none,none,").split(",")
-            keep = [] if (comp, action) in clear else \
-                [k for k in old[0].split("\t") if k and k != "none" and k.lower() not in taken]
-            _kwrite("kglobalshortcutsrc", [comp], action,
-                    ",".join(["\t".join(combos + keep)] + (old[1:] or ["none", ""])))
+            old = re.split(r"(?<!\\),", entries.get((comp, action), "none,none,"))
+        keep = [] if (comp, action) in clear else \
+            [k for k in old[0].split("\t") if k and k != "none" and k.lower() not in taken]
+        value = "\t".join(combos + keep)
+        if not comp.endswith(".desktop"):
+            value = ",".join([value] + (old[1:] or ["none", ""]))
+        _kwrite("kglobalshortcutsrc", where(comp), action, value)
         touched.add((comp, action))
     st["touched"] = sorted(list(t) for t in touched)
     return len(want)
@@ -720,6 +745,10 @@ def configure_console() -> list[str]:
         prof = prof.replace("[General]\n", "[General]\nName=AIWS Console\n", 1)
     if scheme.exists():
         prof = re.sub(r"^ColorScheme=.*$", "ColorScheme=AIWSGeekoSolid", prof, flags=re.M)
+    # The first tab of each yakuake starts the default agent (console_shell), the rest a shell.
+    cmd = f"{shutil.which('aiws') or 'aiws'} keys console-shell"
+    prof = re.sub(r"^Command=.*$", f"Command={cmd}", prof, flags=re.M) if re.search(r"^Command=", prof, re.M) \
+        else prof.replace("[General]\n", f"[General]\nCommand={cmd}\n", 1)
     (kd / "AIWS-Console.profile").write_text(prof)
     _kwrite(g, ["Desktop Entry"], "DefaultProfile", "AIWS-Console.profile")
     _kwrite(g, ["Dialogs"], "FirstRun", "false")
@@ -770,10 +799,12 @@ def reset() -> list[str]:
     """Back to KDE's own shortcuts for everything AIWS changed."""
     st = _state()
     touched = [tuple(t) for t in st.get("touched", [])]
+    before = st.get("before", {})
     kga = KGlobalAccel()
     for comp, action in touched:
         if kga.ok:
-            kga.set(comp, action, kga.defaults(comp, action))
+            prev = before.get(f"{comp}\x1f{action}")
+            kga.set(comp, action, [tuple(k) for k in prev] if prev is not None else kga.defaults(comp, action))
         else:
             _kwrite("kglobalshortcutsrc", ["services", comp] if comp.endswith(".desktop") else [comp], action, None)
     _kwrite("kwinrc", ["Plugins"], f"{KROHNKITE}Enabled", "false")
@@ -801,18 +832,24 @@ def _seed_command() -> str:
 def console() -> int:
     """Toggle the drop-down agent console. The first open starts the default agent."""
     if console_backend() == "yakuake":
-        if _qdbus("org.kde.yakuake", "/yakuake/window", "org.kde.yakuake.toggleWindowState") is not None:
+        # Check the process, not the bus name: org.kde.yakuake is D-Bus activatable,
+        # so a call would start it behind our back and skip seeding the agent.
+        running = subprocess.call(["pgrep", "-u", str(os.getuid()), "-x", "yakuake"],
+                                  stdout=subprocess.DEVNULL) == 0
+        if running and _qdbus("org.kde.yakuake", "/yakuake/window", "org.kde.yakuake.toggleWindowState") is not None:
             return 0
-        subprocess.Popen(["yakuake"], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if not running:   # its first terminal seeds the agent itself (console_shell)
+            subprocess.Popen(["yakuake"], start_new_session=True, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL)
         end = time.time() + 10
         while time.time() < end:
-            tid = _qdbus("org.kde.yakuake", "/yakuake/sessions", "org.kde.yakuake.activeTerminalId", timeout=2)
-            if tid and tid.isdigit():       # -1 until the first terminal exists
-                from . import agents
-                time.sleep(0.4)             # let the shell come up before typing into it
-                cmd = f"cd {shlex.quote(agents._start_dir())} && clear && {_seed_command()}"
-                _qdbus("org.kde.yakuake", "/yakuake/sessions", "org.kde.yakuake.runCommandInTerminal", tid, cmd)
-                _qdbus("org.kde.yakuake", "/yakuake/window", "org.kde.yakuake.toggleWindowState")
+            shown = _qdbus("org.kde.yakuake", "/yakuake/MainWindow_1", "org.qtproject.Qt.QWidget.visible",
+                           timeout=2)
+            if shown is not None:
+                # yakuake usually drops down by itself on its first start; open it only if not
+                if shown != "true":
+                    time.sleep(0.3)
+                    _qdbus("org.kde.yakuake", "/yakuake/window", "org.kde.yakuake.toggleWindowState")
                 return 0
             time.sleep(0.25)
         util.die("yakuake did not start")
@@ -825,9 +862,30 @@ if (w) { if (w.minimized || workspace.activeWindow !== w) { w.minimized = false;
          else { w.minimized = true; } }""")
     from . import agents
     login = os.environ.get("SHELL", "/bin/bash")
-    argv = ["kitty", "--class", "aiws-console", "--title", "AIWS Console", "-o", "background_opacity=0.97",
+    argv = ["kitty", "--class", "aiws-console", "--title", "AIWS Console", "-o", "background_opacity=1.0",
             "--directory", agents._start_dir(), "sh", "-c", f"{_seed_command()}; exec {login} -l"]
     subprocess.Popen(argv, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return 0
+
+
+def console_shell() -> int:
+    """The console profile's command: the first terminal of each yakuake runs the
+    default agent (then a shell), every later tab is just a shell."""
+    login = os.environ.get("SHELL") or "/bin/bash"
+    rt = Path(os.environ.get("XDG_RUNTIME_DIR") or "/tmp")
+    marker = rt / f"aiws-console-{os.getppid()}"
+    if marker.exists():
+        os.execvp(login, [login, "-l"])
+    try:
+        for old in rt.glob("aiws-console-*"):          # markers of yakuakes that are gone
+            if not Path(f"/proc/{old.name.rsplit('-', 1)[-1]}").exists():
+                old.unlink(missing_ok=True)
+        marker.touch()
+        from . import agents
+        os.chdir(agents._start_dir())
+    except OSError:
+        pass
+    os.execvp(login, [login, "-l", "-c", f"{_seed_command()}; exec {shlex.quote(login)} -l"])
     return 0
 
 
@@ -850,6 +908,27 @@ def _kwin_eval(js: str) -> int:
 
 GROUP_ORDER = ["Apps", "System", "Windows", "Tiling", "Workspaces", "AIWS", "Terminal panes"]
 
+# Cheat-sheet rows that stand for several bindings (target action -> row, None = folded away)
+_ARROWS = ("Left", "Right", "Up", "Down")
+SHEET_ROWS: dict[str, tuple[str, str] | None] = {
+    "Switch Window Left": ("Super + Arrows", "Focus the window in that direction"),
+    **{f"Switch Window {d}": None for d in _ARROWS[1:]},
+    "Window One Screen to the Left": ("Super + Shift + Ctrl + Left/Right", "Move window to the next monitor"),
+    "Window One Screen to the Right": None,
+    "KrohnkiteShiftLeft": ("Super + Shift + Arrows", "Swap window in that direction"),
+    **{f"KrohnkiteShift{d}": None for d in _ARROWS[1:]},
+    "Window Quick Tile Left": ("Super + Shift + Arrows", "Tile window to that half"),
+    **{f"Window Quick Tile {d}": None for d in ("Right", "Top", "Bottom")},
+    "KrohnkiteShrinkWidth": ("Super + - / =", "Narrower / wider"),
+    "KrohnkitegrowWidth": None,
+    "KrohnkiteShrinkHeight": ("Super + Shift + - / =", "Shorter / taller"),
+    "KrohnkiteGrowHeight": None,
+    "Window Shrink Horizontal": ("Super + - / =", "Narrower / wider"),
+    "Window Grow Horizontal": None,
+    "Window Shrink Vertical": ("Super + Shift + - / =", "Shorter / taller"),
+    "Window Grow Vertical": None,
+}
+
 
 def sheet(width: int | None = None) -> str:
     G, T, D, B, R = util.GREEN, util.TEAL, util.DIM, util.BOLD, util.RESET
@@ -865,6 +944,11 @@ def sheet(width: int | None = None) -> str:
                 rows["Workspaces"] += [("Super + 1…9", "Go to desktop 1-9"),
                                        ("Super + Shift + 1…9", "Move window there (and follow)"),
                                        ("Super + Shift + Alt + 1…9", "Move window there silently")]
+            continue
+        if b.target and len(b.target) > 1 and b.target[1] in SHEET_ROWS:
+            row = SHEET_ROWS[b.target[1]]
+            if row:
+                rows[b.group].append(row)
             continue
         rows[b.group].append((" / ".join(pretty(k) for k in b.keys), b.what))
     for combo, label, _did in aiws_hotkeys():
@@ -946,4 +1030,6 @@ def main(args: list[str]) -> int:
         return show()
     if sub == "console":
         return console()
+    if sub == "console-shell":
+        return console_shell()
     util.die("aiws keys apply | list | reset | show")

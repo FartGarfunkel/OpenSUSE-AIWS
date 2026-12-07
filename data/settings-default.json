@@ -37,6 +37,9 @@
   "theme": {
     "name": "aiws-geeko",
     "wallpaper": "aiws",
+    "kde_lookandfeel": "org.kde.breezedark.desktop",
+    "kde_colors": "BreezeDark",
+    "kde_icons": "breeze-dark",
     "apply_on_setup": true
   },
   "keys": {

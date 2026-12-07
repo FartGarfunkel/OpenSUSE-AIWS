@@ -37,7 +37,7 @@
     "cursor": "#8ce032",
     "selection_bg": "#2a4a18",
     "selection_fg": "#ffffff",
-    "opacity": 0.9,
+    "opacity": 1.0,
     "font": "JetBrains Mono",
     "font_size": 10.5
   }
