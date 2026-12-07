@@ -46,7 +46,9 @@
     "omarchy": true,
     "tiling": "auto",
     "console": "auto",
-    "console_height": 60
+    "console_height": 60,
+    "desktops": 4,
+    "desktop_rows": 2
   },
   "monitor": {
     "refresh_seconds": 1.0,

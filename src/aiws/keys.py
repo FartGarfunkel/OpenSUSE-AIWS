@@ -39,7 +39,8 @@ DATA_HOME = Path(os.environ.get("XDG_DATA_HOME", paths.USER_HOME / ".local" / "s
 STATE_FILE = paths.STATE / "keys.json"
 KWIN_SCRIPT = "aiws-keys"
 KROHNKITE = "krohnkite"
-DESKTOPS = 9
+DESKTOPS = max(1, min(9, int(settings.get("keys.desktops", 4) or 4)))   # openSUSE-style 2x2 grid
+DESKTOP_ROWS = max(1, int(settings.get("keys.desktop_rows", 2) or 1))
 
 # ---- key notation ---------------------------------------------------------------
 
@@ -518,7 +519,7 @@ def _floating_classes() -> list[str]:
 
 
 def configure_kwin(tiling: bool) -> list[str]:
-    """kwinrc: 9 desktops, the aiws-keys script, Krohnkite (or KWin's own tiling)."""
+    """kwinrc: virtual desktops (default 4 in a 2x2 grid), the aiws-keys script, Krohnkite (or KWin's own tiling)."""
     done = []
     _install_kwin_script()
     _kwrite("kwinrc", ["Plugins"], f"{KWIN_SCRIPT}Enabled", "true")
@@ -549,13 +550,23 @@ def configure_kwin(tiling: bool) -> list[str]:
             _qdbus("org.kde.KWin", "/VirtualDesktopManager", "org.kde.KWin.VirtualDesktopManager.createDesktop",
                    str(n), f"Desktop {n + 1}")
             n += 1
+        if n > DESKTOPS:
+            # Trim extras that only carry a default "Desktop N" name (e.g. left by
+            # an older AIWS that made 9). Desktops the user renamed are kept.
+            lit = util.capture(["qdbus6", "--literal", "org.kde.KWin", "/VirtualDesktopManager",
+                                "org.freedesktop.DBus.Properties.Get", "org.kde.KWin.VirtualDesktopManager",
+                                "desktops"], timeout=5)
+            for pos, did, name in re.findall(r'\(uss\) (\d+), "([^"]+)", "([^"]*)"', lit):
+                if int(pos) >= DESKTOPS and re.fullmatch(r"Desktop \d+", name):
+                    _qdbus("org.kde.KWin", "/VirtualDesktopManager",
+                           "org.kde.KWin.VirtualDesktopManager.removeDesktop", did)
         _qdbus("org.kde.KWin", "/VirtualDesktopManager", "org.freedesktop.DBus.Properties.Set",
-               "org.kde.KWin.VirtualDesktopManager", "rows", "1")
+               "org.kde.KWin.VirtualDesktopManager", "rows", str(DESKTOP_ROWS))
     else:
         cur = _kread("kwinrc", ["Desktops"], "Number")
         if not cur.isdigit() or int(cur) < DESKTOPS:
             _kwrite("kwinrc", ["Desktops"], "Number", str(DESKTOPS))
-        _kwrite("kwinrc", ["Desktops"], "Rows", "1")
+        _kwrite("kwinrc", ["Desktops"], "Rows", str(DESKTOP_ROWS))
     _kwrite("kwinrc", ["Windows"], "RollOverDesktops", "true")
     done.append(f"{DESKTOPS} virtual desktops")
     _qdbus("org.kde.KWin", "/KWin", "reconfigure")
