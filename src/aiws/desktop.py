@@ -7,6 +7,8 @@ mechanism, so everything stays native and survives desktop updates.
 """
 from __future__ import annotations
 
+import html
+import json
 import os
 import re
 import shlex
@@ -142,10 +144,14 @@ def _gnome(combo: str) -> str:
     return "".join(m.get(x, "") for x in mods) + k
 
 
-def _hypr(combo: str) -> tuple[str, str]:
+def _hypr(combo: str) -> str:
+    """Hyprland Lua key string: Meta+Ctrl+Shift+A -> "SUPER + CTRL + SHIFT + A"."""
     mods, key = _parts(combo)
     m = {"meta": "SUPER", "super": "SUPER", "ctrl": "CTRL", "control": "CTRL", "shift": "SHIFT", "alt": "ALT"}
-    return " ".join(m.get(x, x.upper()) for x in mods), {"`": "grave"}.get(key, key.upper())
+    return " + ".join([m.get(x, x.upper()) for x in mods] + [{"`": "grave"}.get(key, key.upper())])
+
+
+HYPR_AIWS = Path(os.environ.get("XDG_CONFIG_HOME", paths.USER_HOME / ".config")) / "hypr" / "aiws"
 
 
 def _sway(combo: str) -> str:
@@ -180,7 +186,18 @@ def install_hotkeys() -> list[str]:
             if w:
                 subprocess.call([w, "--file", "kglobalshortcutsrc", "--group", "services",
                                  "--group", f"{aid}.desktop", "--key", "_launch", _kde(combo)])
-        notes.append("KDE: hotkeys are active after your next login (or System Settings > Shortcuts).")
+        # Push them into the running kglobalaccel too (see keys.KGlobalAccel), so
+        # they work now instead of after the next login.
+        from . import keys
+        kga = keys.KGlobalAccel()
+        if kga.ok:
+            if shutil.which("kbuildsycoca6"):
+                subprocess.call(["kbuildsycoca6"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            for aid, (label, cmd, combo) in binds.items():
+                if kga.ensure_service(f"{aid}.desktop"):
+                    kga.set(f"{aid}.desktop", "_launch", [(keys.qt_key(_kde(combo)), 0, 0, 0)])
+        else:
+            notes.append("KDE: hotkeys are active after your next login (or System Settings > Shortcuts).")
     elif de == "gnome" and shutil.which("gsettings"):
         base = "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/"
         cur = util.capture(["gsettings", "get", "org.gnome.settings-daemon.plugins.media-keys",
@@ -196,21 +213,7 @@ def install_hotkeys() -> list[str]:
         subprocess.call(["gsettings", "set", "org.gnome.settings-daemon.plugins.media-keys",
                          "custom-keybindings", str(existing)])
     elif de == "hyprland":
-        conf = paths.USER_HOME / ".config" / "hypr" / "aiws.conf"
-        conf.parent.mkdir(parents=True, exist_ok=True)
-        lines = ["# Managed by AIWS (aiws desktop hotkeys). Change keys in Control Center."]
-        for aid, (label, cmd, combo) in binds.items():
-            mods, key = _hypr(combo)
-            lines.append(f"bind = {mods}, {key}, exec, {cmd}")
-        lines.append("windowrule = float, class:^(aiws-console)$")
-        conf.write_text("\n".join(lines) + "\n")
-        main = conf.parent / "hyprland.conf"
-        src = f"source = {conf}"
-        if main.exists() and src not in main.read_text():
-            with open(main, "a") as f:
-                f.write(f"\n{src}\n")
-        if shutil.which("hyprctl"):
-            subprocess.call(["hyprctl", "reload"], stdout=subprocess.DEVNULL)
+        _write_hypr_hotkeys(binds)
     elif de == "sway":
         d = paths.USER_HOME / ".config" / "sway" / "config.d"
         d.mkdir(parents=True, exist_ok=True)
@@ -228,4 +231,61 @@ def install_hotkeys() -> list[str]:
                              f"/commands/custom/{_xfce(combo)}", "-n", "-t", "string", "-s", cmd])
     else:
         notes.append(f"{de}: no automatic hotkey support yet; launchers are in the app menu.")
+    # Changed from Plasma/GNOME/...: keep the AIWS Hyprland session in step too.
+    if de != "hyprland" and HYPR_AIWS.is_dir():
+        _write_hypr_hotkeys(binds)
     return notes
+
+
+def _write_hypr_hotkeys(binds: dict) -> None:
+    """Hyprland 0.53+ config is Lua. The AIWS Hyprland session loads this file instead
+    of its fallback hotkeys (data/hypr/default/bindings/aiws.lua); a plain Hyprland
+    session with its own hyprland.lua gets a guarded dofile() line."""
+    conf = HYPR_AIWS / "hotkeys.lua"
+    conf.parent.mkdir(parents=True, exist_ok=True)
+    lines = ["-- Managed by AIWS (aiws desktop hotkeys). Change keys in the Control Center."]
+    for aid, (label, cmd, combo) in binds.items():
+        chord = json.dumps(_hypr(combo))
+        lines.append(f"hl.unbind({chord})")   # an AIWS hotkey wins over any default on that chord
+        lines.append(f"hl.bind({chord}, hl.dsp.exec_cmd({json.dumps(cmd)}), "
+                     f"{{ description = {json.dumps(label)} }})")
+    lines.append('hl.window_rule({ match = { class = "aiws-console" }, float = true, center = true })')
+    conf.write_text("\n".join(lines) + "\n")
+    main = conf.parent.parent / "hyprland.lua"
+    hook = f"pcall(dofile, {json.dumps(str(conf))})  -- AIWS hotkeys"
+    if main.exists() and hook not in main.read_text():
+        with open(main, "a") as f:
+            f.write(f"\n{hook}\n")
+    if shutil.which("hyprctl") and os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+        subprocess.call(["hyprctl", "reload"], stdout=subprocess.DEVNULL)
+
+
+# ---- waybar (AIWS Hyprland session) ---------------------------------------------
+
+def waybar_status() -> dict:
+    """The AIWS module in the Hyprland session's waybar (`aiws desktop waybar`):
+    default agent, models Ollama has loaded, and a PASSWORDLESS badge."""
+    from . import agents, models, security
+    agent = agents.default_id()
+    loaded = models.running()          # {} when Ollama is stopped
+    nopass = security.is_passwordless()
+    esc = html.escape
+    parts = [f"󰚩 {esc(agent) if agent else 'no agent'}"]
+    if loaded:
+        names = list(loaded)
+        parts.append(f"󰧑 {esc(names[0])}" + (f" +{len(names) - 1}" if len(names) > 1 else ""))
+    if nopass:
+        parts.append("<span background='#3d7a14' foreground='#ffffff' weight='bold'> PASSWORDLESS </span>")
+    tip = [f"Default agent: {esc(agent) if agent else 'none (aiws agent default <id>)'}"]
+    if loaded:
+        tip.append("Loaded models:")
+        tip += [f"  {esc(n)}  {util.human_bytes(i.get('size', 0))}" for n, i in loaded.items()]
+    else:
+        tip.append("Loaded models: none")
+    tip.append("Passwordless mode: " + ("on (no sudo or lock-screen passwords)" if nopass else "off"))
+    tip.append("\nClick: Control Center · Right click: agent console · Middle: monitor")
+    classes = ["passwordless"] if nopass else []
+    classes.append("models-loaded" if loaded else "idle")
+    if not agent:
+        classes.append("no-agent")
+    return {"text": "  ".join(parts), "tooltip": "\n".join(tip), "class": classes}

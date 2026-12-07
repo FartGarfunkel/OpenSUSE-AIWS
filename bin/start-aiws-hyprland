@@ -1,0 +1,67 @@
+#!/bin/bash
+# start-aiws-hyprland: the "AIWS Hyprland" login session
+# (/usr/share/wayland-sessions/aiws-hyprland.desktop).
+#
+# 1. On first login, copy the AIWS Hyprland config from /usr/share/aiws/hypr/user
+#    to ~/.config/hypr/aiws. Files that already exist are never overwritten, and
+#    your own ~/.config/hypr/hyprland.lua (the plain "Hyprland" session) is not touched.
+# 2. Generate the AIWS Geeko colour files (`aiws theme apply hyprland`).
+# 3. Run Hyprland on ~/.config/hypr/aiws/hyprland.lua (HYPRLAND_CONFIG), under uwsm
+#    when it is installed (systemd-managed session, like Omarchy), else directly
+#    through Hyprland's start-hyprland watchdog.
+#
+# Escape hatches: touch ~/.config/hypr/aiws/no-uwsm to skip uwsm;
+# AIWS_HYPR_PATH=/path/to/data/hypr to test a git checkout.
+set -u
+
+SHARE=${AIWS_HYPR_PATH:-/usr/share/aiws/hypr}
+CFG=${XDG_CONFIG_HOME:-$HOME/.config}
+DEST=$CFG/hypr/aiws
+LOG=${XDG_STATE_HOME:-$HOME/.local/state}/aiws/hyprland-session.log
+mkdir -p "$(dirname "$LOG")"
+log() { printf '%s %s\n' "$(date '+%F %T')" "$*" >>"$LOG"; }
+
+seed() {
+  [[ -d $SHARE/user ]] || { log "missing $SHARE/user"; return; }
+  local src rel dst
+  while IFS= read -r -d '' src; do
+    rel=${src#"$SHARE/user/"}
+    dst=$DEST/$rel
+    [[ -e $dst || -L $dst ]] && continue          # never overwrite your files
+    mkdir -p "$(dirname "$dst")"
+    sed -e "s|@AIWS_DIR@|$DEST|g" "$src" >"$dst" && log "seeded $rel"
+  done < <(find "$SHARE/user" -type f -print0)
+}
+
+export HYPRLAND_CONFIG=$DEST/hyprland.lua
+export AIWS_HYPR_PATH=$SHARE
+export AIWS_SESSION=hyprland
+export XDG_CURRENT_DESKTOP=${XDG_CURRENT_DESKTOP:-Hyprland}
+
+if [[ ${1:-} != --uwsm ]]; then
+  seed
+  # Colour files from the current palette (the copies above are a Geeko fallback),
+  # and the AIWS hotkeys from your settings (desktop.hotkey_*).
+  [[ -e $DEST/theme.lua ]] || aiws theme apply hyprland >>"$LOG" 2>&1 || log "aiws theme apply hyprland failed"
+  [[ -e $DEST/hotkeys.lua ]] || aiws desktop hotkeys >>"$LOG" 2>&1 || log "aiws desktop hotkeys failed"
+fi
+
+if [[ ${1:-} == --uwsm ]]; then
+  # Started by uwsm as the compositor (wayland-wm@start\x2daiws\x2dhyprland.service):
+  # uwsm supervises it, so no watchdog wrapper.
+  export AIWS_UWSM=1
+  log "starting Hyprland under uwsm"
+  exec Hyprland
+fi
+
+if command -v uwsm >/dev/null 2>&1 && [[ ! -e $DEST/no-uwsm ]] && [[ -z ${AIWS_UWSM:-} ]]; then
+  log "handing over to uwsm"
+  exec uwsm start -g -1 -e -D Hyprland -N "AIWS Hyprland" \
+    -C "Hyprland desktop with the AIWS AI workstation" -- start-aiws-hyprland --uwsm
+fi
+
+log "starting Hyprland (no uwsm)"
+if command -v start-hyprland >/dev/null 2>&1; then
+  exec start-hyprland
+fi
+exec Hyprland

@@ -24,8 +24,8 @@
     "hotkeys": true,
     "hotkey_agent": "Meta+Ctrl+Shift+A",
     "hotkey_console": "Meta+`",
-    "hotkey_monitor": "Meta+Ctrl+M",
-    "hotkey_models": "Meta+Ctrl+L",
+    "hotkey_monitor": "Meta+Shift+T",
+    "hotkey_models": "Meta+Shift+L",
     "hotkey_control": "Meta+Ctrl+X",
     "desk": true,
     "desk_shell": "shell",
@@ -36,7 +36,14 @@
   },
   "theme": {
     "name": "aiws-geeko",
+    "wallpaper": "aiws",
     "apply_on_setup": true
+  },
+  "keys": {
+    "omarchy": true,
+    "tiling": "auto",
+    "console": "auto",
+    "console_height": 60
   },
   "monitor": {
     "refresh_seconds": 1.0,

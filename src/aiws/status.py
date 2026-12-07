@@ -118,22 +118,22 @@ def _running_commands(commands: set[str]) -> set[str]:
     return found
 
 
-def _power_profile() -> str:
-    # busctl is a C binary; powerprofilesctl is Python and costs ~150 ms.
+def _power() -> tuple[str, list[str]]:
+    """(active profile, available profiles). busctl is a C binary;
+    powerprofilesctl is Python and costs ~150 ms."""
     if shutil.which("busctl"):
-        for svc, obj, iface in (("org.freedesktop.UPower.PowerProfiles", "/org/freedesktop/UPower/PowerProfiles",
-                                 "org.freedesktop.UPower.PowerProfiles"),
-                                ("net.hadess.PowerProfiles", "/net/hadess/PowerProfiles", "net.hadess.PowerProfiles")):
+        for svc, obj in (("org.freedesktop.UPower.PowerProfiles", "/org/freedesktop/UPower/PowerProfiles"),
+                         ("net.hadess.PowerProfiles", "/net/hadess/PowerProfiles")):
             try:
-                r = subprocess.run(["busctl", "--system", "get-property", svc, obj, iface, "ActiveProfile"],
+                r = subprocess.run(["busctl", "--system", "get-property", svc, obj, svc, "ActiveProfile", "Profiles"],
                                    capture_output=True, text=True, timeout=1.5)
             except (OSError, subprocess.SubprocessError):
                 break
             m = re.match(r's "([^"]*)"', r.stdout.strip())
             if r.returncode == 0 and m:
-                return m.group(1)
+                return m.group(1), re.findall(r'"Profile" s "([^"]+)"', r.stdout)
     from . import power
-    return power.get()
+    return power.get(), power.profiles()
 
 
 # ---- the snapshot -------------------------------------------------------------
@@ -152,7 +152,7 @@ def collect() -> dict:
         f_vers = ex.submit(_agent_versions, inst)
         f_run = ex.submit(_running_commands, commands)
         f_up = ex.submit(models.ollama_up)
-        f_power = ex.submit(_power_profile)
+        f_power = ex.submit(_power)
         f_mach = ex.submit(hw.machine)
         f_pw = ex.submit(security.is_passwordless)
         up = f_up.result()
@@ -161,7 +161,7 @@ def collect() -> dict:
         vers, running_cmds, mach = f_vers.result(), f_run.result(), f_mach.result()
         m_inst = f_inst.result() if f_inst else {}
         m_run = f_ps.result() if f_ps else {}
-        prof = f_power.result()
+        prof, profs = f_power.result()
         passwordless = f_pw.result()
 
     default = agents.default_id()
@@ -231,8 +231,9 @@ def collect() -> dict:
                       "note": best.note} if best else None),
         },
         "account": {"user": os.environ.get("USER") or paths.USER_HOME.name, "passwordless": passwordless},
-        "power": {"profile": prof, "short": POWER_SHORT.get(prof, prof),
-                  "available": bool(prof)},
+        "power": {"profile": prof, "short": POWER_SHORT.get(prof, prof), "available": bool(prof),
+                  "choices": [POWER_SHORT.get(x, x) for x in ("performance", "balanced", "power-saver")
+                              if x in profs] or ([POWER_SHORT.get(prof, prof)] if prof else [])},
         "core": {
             "running": core_running, "ok": core_ok, "age_s": age,
             "psi_some": psi_some, "psi_full": float(st.get("psi_full", 0) or 0),

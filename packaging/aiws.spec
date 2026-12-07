@@ -72,6 +72,55 @@ Requires:       %{py}-pyside6
 Graphical settings for OpenSUSE AIWS: agents, local models, live monitor,
 updates, passwordless mode, desktop hotkeys.
 
+%package hyprland
+Summary:        AIWS Hyprland login session (Omarchy's Hyprland desktop for openSUSE)
+License:        MIT
+Requires:       %{name} = %{version}
+# Every package below was checked against Tumbleweed OSS (docs/HYPRLAND.md).
+Requires:       hyprland
+Requires:       hyprland-guiutils
+Requires:       xdg-desktop-portal-hyprland
+Requires:       xdg-desktop-portal-gtk
+Requires:       uwsm
+Requires:       waybar
+Requires:       mako
+Requires:       libnotify-tools
+Requires:       fuzzel
+Requires:       hyprlock
+Requires:       hypridle
+Requires:       hyprpicker
+Requires:       hyprpolkitagent
+Requires:       swaybg
+Requires:       wl-clipboard
+Requires:       cliphist
+Requires:       grim
+Requires:       slurp
+Requires:       swappy
+Requires:       brightnessctl
+Requires:       playerctl
+Requires:       wireplumber
+Requires:       kitty
+Requires:       jetbrains-mono-fonts
+Requires:       nerdfonts-symbolsonly-fonts
+Requires:       xdg-utils
+Requires:       xdg-user-dirs
+Requires:       glib2-tools
+# Whatever file manager the chosen desktop brought along.
+Requires:       (dolphin or nautilus or thunar or pcmanfm-qt or nemo)
+Recommends:     pavucontrol
+Recommends:     NetworkManager-connection-editor
+Recommends:     btop
+Suggests:       blueman
+
+%description hyprland
+Adds an "AIWS Hyprland" session to the login screen next to the desktop you
+installed (Plasma stays the default). It is Omarchy's Hyprland setup (key
+bindings, look, window rules, waybar, mako, hyprlock, hypridle) ported to
+openSUSE packages and wired into AIWS: agent, console, monitor, models and
+Control Center hotkeys, the AIWS Desk on workspace 1, Geeko colours and
+wallpaper, and an AIWS waybar module. Configs are copied to ~/.config/hypr/aiws
+on first login and never overwritten.
+
 %package -n patterns-aiws
 Summary:        OpenSUSE AIWS pattern
 Provides:       pattern() = aiws
@@ -85,10 +134,15 @@ Supplements:    (patterns-kde-kde_plasma or patterns-kde-kde or patterns-gnome-g
 Requires:       %{name}
 Requires:       %{name}-control-center
 Requires:       %{name}-tui
+# The extra "AIWS Hyprland" login session, whatever desktop was chosen.
+Requires:       %{name}-hyprland
 Requires:       btop
 Requires:       fastfetch
 Requires:       ollama
 Requires:       kitty
+# Omarchy's keys on Plasma (aiws keys): Hyprland-style auto-tiling + drop-down agent console
+Requires:       (krohnkite if kwin6)
+Requires:       (yakuake if plasma6-workspace)
 Requires:       jetbrains-mono-fonts
 Requires:       rsvg-convert
 Recommends:     nodejs-default
@@ -134,6 +188,10 @@ install -Dm0644 system/presets/90-aiws-user.preset %{buildroot}%{_userpresetdir}
 install -Dm0644 system/zram-generator.conf %{buildroot}%{_sysconfdir}/systemd/zram-generator.conf
 install -d %{buildroot}%{_datadir}/kwin/scripts
 cp -a data/kwin/aiws-desk %{buildroot}%{_datadir}/kwin/scripts/
+cp -a data/kwin/aiws-keys %{buildroot}%{_datadir}/kwin/scripts/
+install -d %{buildroot}%{_datadir}/plasma/plasmoids
+cp -a data/plasma/plasmoids/org.opensuse.aiws %{buildroot}%{_datadir}/plasma/plasmoids/
+install -Dm0644 data/branding/start-icon-256.png %{buildroot}%{_datadir}/icons/hicolor/256x256/apps/aiws-start.png
 install -Dm0755 system/zypp/aiws-commit-plugin %{buildroot}%{_prefix}/lib/zypp/plugins/commit/aiws
 install -Dm0644 -t %{buildroot}%{_userunitdir} system/systemd/user/*
 install -Dm0644 system/systemd/aiws-firstboot.service %{buildroot}%{_unitdir}/aiws-firstboot.service
@@ -145,11 +203,23 @@ install -Dm0644 data/autostart/aiws-setup.desktop %{buildroot}%{_sysconfdir}/xdg
 install -Dm0644 data/icons/aiws.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/aiws.svg
 install -Dm0644 data/shell/aiws.fish %{buildroot}%{_datadir}/fish/vendor_conf.d/aiws.fish
 install -Dm0644 packaging/agama/aiws.yaml %{buildroot}%{_datadir}/agama/products.d/aiws.yaml
+# AIWS Hyprland session (aiws-hyprland), kept out of the main package's tree
+install -d %{buildroot}%{_datadir}/aiws/hypr
+cp -a data/hypr/default data/hypr/user data/hypr/LICENSE.omarchy %{buildroot}%{_datadir}/aiws/hypr/
+install -Dm0755 bin/start-aiws-hyprland %{buildroot}%{_bindir}/start-aiws-hyprland
+install -Dm0755 bin/aiws-hypr %{buildroot}%{_bindir}/aiws-hypr
+install -Dm0644 data/hypr/session/aiws-hyprland.desktop %{buildroot}%{_datadir}/wayland-sessions/aiws-hyprland.desktop
+install -Dm0644 data/hypr/session/start_aiws_hyprland.sh %{buildroot}%{_datadir}/uwsm/plugins/start_aiws_hyprland.sh
+rm -rf %{buildroot}%{_prefix}/lib/aiws/data/hypr %{buildroot}%{_prefix}/lib/aiws/bin/aiws-hypr \
+  %{buildroot}%{_prefix}/lib/aiws/bin/start-aiws-hyprland
 python3 -m compileall -q -d %{_prefix}/lib/aiws/src %{buildroot}%{_prefix}/lib/aiws/src
 %fdupes %{buildroot}%{_prefix}/lib/aiws
 
 %check
 PYTHONPATH=src AIWS_HOME=. python3 -m aiws --version
+bash -n bin/aiws-hypr
+bash -n bin/start-aiws-hyprland
+python3 -c 'import json, sys; json.load(open(sys.argv[1]))' data/hypr/user/waybar/config.jsonc
 
 %pre
 getent group aiws-nopass >/dev/null || groupadd -r aiws-nopass
@@ -203,6 +273,11 @@ fi
 %dir %{_datadir}/kwin
 %dir %{_datadir}/kwin/scripts
 %{_datadir}/kwin/scripts/aiws-desk
+%{_datadir}/kwin/scripts/aiws-keys
+%dir %{_datadir}/plasma
+%dir %{_datadir}/plasma/plasmoids
+%{_datadir}/plasma/plasmoids/org.opensuse.aiws
+%{_datadir}/icons/hicolor/256x256/apps/aiws-start.png
 %{_datadir}/polkit-1/actions/org.opensuse.aiws.policy
 %dir %{_sysconfdir}/aiws
 %config(noreplace) %{_sysconfdir}/aiws/firstboot.conf
@@ -221,6 +296,18 @@ fi
 %files control-center
 %{_prefix}/lib/aiws/src/aiws/gui
 %{_datadir}/applications/aiws-control-center.desktop
+
+%files hyprland
+%license data/hypr/LICENSE.omarchy
+%{_bindir}/start-aiws-hyprland
+%{_bindir}/aiws-hypr
+%dir %{_datadir}/aiws
+%{_datadir}/aiws/hypr
+%dir %{_datadir}/wayland-sessions
+%{_datadir}/wayland-sessions/aiws-hyprland.desktop
+%dir %{_datadir}/uwsm
+%dir %{_datadir}/uwsm/plugins
+%{_datadir}/uwsm/plugins/start_aiws_hyprland.sh
 
 %files -n patterns-aiws
 

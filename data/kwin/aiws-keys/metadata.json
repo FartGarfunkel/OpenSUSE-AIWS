@@ -1,0 +1,14 @@
+{
+    "KPlugin": {
+        "Id": "aiws-keys",
+        "Name": "AIWS Keys",
+        "Description": "Omarchy-style window actions for KWin (move-and-follow, pop out) and placement of the AIWS console and keybinding sheet",
+        "Authors": [{ "Name": "OpenSUSE AIWS" }],
+        "License": "MIT",
+        "Version": "1.0",
+        "EnabledByDefault": false
+    },
+    "X-Plasma-API": "javascript",
+    "X-Plasma-MainScript": "code/main.js",
+    "KPackageStructure": "KWin/Script"
+}

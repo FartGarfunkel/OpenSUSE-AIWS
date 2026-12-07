@@ -20,6 +20,7 @@ import asyncio
 import math
 import os
 import platform
+import re
 import signal
 import socket
 import time
@@ -476,6 +477,9 @@ class Sampler:
         self.cpu_temp = deque(maxlen=history)
         self.ai_agents = deque(maxlen=history)    # coding agents' CPU, share of the machine
         self.ai_ollama = deque(maxlen=history)    # Ollama's CPU, share of the machine
+        self.inf = deque(maxlen=history)          # aiws-inference.slice memory, share of its limit
+        self.psi_m = deque(maxlen=history)        # PSI some avg10, percent
+        self.psi_c = deque(maxlen=history)
         self._disk = psutil.disk_io_counters()
         self._net = psutil.net_io_counters(pernic=True)
         self._t = time.monotonic()
@@ -528,6 +532,9 @@ class Sampler:
         s.cpu = sum(s.per_core) / n_c
         s.psi_mem, s.psi_cpu = _psi("memory"), _psi("cpu")
         s.inf_mem = _slice_mem()
+        self.inf.append(s.inf_mem[0] / s.inf_mem[1] if s.inf_mem and s.inf_mem[1] else None)
+        self.psi_m.append(s.psi_mem)
+        self.psi_c.append(s.psi_cpu)
         while len(self.cores) < len(s.per_core):
             self.cores.append(deque(maxlen=self.n))
         for d, v in zip(self.cores, s.per_core):
@@ -1764,6 +1771,706 @@ class HudTop(Painted):
         return Text("\n").join(out)
 
 
+# ---- single-panel windows (AIWS_MONITOR_PANEL=cpu|gpu|mem|ai|core) -----------------
+#
+# The AIWS desk is made of separate windows, each running one of these panes.
+# The window manager draws the title ("[1] CPU / CORES ..."), so a pane starts
+# straight with data: dim labels, geeko-green values, thin rules, dense rows,
+# and a graph or list that takes whatever height is left.
+
+VAL = "#8ce032"        # geeko green for values
+LBL = "#6e7681"        # dim labels
+SEC = "#4aa3ff"        # secondary values (blue)
+HOT = "#ff5c57"        # kernel time, root, errors
+WARN = "#e3b341"
+FRAME = "#4f8a1d"      # graph frames
+RULE = "#263024"       # thin rules
+TRK = "#1a2119"        # bar track
+
+
+def lr(left: Text, right: Text, w: int) -> Text:
+    """left ... right on one row; the left part is cut first."""
+    out = Text(no_wrap=True)
+    room = w - right.cell_len - 1
+    if room < 4:
+        right = Text("")
+        room = w
+    if left.cell_len > room:
+        left = left.copy()
+        left.truncate(max(0, room), overflow="ellipsis")
+    out.append_text(left)
+    out.append(" " * max(1 if right.cell_len else 0, w - left.cell_len - right.cell_len))
+    out.append_text(right)
+    return out
+
+
+def T(*parts: tuple[str, str] | str) -> Text:
+    """Text from (text, colour) pairs; bare strings are labels."""
+    t = Text(no_wrap=True)
+    for p in parts:
+        if isinstance(p, str):
+            t.append(p, _style(LBL))
+        else:
+            t.append(p[0], _style(p[1], None, len(p) > 2 and bool(p[2])))  # type: ignore[misc]
+    return t
+
+
+def hrule(w: int) -> Text:
+    return Text("─" * max(0, w), style=_style(RULE), no_wrap=True)
+
+
+def seg_bar(parts: Sequence[tuple[float, str]], width: int, track: str = "░") -> Text:
+    """Stacked horizontal bar with 1/8-cell edges; parts are (fraction, colour).
+    Where two parts meet inside a cell, the left part is drawn as a partial
+    block on the right part's colour."""
+    t = Text(no_wrap=True)
+    if width <= 0:
+        return t
+    spans: list[tuple[float, float, str]] = []
+    acc = 0.0
+    for frac, colour in parts:
+        frac = max(0.0, frac)
+        if frac <= 0 or acc >= 1.0:
+            continue
+        end = min(1.0, acc + frac)
+        spans.append((acc * width, end * width, colour))
+        acc = end
+
+    def colour_at(x: float) -> str | None:
+        for a, b, c in spans:
+            if a <= x < b:
+                return c
+        return None
+
+    track_style = _style("#2b3528", TRK) if track != " " else _style(TEXT, TRK)
+    for i in range(width):
+        c = colour_at(i + 1e-6)
+        if c is None:
+            t.append(track, track_style)
+            continue
+        end = next(b for a, b, cc in spans if a <= i + 1e-6 < b)
+        if end >= i + 1 - 1e-6:
+            t.append("█", _style(c))
+            continue
+        eighths = round((end - i) * 8)
+        nxt = colour_at(end + 1e-6)
+        if eighths <= 0:
+            t.append("█" if nxt else track, _style(nxt) if nxt else track_style)
+        else:
+            t.append("▏▎▍▌▋▊▉█"[min(7, eighths - 1)], _style(c, nxt or TRK))
+    return t
+
+
+def framed(series: Sequence[Series], w: int, h: int, total: int) -> list[Text]:
+    """A history graph inside a thin frame, w x h including the frame."""
+    if h < 3 or w < 6:
+        if h <= 0 or w <= 0:
+            return []
+        return [grid_text(plot(series, w, h, total))]
+    fs = _style(FRAME)
+    out = [Text("┌" + "─" * (w - 2) + "┐", style=fs, no_wrap=True)]
+    g = grid_text(plot(series, w - 2, h - 2, total)).split("\n")
+    for row in g:
+        line = Text("│", style=fs, no_wrap=True)
+        line.append_text(row)
+        line.append("│", fs)
+        out.append(line)
+    out.append(Text("└" + "─" * (w - 2) + "┘", style=fs, no_wrap=True))
+    return out
+
+
+GRAD_PANE = ("#2f5a12", "#5fa823", VAL)
+GRAD_PANE_GPU = ("#1f4f7a", SEC, "#9fd0ff")
+
+
+class Pane(Painted):
+    """Base for the single-panel windows."""
+
+    DEFAULT_CSS = "Pane { height: 1fr; padding: 0 1; }"
+
+    def fill(self, rows: list[Text], w: int, h: int) -> Text:
+        rows = rows[:h]
+        return Text("\n").join(rows)
+
+
+class CpuPane(Pane):
+    """[1] CPU / CORES."""
+
+    def draw(self, w: int, h: int) -> Text:
+        app, sm, s = self.mon, self.mon.sampler, self.mon.snap
+        m = app.machine
+        rows: list[Text] = []
+        name = m.cpu.replace("(R)", "").replace("(TM)", "").replace(" CPU", "").split(" @ ")[0]
+        load = s.load if s else os.getloadavg()
+        temp = cpu_temp(s.temps) if s else None
+        left = T((name + "  ", TEXT), "Load: ", (" ".join(f"{x:.2f}" for x in load), VAL))
+        right = T("Pkg: ", (f"{temp:.0f}°C" if temp is not None else "n/a",
+                            _mix(GRAD_TEMP, (temp - 30) / 70) if temp is not None else LBL))
+        if left.cell_len + right.cell_len + 1 > w and w < 70:
+            left = T((name, TEXT))
+            rows.append(lr(left, right, w))
+            rows.append(T("Load: ", (" ".join(f"{x:.2f}" for x in load), VAL)))
+        else:
+            rows.append(lr(left, right, w))
+        if h >= 14:
+            rows.append(Text(""))
+        legend = T(("●", VAL), "user ", ("●", HOT), "kernel ", ("●", SEC), "iowait")
+        tasks = T("Tasks: ", (f"{s.nprocs}" if s else "…", TEXT), ", ", (f"{s.nthreads}" if s else "…", TEXT), " thr")
+        rows.append(lr(legend, tasks, w))
+        # per-core bars, 2 columns (3-4 on wide windows with many threads)
+        n = len(s.per_core) if s else (os.cpu_count() or 1)
+        cols = 2 if (w < 120 or n <= 8) else (3 if w < 170 else 4)
+        per_col = math.ceil(n / cols)
+        # keep at least 4 rows for the history graph
+        graph_min = 4 if h >= 12 else 3
+        max_core_rows = max(1, h - len(rows) - 2 - graph_min)
+        while per_col > max_core_rows and cols < 8 and (w + 1) // (cols + 1) >= 16:
+            cols += 1
+            per_col = math.ceil(n / cols)
+        col_w = (w - (cols - 1) * 2) // cols
+        lw = max(3, len(str(n - 1)) + 1)
+        bw = max(3, col_w - lw - 1 - 5)
+        if per_col > max_core_rows or bw < 4:
+            # too many threads for bars: a heat strip, one cell per thread
+            per_row = max(8, ((w - lw - 1) // 9) * 8)
+            for start in range(0, n, per_row):
+                if len(rows) >= h - 3:
+                    break
+                line = Text(f"C{start:0{lw - 1}d} ", style=_style(VAL), no_wrap=True)
+                for i in range(start, min(n, start + per_row)):
+                    if i > start and (i - start) % 8 == 0:
+                        line.append(" ")
+                    v = s.per_core[i] if s else 0.0
+                    usr, ker, io = s.core_split[i] if s and i < len(s.core_split) else (0.0, 0.0, 0.0)
+                    col = HOT if ker > usr else (SEC if io > usr else _mix(GRAD_PANE, 0.35 + v / 150))
+                    line.append(_LOWER[max(1, min(8, round(v / 12.5)))], _style(col, TRK))
+                rows.append(line)
+            per_col = 0
+        for r in range(min(per_col, max_core_rows)):
+            line = Text(no_wrap=True)
+            for c in range(cols):
+                i = c * per_col + r
+                if i >= n:
+                    break
+                if c:
+                    line.append("  ")
+                usr, ker, io = s.core_split[i] if s and i < len(s.core_split) else (0.0, 0.0, 0.0)
+                tot = s.per_core[i] if s else 0.0
+                line.append(f"C{i:0{lw - 1}d} ", _style(VAL))
+                line.append_text(seg_bar([(usr / 100, VAL), (ker / 100, HOT), (io / 100, SEC)], bw, " "))
+                line.append(f"{tot:4.0f}%", _style(TEXT if tot < 80 else HOT))
+            rows.append(line)
+        # history graph takes the rest
+        left_h = h - len(rows)
+        if left_h >= 2:
+            rows.append(Text(""))
+            left_h -= 1
+            secs = int(app.history_s)
+            cur = s.cpu if s else 0.0
+            rows.append(T(f"CPU TOTAL HISTORY ({secs}s) – ", (f"{cur:.1f}%", VAL)))
+            left_h -= 1
+            if left_h >= 1:
+                series = [Series(sm.cpu, GRAD_PANE)]
+                rows.extend(framed(series, w, left_h, sm.n))
+        return self.fill(rows, w, h)
+
+
+def _pick_gpu(samples: list[hw.GPUSample]) -> int:
+    if not samples:
+        return -1
+    score = [(g.vendor in ("nvidia", "amd")) * 2 + (g.vram_total > 0) for g in samples]
+    return max(range(len(samples)), key=lambda i: score[i])
+
+
+class GpuPane(Pane):
+    """[2] GPU COMPUTE."""
+
+    def draw(self, w: int, h: int) -> Text:
+        app, sm, s = self.mon, self.mon.sampler, self.mon.snap
+        gpus = s.gpus if s else []
+        i = _pick_gpu(gpus)
+        g = gpus[i] if i >= 0 else None
+        rows: list[Text] = []
+        if g:
+            name = g.name
+            for junk in ("Corporation ", "NVIDIA ", "Advanced Micro Devices, Inc. ", "[AMD/ATI] "):
+                name = name.replace(junk, "")
+        else:
+            pci = app.extra.get("pci") or []
+            name = pci[0].split(": ", 1)[-1] if pci else "no GPU detected"
+            name = re.sub(r"\s*\[[0-9a-f]{4}:[0-9a-f]{4}\]|\s*\(rev \w+\)", "", name)
+        clock = Text("")
+        if g and g.freq_mhz:
+            clock = T("clock ", (f"{g.freq_mhz:.0f}", VAL), (f"/{g.freq_max_mhz:.0f} MHz" if g.freq_max_mhz else " MHz", LBL))
+        rows.append(lr(T((name, TEXT, True)), clock, w))
+        rows.append(hrule(w))
+        tight = h < 12
+        # power
+        pw = T(("n/a", LBL)) if not g or g.power_w is None else T((f"{g.power_w:.0f} W", VAL))
+        if not g:
+            pw = T(("host-shared", VAL)) if app.extra.get("pci") else T(("n/a", LBL))
+        rows.append(lr(T("Power Draw"), pw, w))
+        if not tight:
+            rows.append(hrule(w))
+        # VRAM
+        if g and g.vram_total:
+            frac = g.vram_used / g.vram_total
+            rows.append(lr(T("VRAM (weights + KV cache)"),
+                           T((hbytes(g.vram_used, True), SEC), (f" / {hbytes(g.vram_total, True)}", LBL)), w))
+            rows.append(seg_bar([(frac, SEC)], w))
+        else:
+            note = "shared system RAM" if g and g.vendor == "intel" else "n/a"
+            rows.append(lr(T("VRAM (weights + KV cache)"), T((note, SEC if g else LBL)), w))
+            if not tight:
+                rows.append(hrule(w))
+        # utilisation + temp history
+        kind = "CLOCK LOAD" if g and g.vendor == "intel" else "UTILIZATION"
+        busy = f"{g.busy_pct:.0f}%" if g and g.busy_pct is not None else "n/a"
+        temp = f"{g.temp_c:.0f}°C" if g and g.temp_c is not None else "n/a"
+        left_h = h - len(rows)
+        if left_h >= 2:
+            if not tight:
+                rows.append(Text(""))
+                left_h -= 1
+            rows.append(T(f"GPU {kind} & TEMP – ", (busy, VAL if busy != "n/a" else LBL), " | ",
+                          (temp, ORANGE if temp != "n/a" else LBL)))
+            left_h -= 1
+            if left_h >= 1:
+                series: list[Series] = []
+                if g is not None:
+                    series.append(Series(sm.gpu_busy.get(i, ()), GRAD_PANE_GPU))
+                    if g.temp_c is not None:
+                        series.append(Series(sm.gpu_temp.get(i, ()), (ORANGE,), line=True))
+                rows.extend(framed(series, w, left_h, sm.n))
+        if len(gpus) > 1 and len(rows) < h:
+            others = " · ".join(f"{o.name.split('[')[-1].rstrip(']')} {o.busy_pct or 0:.0f}%"
+                                for k, o in enumerate(gpus) if k != i)
+            rows.append(T("also: " + others))
+        return self.fill(rows, w, h)
+
+
+class MemPane(Pane):
+    """[3] MEM / I/O & TOP PROCESSES."""
+
+    def draw(self, w: int, h: int) -> Text:
+        app, s = self.mon, self.mon.snap
+        rows: list[Text] = []
+        if not s or not s.mem:
+            return T("sampling…")
+        m = s.mem
+        used = max(0, m.total - m.available)
+        free = min(m.free, m.total - used)
+        cache = max(0, m.total - used - free)
+        right = T("Used: ", (hbytes(used, True), VAL), " | Cache: ", (hbytes(cache, True), SEC),
+                  " | Free: ", (hbytes(free, True), TEXT))
+        if right.cell_len + 14 > w:
+            right = T("Used ", (hbytes(used, True), VAL), " Cache ", (hbytes(cache, True), SEC))
+        rows.append(lr(T("RAM: ", (hbytes(m.total, True).replace("G", " GiB"), TEXT, True)), right, w))
+        rows.append(seg_bar([(used / m.total, VAL), (cache / m.total, SEC)], w))
+        if h >= 16:
+            rows.append(Text(""))
+        disk = T("Disk: ", ("R ", LBL), (hrate(s.disk_r), VAL), " | ", ("W ", LBL), (hrate(s.disk_w), VAL))
+        net = T("Net: ", (f"▼ {hrate(s.net_rx)}", SEC), " ", (f"▲ {hrate(s.net_tx)}", SEC))
+        if disk.cell_len + net.cell_len + 2 <= w:
+            rows.append(lr(disk, net, w))
+        else:
+            rows.append(disk)
+            rows.append(net)
+        # process table fills the rest
+        pid_w, user_w, cpu_w, mem_w = 7, 9 if w >= 60 else 6, 6, 6
+        cmd_w = max(8, w - pid_w - user_w - cpu_w - mem_w - 4)
+        hdr = Text(no_wrap=True)
+        for txt, width, right_al in (("PID", pid_w, False), ("USER", user_w, False), ("COMMAND", cmd_w, False),
+                                     ("CPU%", cpu_w, True), ("MEM", mem_w, True)):
+            hdr.append((f"{txt:>{width}}" if right_al else f"{txt:<{width}}") + " ", _style(VAL, None, True))
+        hdr.right_crop(1)
+        rows.append(hdr)
+        room = h - len(rows)
+        procs = sorted(s.procs, key=lambda r: (r.cpu, r.rss), reverse=True)[:max(0, room)]
+        for r in procs:
+            ln = Text(no_wrap=True)
+            ln.append(f"{r.pid:<{pid_w}} ", _style(TEXT))
+            ucol = HOT if r.uid == 0 else (VAL if r.uid >= 1000 or r.uid == os.getuid() else SEC)
+            ln.append(f"{ellip(r.user, user_w):<{user_w}} ", _style(ucol))
+            cmd = r.name if w < 70 or not r.argv else os.path.basename(r.argv[0]) + (
+                " " + " ".join(r.argv[1:]) if len(r.argv) > 1 else "")
+            if not r.argv:
+                cmd = r.name
+            ln.append(f"{ellip(cmd, cmd_w):<{cmd_w}} ", _style(TEXT if r.uid else MUTED))
+            ln.append(f"{r.cpu:>{cpu_w}.1f} ", _style(VAL if r.cpu >= 0.05 else FAINT))
+            ln.append(f"{hbytes(r.rss, True) if r.rss else '0M':>{mem_w}}", _style(TEXT if r.rss > 2**20 else FAINT))
+            rows.append(ln)
+        return self.fill(rows, w, h)
+
+
+def _host_port() -> str:
+    try:
+        u = models.host()
+    except Exception:  # settings unreadable
+        u = "http://127.0.0.1:11434"
+    return u.split("://", 1)[-1].rstrip("/")
+
+
+def _mini(cur: int, lim: int, w: int) -> Text:
+    return seg_bar([(cur / lim if lim else 0.0, VAL)], w)
+
+
+class AiPane(Pane):
+    """STRATA LIVE/IDLE · local inference."""
+
+    def draw(self, w: int, h: int) -> Text:
+        app, s = self.mon, self.mon.snap
+        st = app.ollama or {}
+        ex = app.extra
+        running = st.get("running") or {}
+        live = bool(running) or bool(ex.get("strata_running"))
+        rows: list[Text] = []
+        head = T(("STRATA", VAL, True), "  ")
+        head.append("LIVE" if live else "IDLE", _style(VAL if live else WARN, None, True))
+        head.append("  " + ("local inference" if live else "nothing loaded"), _style(LBL))
+        rows.append(head)
+        rows.append(hrule(w))
+        # backends
+        b = Text(no_wrap=True)
+        up = st.get("up")
+        b.append("● " if up else "○ ", _style(VAL if up else LBL))
+        b.append("Ollama ", _style(TEXT))
+        b.append(_host_port() if up else ("stopped" if st.get("installed") else "not installed"),
+                 _style(LBL))
+        if ex.get("strata"):
+            b.append("   ")
+            b.append("● " if ex.get("strata_running") else "○ ", _style(VAL if ex.get("strata_running") else LBL))
+            b.append("strata engine", _style(TEXT if ex.get("strata_running") else LBL))
+        rows.append(b)
+        gap = h >= 14
+        if gap:
+            rows.append(Text(""))
+        # loaded
+        rows.append(T("LOADED"))
+        if running:
+            for name, info in running.items():
+                size = info.get("size", 0) or 0
+                vram = min(size, info.get("size_vram", 0) or 0)
+                where = "GPU" if size and vram >= size * 0.99 else ("CPU" if not vram else f"{100 * vram / size:.0f}% GPU")
+                left = expires_in(info.get("expires_at"))
+                rows.append(lr(T((f"{name}", VAL), "  ", (hbytes(size).replace("i", "i"), TEXT), "  ", (f"ollama · {where}", LBL)),
+                               T((left, LBL)), w))
+        else:
+            rows.append(T(("idle – ", LBL), ("aiws models run <model>", LBL)))
+        if gap:
+            rows.append(Text(""))
+        # AIWS core memory + pressure
+        inf = s.inf_mem if s else None
+        if inf:
+            cur, lim = inf
+            rows.append(T("AIWS CORE  ", (hbytes(cur), TEXT), (f"/{hbytes(lim)}", LBL)))
+            rows.append(_mini(cur, lim, min(w, max(10, w // 2))))
+        else:
+            rows.append(T("AIWS CORE  ", ("no inference slice yet", LBL)))
+        psi = T("PSI  ", ("mem ", TEXT), (f"{s.psi_mem:.2f}" if s and s.psi_mem is not None else "n/a", VAL),
+                "  ", ("cpu ", TEXT), (f"{s.psi_cpu:.2f}" if s and s.psi_cpu is not None else "n/a", SEC))
+        rows.append(psi)
+        if gap:
+            rows.append(Text(""))
+        # library
+        lib = ex.get("library") or []
+        rows.append(T("LIBRARY  ", (f"{len(lib)} on disk", LBL)))
+        room = h - len(rows)
+        name_w = min(32, max(12, w // 2 - 4))
+        for i, item in enumerate(lib[:max(0, room)]):
+            if i == room - 1 and len(lib) > room:
+                rows.append(T(f"  … {len(lib) - i} more"))
+                break
+            on = item["name"] in running
+            ln = Text(no_wrap=True)
+            ln.append("● " if on else "○ ", _style(VAL if on else LBL))
+            ln.append(f"{ellip(item['name'], name_w):<{name_w}} ", _style(TEXT))
+            ln.append(f"{hbytes(item['size'], True) if item['size'] else '':>6}  ", _style(LBL))
+            ln.append(item["backend"], _style(LBL))
+            rows.append(ln)
+        if not lib and len(rows) < h:
+            rows.append(T("  no models yet · aiws models pull <model>"))
+        # memory history takes the rest: RAM in use (area), inference slice (line)
+        left_h = h - len(rows) - 1
+        if left_h >= 4 and s and s.mem:
+            sm = app.sampler
+            rows.append(Text(""))
+            used = s.mem.total - s.mem.available
+            title = T(f"MEMORY HISTORY ({int(app.history_s)}s) – ", (hbytes(used, True), VAL))
+            if s.inf_mem:
+                title.append(" | inference ", _style(LBL))
+                title.append(hbytes(s.inf_mem[0], True), _style(SEC))
+            rows.append(title)
+            series = [Series(sm.mem, GRAD_PANE)]
+            if any(v is not None for v in sm.inf):
+                series.append(Series(sm.inf, (SEC,), line=True))
+            rows.extend(framed(series, w, left_h - 1, sm.n))
+        return self.fill(rows, w, h)
+
+
+class CorePane(Pane):
+    """AIWS CORE · system provider."""
+
+    def draw(self, w: int, h: int) -> Text:
+        app, s = self.mon, self.mon.snap
+        ex = app.extra
+        st = ex.get("core") or {}
+        rows: list[Text] = [T(("AIWS CORE", VAL, True), "  system provider"), hrule(w)]
+        alive = bool(st) and time.time() - st.get("t", 0) < 90
+        tail_w = 22 if w >= 60 else 16
+        bar_w = max(6, w - 4 - tail_w)
+        if s and s.mem:
+            m = s.mem
+            used = m.total - m.available
+            r = T(("RAM ", TEXT))
+            r.append_text(seg_bar([(used / m.total, VAL)], bar_w))
+            r.append(f" {hbytes(used, True):>6}", _style(TEXT))
+            r.append(f"/{hbytes(m.total, True)}", _style(LBL))
+            rows.append(r)
+            inf = s.inf_mem
+            r = T(("INF ", TEXT))
+            if inf:
+                r.append_text(seg_bar([(inf[0] / inf[1] if inf[1] else 0, VAL)], bar_w))
+                r.append(f" {hbytes(inf[0], True):>6}", _style(TEXT))
+                r.append(f"/{hbytes(inf[1], True)}", _style(LBL))
+            else:
+                r.append_text(seg_bar([], bar_w))
+                r.append("  no slice", _style(LBL))
+            rows.append(r)
+        gov = ex.get("gov") or st.get("power_profile") or "n/a"
+        rows.append(T(("PSI ", TEXT), "mem ", (f"{s.psi_mem:.2f}" if s and s.psi_mem is not None else "n/a", VAL),
+                      "  cpu ", (f"{s.psi_cpu:.2f}" if s and s.psi_cpu is not None else "n/a", SEC),
+                      "   gov ", (gov, TEXT)))
+        svc = T(("SVC ", TEXT))
+        for name, state in ex.get("svc") or []:
+            col = VAL if state == "active" else (HOT if state == "failed" else LBL)
+            svc.append("●", _style(col))
+            svc.append(name + " ", _style(TEXT if state == "active" else LBL))
+        rows.append(svc)
+        if not alive:
+            rows.append(T(("○ ", HOT), ("Core not running", TEXT), " · sudo systemctl enable --now aiws-core"))
+        else:
+            b = st.get("boot") or {}
+            fb = b.get("failed_boots", 0)
+            armed = ex.get("rollback_armed")
+            boot = T(("BOOT ", TEXT), ("pending" if b.get("pending_boot") else "ok",
+                                       WARN if b.get("pending_boot") else VAL),
+                     "  failed ", (str(fb), HOT if fb else TEXT),
+                     "  rollback ", ("armed" if armed else ("no known-good yet" if armed is None else "off"),
+                                     VAL if armed else LBL))
+            rows.append(boot)
+            kg = b.get("known_good")
+            snp = T(("SNP ", TEXT), "last-good ", (str(kg) if kg else "none", VAL if kg else LBL))
+            if b.get("snapshot"):
+                snp.append("  now ", _style(LBL))
+                snp.append(str(b["snapshot"]), _style(TEXT))
+            if b.get("known_good_at"):
+                snp.append("  ok " + time.strftime("%Y-%m-%d %H:%M", time.localtime(b["known_good_at"])),
+                           _style(LBL))
+            rows.append(snp)
+            bad = st.get("failed_units") or []
+            if bad:
+                rows.append(T(("FAIL ", HOT), (", ".join(u.replace(".service", "") for u in bad), HOT)))
+        for line in (ex.get("pci") or [])[:2]:
+            rows.append(T((ellip(line, w), LBL)))
+        # pressure history when there's room to spare beyond the event log
+        evs_all = ex.get("events") or []
+        spare = h - len(rows) - 2 - max(1, len(evs_all))
+        if spare >= 6 and s:
+            sm = app.sampler
+            gh = min(spare - 2, max(5, (h - len(rows)) // 2)) if evs_all else spare - 2
+            peak = max([v for v in list(sm.psi_m) + list(sm.psi_c) if v] or [0.0])
+            scale = max(10.0, nice_ceiling(peak))
+            rows.append(Text(""))
+            rows.append(T(f"PRESSURE HISTORY ({int(app.history_s)}s) – ", ("cpu", SEC), " / ", ("mem", VAL),
+                          f"  scale {scale:g}%"))
+            rows.extend(framed([Series([None if v is None else v / scale for v in sm.psi_c], GRAD_PANE_GPU),
+                                Series([None if v is None else v / scale for v in sm.psi_m], (VAL,), line=True)],
+                               w, gh, sm.n))
+        # event log, newest at the bottom, fills the rest
+        room = h - len(rows) - 1
+        if room >= 1:
+            rows.append(Text(""))
+            evs = evs_all[-room:]
+            if not evs:
+                rows.append(T("no Core events yet"))
+            for e in evs:
+                lvl = e.get("level", "info")
+                col = HOT if lvl == "error" else (WARN if lvl == "warn" else LBL)
+                ln = T((time.strftime("%H:%M:%S", time.localtime(e.get("t", 0))) + " ", LBL))
+                msg, kind = e.get("msg", ""), e.get("kind", "")
+                if kind and not msg.lower().startswith(kind.lower()):
+                    ln.append(f"{kind}: ", _style(TEXT if lvl == "info" else col))
+                ln.append(msg, _style(col if lvl != "info" else LBL))
+                ln.truncate(w, overflow="ellipsis")
+                rows.append(ln)
+        return self.fill(rows, w, h)
+
+
+PANES = {"cpu": CpuPane, "gpu": GpuPane, "mem": MemPane, "ai": AiPane, "core": CorePane}
+
+
+def _systemd_units() -> list[tuple[str, str]]:
+    """(short name, state) for the services the core pane shows."""
+    import shutil
+    import subprocess
+    if not shutil.which("systemctl"):
+        return []
+    dm = "display-manager"
+    try:
+        out = subprocess.run(["systemctl", "show", "-p", "Id", "--value", "display-manager.service"],
+                             capture_output=True, text=True, timeout=3).stdout.strip()
+        if out:
+            dm = out.removesuffix(".service")
+    except (OSError, subprocess.SubprocessError):
+        pass
+    units = ["display-manager", "ollama", "aiws-core"]
+    try:
+        states = subprocess.run(["systemctl", "is-active", *units], capture_output=True, text=True,
+                                timeout=3).stdout.split()
+    except (OSError, subprocess.SubprocessError):
+        states = []
+    states += ["unknown"] * (len(units) - len(states))
+    names = [dm, "ollama", "aiws-core"]
+    res = list(zip(names, states))
+    shells = {"plasmashell": "plasma", "gnome-shell": "gnome-shell", "xfce4-panel": "xfce",
+              "cosmic-panel": "cosmic", "hyprland": "hyprland", "Hyprland": "hyprland", "sway": "sway"}
+    dms = {"sddm", "gdm", "gdm3", "lightdm", "greetd", "lxdm", "cosmic-greeter", "xdm", "ly"}
+    found, dm_proc = "", ""
+    try:
+        for d in os.scandir("/proc"):
+            if d.name.isdigit():
+                try:
+                    with open(f"/proc/{d.name}/comm") as f:
+                        c = f.read().strip()
+                except OSError:
+                    continue
+                if c in shells and not found:
+                    found = shells[c]
+                elif c in dms and not dm_proc:
+                    dm_proc = c
+                if found and dm_proc:
+                    break
+    except OSError:
+        pass
+    # openSUSE runs the DM through display-manager-legacy.service: show the real one
+    if dm_proc:
+        res[0] = (dm_proc, res[0][1])
+    elif res[0][0].startswith("display-manager"):
+        res[0] = ("dm", res[0][1])
+    res.append((found or "desktop", "active" if found else "inactive"))
+    return res
+
+
+def _pci_gpus() -> list[str]:
+    import shutil
+    import subprocess
+    if not shutil.which("lspci"):
+        return [g.name for g in hw.machine().gpus]
+    try:
+        out = subprocess.run(["lspci", "-nn"], capture_output=True, text=True, timeout=3).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return [ln for ln in out.splitlines() if re.search(r"\[03(00|02|80)\]", ln)]
+
+
+def _ollama_library() -> list[dict]:
+    """Installed models without needing the Ollama service: read manifests."""
+    import json
+    roots = [os.environ.get("OLLAMA_MODELS", ""), os.path.expanduser("~/.ollama/models"),
+             "/var/lib/ollama/.ollama/models", "/var/lib/ollama/models", "/usr/share/ollama/.ollama/models"]
+    out: dict[str, dict] = {}
+    for root in filter(None, roots):
+        man = os.path.join(root, "manifests")
+        if not os.path.isdir(man):
+            continue
+        for dirpath, _dirs, files in os.walk(man):
+            for fn in files:
+                path = os.path.join(dirpath, fn)
+                rel = os.path.relpath(path, man).split(os.sep)
+                if len(rel) < 3:
+                    continue
+                repo = "/".join(rel[1:-1])
+                repo = repo.removeprefix("library/")
+                name = f"{repo}:{rel[-1]}"
+                try:
+                    with open(path) as f:
+                        data = json.load(f)
+                    size = sum(x.get("size", 0) for x in data.get("layers", []))
+                except (OSError, ValueError):
+                    size = 0
+                out.setdefault(name, {"name": name, "size": size, "backend": "ollama"})
+    return list(out.values())
+
+
+def _pane_extra(panel: str, ollama_up: bool) -> dict:
+    """Slow or subprocess-backed facts for the panes (runs in a thread)."""
+    import shutil
+    ex: dict = {}
+    if panel in ("gpu", "core"):
+        ex["pci"] = _pci_gpus()
+    if panel == "core":
+        try:
+            from aiws import doctor
+            ex["core"] = doctor.core_state()
+            ex["events"] = doctor.core_events(200)
+        except Exception:  # doctor/core missing in this install
+            ex["core"], ex["events"] = {}, []
+        ex["svc"] = _systemd_units()
+        gov = ""
+        try:
+            with open("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor") as f:
+                gov = f.read().strip()
+        except OSError:
+            pass
+        ex["gov"] = gov or (ex["core"] or {}).get("power_profile") or _power_profile()
+        try:
+            from aiws import core as core_mod
+            auto = bool(core_mod.cfg().get("auto_rollback", True))
+        except Exception:
+            auto = True
+        kg = ((ex["core"] or {}).get("boot") or {}).get("known_good")
+        ex["rollback_armed"] = (auto if kg else None) if auto else False
+    if panel == "ai":
+        ex["strata"] = bool(shutil.which("strata") or util_which("strata"))
+        ex["strata_running"] = False
+        if ex["strata"]:
+            try:
+                for d in os.scandir("/proc"):
+                    if d.name.isdigit():
+                        try:
+                            with open(f"/proc/{d.name}/comm") as f:
+                                if f.read().strip().startswith("strata"):
+                                    ex["strata_running"] = True
+                                    break
+                        except OSError:
+                            continue
+            except OSError:
+                pass
+        lib: dict[str, dict] = {}
+        if ollama_up:
+            for name, info in models.installed().items():
+                lib[name] = {"name": name, "size": info.get("size", 0), "backend": "ollama"}
+        else:
+            for item in _ollama_library():
+                lib[item["name"]] = item
+        try:
+            for p in models.local_ggufs():
+                lib[p.name] = {"name": p.stem, "size": p.stat().st_size, "backend": "gguf"}
+        except OSError:
+            pass
+        ex["library"] = sorted(lib.values(), key=lambda x: x["name"])
+    return ex
+
+
+def util_which(cmd: str) -> str | None:
+    try:
+        from aiws import util
+        return util.which(cmd)
+    except Exception:
+        return None
+
+
 @lru_cache(maxsize=1)
 def _best_model() -> str:
     try:
@@ -1980,14 +2687,17 @@ class MonitorApp(App):
         Binding("escape", "clear_filter", "Clear", show=False),
     ]
 
-    def __init__(self, hud: bool = False) -> None:
+    def __init__(self, hud: bool = False, panel: str | None = None) -> None:
         super().__init__()
         self.hud = hud
+        self.panel = panel if panel in PANES else None
         self.hud_info: dict = {}
+        self.extra: dict = {}
+        self._extra_busy = False
         self.refresh_s = self._num("monitor.refresh_seconds", 1.0, 0.2, 10.0)
         self.history_s = self._num("monitor.history_seconds", 120, 10, 3600)
         self.show_ai = bool(settings.get("monitor.show_ai", True))
-        self.sampler = Sampler(self._hist_len())
+        self.sampler = Sampler(self._hist_len(), procs=self.panel in (None, "cpu", "mem"))
         self.machine = hw.machine()
         self.snap: Snapshot | None = None
         self.ollama: dict | None = None
@@ -2025,6 +2735,9 @@ class MonitorApp(App):
 
     # -- layout
     def compose(self) -> ComposeResult:
+        if self.panel:
+            yield PANES[self.panel](id="pane")
+            return
         if self.hud:
             yield from self._compose_hud()
             return
@@ -2063,7 +2776,10 @@ class MonitorApp(App):
     def on_mount(self) -> None:
         self.register_theme(OPENSUSE_THEME)
         self.theme = "opensuse"
-        if self.hud:
+        if self.panel:
+            self.call_after_refresh(self._poll_extra_soon)
+            self.set_interval(3.0, self._poll_extra_soon)
+        elif self.hud:
             self.add_class("hud")
             self.run_worker(self._poll_hud_info(), group="hudinfo")
             self.set_interval(30.0, lambda: self.run_worker(self._poll_hud_info(), group="hudinfo"))
@@ -2074,6 +2790,24 @@ class MonitorApp(App):
         self._timer = self.set_interval(self.refresh_s, self._tick)
         self.set_interval(1.0, self._clock)
         self.call_after_refresh(self._tick)
+
+    def _poll_extra_soon(self) -> None:
+        if self.panel in ("gpu", "core", "ai") and not self._extra_busy:
+            self.run_worker(self._poll_extra(), group="extra")
+
+    async def _poll_extra(self) -> None:
+        self._extra_busy = True
+        try:
+            up = bool(self.ollama and self.ollama.get("up"))
+            ex = await asyncio.to_thread(_pane_extra, self.panel or "", up)
+        except Exception as e:  # a missing tool must not take the pane down
+            self.log.error(f"pane extra failed: {e}")
+            return
+        finally:
+            self._extra_busy = False
+        self.extra = ex
+        for wdg in self.query(Pane):
+            wdg.refresh()
 
     def on_resize(self, event: events.Resize) -> None:
         self._apply_layout()
@@ -2089,7 +2823,7 @@ class MonitorApp(App):
     HUD_ACTIONS = {"quit", "help", "pause", "speed"}
 
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
-        if self.hud and action not in self.HUD_ACTIONS:
+        if (self.hud or self.panel) and action not in self.HUD_ACTIONS:
             return False
         return True
 
@@ -2141,6 +2875,8 @@ class MonitorApp(App):
         mem.styles.height, ai.styles.height, top.styles.height = hh["mem"], max(1, hh["ai"]), hh["top"]
 
     def _apply_layout(self) -> None:
+        if self.panel:
+            return
         if self.hud:
             self._apply_hud_layout()
             return
@@ -2212,17 +2948,21 @@ class MonitorApp(App):
         for wdg in self.query(Painted):
             if wdg.display and wdg.parent is not None:
                 wdg.refresh()
-        if self.hud:
+        if self.panel:
+            pass
+        elif self.hud:
             if first or self._tick_n % 5 == 0:   # AI text height may change
                 self._apply_hud_layout()
         else:
             self._refresh_table()
         self._tick_n += 1
-        if time.monotonic() - self._ollama_last >= 2.0 and not self._ollama_busy:
+        if (time.monotonic() - self._ollama_last >= 2.0 and not self._ollama_busy
+                and self.panel in (None, "ai")):
             self.run_worker(self._poll_ollama(), exclusive=True, group="ollama")
 
     def _clock(self) -> None:
-        self.query_one(TopBar).refresh()
+        for bar_ in self.query(TopBar):
+            bar_.refresh()
 
     async def _poll_ollama(self) -> None:
         self._ollama_busy = True
@@ -2233,7 +2973,10 @@ class MonitorApp(App):
             self._ollama_last = time.monotonic()
         changed = self.ollama != st
         self.ollama = st
-        self.query_one(AiView).refresh()
+        for v in self.query(AiView):
+            v.refresh()
+        for v in self.query(AiPane):
+            v.refresh()
         if self.hud and changed:
             self._apply_hud_layout()
 
@@ -2402,7 +3145,8 @@ class MonitorApp(App):
 
     def action_pause(self) -> None:
         self.paused = not self.paused
-        self.query_one(TopBar).refresh()
+        for bar_ in self.query(TopBar):
+            bar_.refresh()
 
     def action_speed(self, direction: int) -> None:
         steps = [0.25, 0.5, 1.0, 2.0, 3.0, 5.0]
@@ -2412,7 +3156,7 @@ class MonitorApp(App):
             return
         self.refresh_s = nxt
         old = self.sampler
-        self.sampler = Sampler(self._hist_len())
+        self.sampler = Sampler(self._hist_len(), procs=self.panel in (None, "cpu", "mem"))
         # keep what we have: graphs are drawn against sample count, so
         # resampling history across a speed change is not worth the code
         self.sampler.agents, self.sampler.agent_cmds = old.agents, old.agent_cmds
@@ -2467,7 +3211,12 @@ class MonitorApp(App):
 
 def main() -> int:
     hud = os.environ.get("AIWS_MONITOR_HUD", "").strip().lower() in ("1", "true", "yes", "on")
-    MonitorApp(hud=hud).run()
+    panel = os.environ.get("AIWS_MONITOR_PANEL", "").strip().lower() or None
+    if panel and panel not in PANES:
+        import sys
+        print(f"aiws monitor: unknown panel '{panel}' (choose: {', '.join(PANES)})", file=sys.stderr)
+        return 2
+    MonitorApp(hud=hud, panel=panel).run()
     return 0
 
 

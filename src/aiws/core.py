@@ -307,6 +307,7 @@ def updates_since(snap: int) -> bool:
 def boot_start(c: dict) -> int:
     """Early in boot. Count attempts; roll back after repeated failures."""
     b = _read_json(BOOT)
+    b.setdefault("failed_boots", 0)
     cur = current_snapshot()
     if b.get("pending_boot") and b.get("snapshot") == cur:
         b["failed_boots"] = b.get("failed_boots", 0) + 1

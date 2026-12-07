@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=AIWS Hyprland
+Comment=Tiling Hyprland desktop (Omarchy-style) with the AIWS AI workstation
+Exec=/usr/bin/start-aiws-hyprland
+TryExec=/usr/bin/Hyprland
+Type=Application
+DesktopNames=Hyprland
+Keywords=tiling;wayland;compositor;hyprland;aiws;

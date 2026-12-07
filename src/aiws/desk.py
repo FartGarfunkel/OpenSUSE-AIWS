@@ -108,12 +108,31 @@ def install_kwin_script() -> bool:
     return True
 
 
+def install_hypr_desk(on: bool = True) -> bool:
+    """Hyprland: the desk is the lua:aiws-desk layout on workspace 1
+    (data/hypr/default/desk.lua). Write its settings for the AIWS session."""
+    if desktop.current() != "hyprland":
+        return False
+    f = Path(os.environ.get("XDG_CONFIG_HOME", paths.USER_HOME / ".config")) / "hypr" / "aiws" / "desk.lua"
+    text = ("-- Managed by `aiws desk` (settings desktop.desk, desktop.desk_ratio)\n"
+            f"aiws.desk.enabled = {'true' if on else 'false'}\n"
+            f"aiws.desk.ratio = {float(settings.get('desktop.desk_ratio', 0.68)):.3f}\n")
+    if f.exists() and f.read_text() == text:
+        return True
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(text)
+    if shutil.which("hyprctl") and os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+        subprocess.call(["hyprctl", "reload"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return True
+
+
 def start() -> int:
     if not _term():
         util.say("The desk uses kitty (it can split panes and tag windows). Installing it…")
         util.privileged("pkg-install", "kitty")
         _term() or util.die("kitty did not install")
     install_kwin_script()
+    install_hypr_desk()
     started = []
     if not _running(SHELL_CLASS):
         _kitty(SHELL_CLASS, "Desktop Shell", "--session", str(write_session()))
@@ -147,6 +166,7 @@ def enable(on: bool) -> int:
                              "Exec=aiws desk start\nIcon=aiws\nX-GNOME-Autostart-Delay=3\nX-AIWS=true\n")
         return start()
     AUTOSTART.unlink(missing_ok=True)
+    install_hypr_desk(False)
     w = shutil.which("kwriteconfig6")
     if w:
         subprocess.call([w, "--file", "kwinrc", "--group", "Plugins", "--key", f"{KWIN_ID}Enabled", "false"])

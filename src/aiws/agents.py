@@ -103,7 +103,17 @@ def _script_install(url: str) -> int:
     if not shutil.which("curl"):
         util.die("curl is required")
     # Vendor installers write to ~/.local/bin etc. and never need root.
-    return util.run(f"curl -fsSL --connect-timeout 15 {url} | bash", shell=True, check=False)
+    # Download first, so a failed download is a failure (no `curl | bash`).
+    import tempfile
+    with tempfile.NamedTemporaryFile("wb", suffix=".sh", delete=False) as f:
+        script = f.name
+    try:
+        if util.run(["curl", "-fsSL", "--connect-timeout", "15", "-o", script, url], check=False) != 0:
+            util.warn(f"could not download the installer from {url}")
+            return 1
+        return util.run(["bash", script], check=False)
+    finally:
+        os.unlink(script)
 
 
 def install(agent_id: str, *, force: bool = False) -> int:
@@ -114,6 +124,9 @@ def install(agent_id: str, *, force: bool = False) -> int:
     util.say(f"Installing {a.name}")
     t = a.install.get("type")
     rc = _npm_install(a.install["package"]) if t == "npm" else _script_install(a.install["url"])
+    if rc == 0 and not a.installed:
+        util.warn(f"the {a.name} installer finished but '{a.command}' is not on PATH")
+        rc = 1
     if rc == 0:
         link_instructions([a.id], quiet=True)
         link_skills(quiet=True)

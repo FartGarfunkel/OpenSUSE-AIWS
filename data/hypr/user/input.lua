@@ -1,0 +1,15 @@
+-- Your input overrides (keyboard layout comes from `localectl`, as set by the installer).
+-- See https://wiki.hypr.land/Configuring/Basics/Variables/#input
+
+-- hl.config({
+--   input = {
+--     kb_layout = "us,de",
+--     kb_options = "compose:caps,grp:alts_toggle",
+--     sensitivity = 0.35,
+--     accel_profile = "flat",
+--     touchpad = {
+--       natural_scroll = true,
+--       disable_while_typing = false,
+--     },
+--   },
+-- })

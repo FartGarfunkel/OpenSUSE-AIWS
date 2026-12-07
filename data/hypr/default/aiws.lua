@@ -1,0 +1,29 @@
+-- AIWS Hyprland defaults: Omarchy's Hyprland setup, ported to openSUSE Tumbleweed.
+-- Loaded from ~/.config/hypr/aiws/hyprland.lua. Don't edit these files: they are
+-- replaced on package updates. Put overrides in ~/.config/hypr/aiws/*.lua.
+--
+-- Based on Omarchy (https://github.com/basecamp/omarchy), MIT License,
+-- Copyright (c) David Heinemeier Hansson. See LICENSE.omarchy next to this directory.
+
+require("default.helpers")
+require("default.envs")
+require("default.looknfeel")
+require("default.input")
+require("default.windows")
+require("default.desk")
+require("default.autostart")
+
+if _G.aiws_default_bindings ~= false then
+  require("default.bindings.media")
+  require("default.bindings.clipboard")
+  require("default.bindings.tiling")
+  require("default.bindings.utilities")
+  require("default.bindings.applications")
+end
+-- AIWS hotkeys always load (they can be changed, not dropped, from the Control Center).
+require("default.bindings.aiws")
+
+-- Files `aiws` generates: Geeko colours (`aiws theme apply`) and desk settings (`aiws desk`).
+aiws.require_optional("hypr.aiws.theme")
+aiws.require_optional("hypr.aiws.desk")
+aiws.desk.apply()

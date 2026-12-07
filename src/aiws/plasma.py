@@ -1,0 +1,127 @@
+"""KDE Plasma integration: put the AIWS widget on the panel.
+
+`ensure_panel()` talks to the running plasmashell through its scripting
+D-Bus API (org.kde.PlasmaShell.evaluateScript) and is idempotent:
+
+  a) adds the org.opensuse.aiws widget to every panel that has a system
+     tray, just before the tray (or at the end of the first panel when no
+     panel has a tray), unless that panel already has one;
+  b) points the Kickoff/Kicker start button at the AIWS Geeko icon, but
+     only while it still shows a stock icon (a user's own choice stays);
+  c) gives the widget the global shortcut Meta+Alt+Space (Omarchy's menu key)
+     unless some AIWS widget already has it.
+"""
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+from . import paths
+
+PLUGIN = "org.opensuse.aiws"
+SHORTCUT = "Meta+Alt+Space"
+START_ICON_NAME = "aiws-start"
+START_ICON_FILE = Path("/usr/share/icons/hicolor/256x256/apps/aiws-start.png")
+LAUNCHERS = ("org.kde.plasma.kickoff", "org.kde.plasma.kicker", "org.kde.plasma.kickerdash")
+STOCK_ICONS = ("", "start-here", "start-here-kde", "start-here-kde-plasma", "start-here-kde-symbolic",
+               "start-here-kde-plasma-symbolic", "start-here-branding", "start-here-symbolic",
+               "distributor-logo", "distributor-logo-opensuse")
+
+SCRIPT = r"""
+var PLUGIN = %(plugin)s, SHORTCUT = %(shortcut)s, ICON = %(icon)s;
+var LAUNCHERS = %(launchers)s, STOCK = %(stock)s;
+var out = {added: 0, panels: 0, icon: 0, shortcut: "", errors: []};
+function norm(k) { return String(k || "").toLowerCase().split("+").sort().join("+"); }
+var ps = panels();
+var withTray = ps.filter(function (p) { return p.widgets("org.kde.plasma.systemtray").length > 0; });
+var targets = withTray.length ? withTray : ps.slice(0, 1);
+out.panels = ps.length;
+targets.forEach(function (p) {
+    try {
+        if (p.widgets(PLUGIN).length) return;
+        var w = p.addWidget(PLUGIN);
+        if (!w || !w.type) { out.errors.push("could not create " + PLUGIN); return; }
+        out.added++;
+        var tray = p.widgets("org.kde.plasma.systemtray")[0];
+        if (tray && tray.index >= 0) w.index = tray.index;
+    } catch (e) { out.errors.push(String(e)); }
+});
+ps.forEach(function (p) {
+    p.widgets().forEach(function (w) {
+        if (LAUNCHERS.indexOf(w.type) < 0) return;
+        w.currentConfigGroup = ["General"];
+        var cur = String(w.readConfig("icon", ""));
+        var ours = /\/branding\/start-icon-256\.png$/.test(cur);  // the dev-tree fallback
+        if (cur === ICON || (STOCK.indexOf(cur) < 0 && !ours)) return;
+        w.writeConfig("icon", ICON);
+        w.reloadConfig();
+        out.icon++;
+    });
+});
+var all = [];
+ps.forEach(function (p) { all = all.concat(p.widgets(PLUGIN)); });
+var has = all.filter(function (w) { return norm(w.globalShortcut) === norm(SHORTCUT); });
+if (has.length) out.shortcut = "kept";
+else if (all.length) { all[0].globalShortcut = SHORTCUT; out.shortcut = "set"; }
+print(JSON.stringify(out));
+"""
+
+
+def _qdbus() -> str | None:
+    return shutil.which("qdbus6") or shutil.which("qdbus-qt6") or shutil.which("qdbus")
+
+
+def start_icon() -> str:
+    """Theme icon name once packaged; the branding file itself in a dev tree."""
+    if START_ICON_FILE.exists():
+        return START_ICON_NAME
+    return str((paths.DATA / "branding" / "start-icon-256.png").resolve())
+
+
+def script() -> str:
+    return SCRIPT % {
+        "plugin": json.dumps(PLUGIN), "shortcut": json.dumps(SHORTCUT), "icon": json.dumps(start_icon()),
+        "launchers": json.dumps(list(LAUNCHERS)), "stock": json.dumps(list(STOCK_ICONS)),
+    }
+
+
+def widget_installed() -> bool:
+    return any((Path(d) / "plasma" / "plasmoids" / PLUGIN / "metadata.json").exists()
+               for d in ("/usr/share", str(Path.home() / ".local" / "share")))
+
+
+def ensure_panel() -> list[str]:
+    """Returns short notes for `aiws setup`. Never raises."""
+    q = _qdbus()
+    if not q:
+        return ["qdbus6 not found; add the AIWS widget from 'Add Widgets…'"]
+    if not widget_installed():
+        return [f"the {PLUGIN} widget is not installed (/usr/share/plasma/plasmoids)"]
+    try:
+        r = subprocess.run([q, "org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell.evaluateScript", script()],
+                           capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError) as e:
+        return [f"plasmashell scripting failed: {e}"]
+    if r.returncode != 0:
+        return [f"plasmashell is not reachable ({(r.stderr or r.stdout).strip()[:160]})"]
+    line = next((x for x in reversed(r.stdout.splitlines()) if x.startswith("{")), "")
+    try:
+        res = json.loads(line)
+    except ValueError:
+        return [f"unexpected plasmashell reply: {r.stdout.strip()[:160]}"]
+    notes = []
+    if res.get("added"):
+        notes.append(f"AIWS widget added to {res['added']} panel(s)")
+    if res.get("icon"):
+        notes.append("start button uses the AIWS icon")
+    if res.get("shortcut") == "set":
+        notes.append(f"{SHORTCUT} opens the AIWS panel")
+    notes += [f"error: {e}" for e in res.get("errors", [])]
+    return notes or ["panel already set up"]
+
+
+if __name__ == "__main__":  # python3 -m aiws.plasma
+    for n in ensure_panel():
+        print(n)

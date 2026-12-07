@@ -98,18 +98,19 @@ PlasmoidItem {
     }
     function launchAgent(id) { aiws("agent --window " + q(id), { close: true }) }
     function setDefault(id) { aiws("agent default " + q(id)) }
-    function installAgent(id) { aiws("agent install --window " + q(id)) }
+    function installAgent(id) { aiws("agent --window install " + q(id)) }
     function makeWith(prompt) {
         if (defaultAgent === "") return
         aiws("agent --window " + q(defaultAgent) + " " + q(prompt), { close: true })
     }
-    function runModel(id) { aiws("models run --window " + q(id), { close: true }) }
+    function runModel(id) { aiws("models --window run " + q(id), { close: true }) }
     function stopModel(id) { aiws("models stop " + q(id)) }
-    function pullModel(id) { aiws("models pull --window " + q(id)) }
+    function pullModel(id) { aiws("models --window pull " + q(id)) }
     function cyclePower() {
-        var order = ["max", "balanced", "eco"]
+        // max → balanced → eco, skipping profiles this machine lacks
+        var order = status && status.power && status.power.choices.length ? status.power.choices : ["max", "balanced", "eco"]
         var cur = status && status.power ? status.power.short : "balanced"
-        aiws("power " + order[(order.indexOf(cur) + 1) % order.length])
+        if (order.length > 1) aiws("power " + order[(order.indexOf(cur) + 1) % order.length])
     }
 
     P5Support.DataSource {
@@ -159,7 +160,7 @@ PlasmoidItem {
         onTriggered: root.refresh()
     }
 
-    onExpandedChanged: if (expanded) refresh()
+    onExpandedChanged: () => { if (root.expanded) root.refresh() }
 
     Plasmoid.contextualActions: [
         PlasmaCore.Action {
@@ -170,7 +171,7 @@ PlasmoidItem {
         },
         PlasmaCore.Action {
             text: i18n("Models…")
-            icon.name: "cpu"
+            icon.name: "view-process-system"
             onTriggered: root.aiws("models ui --window")
         },
         PlasmaCore.Action {

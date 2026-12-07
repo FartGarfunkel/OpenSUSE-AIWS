@@ -296,6 +296,9 @@ def cmd_control(_a) -> int:
 
 def cmd_console(_a) -> int:
     """Drop-down style agent console: default agent in its own terminal window."""
+    if desktop.current() == "kde":          # yakuake (or a pinned kitty), toggled
+        from . import keys
+        return keys.console()
     argv = agents.command_line(None)
     return desktop.open_terminal(argv, cwd=agents._start_dir(), title="AIWS Console", app_id="aiws-console")
 
@@ -306,6 +309,8 @@ def cmd_desktop(a) -> int:
         for n in desktop.install_hotkeys():
             util.say(n)
         util.say(f"hotkeys registered for {desktop.current()}")
+    elif sub == "waybar":  # the AIWS module in the Hyprland session's waybar
+        print(json.dumps(desktop.waybar_status()))
     else:
         print(f"desktop={desktop.current()} terminal={desktop.terminal()}")
     return 0
@@ -317,6 +322,8 @@ def cmd_doctor(a) -> int:
         return doctor.run("agent", window=a.window)
     if a.local is not None:
         return doctor.run("local", model=a.local or None)
+    if a.window:  # the report in a terminal (Plasma widget's Doctor button)
+        return desktop.open_terminal(["sh", "-c", "aiws doctor | less -R"], title="AIWS Doctor", app_id="aiws-doctor")
     return doctor.run("print")
 
 
@@ -345,7 +352,7 @@ def cmd_theme(a) -> int:
         p = theme.make_wallpaper(theme.palette())
         print(p)
         return 0
-    util.die("aiws theme apply [wallpaper|desktop|terminals|btop] | aiws theme wallpaper")
+    util.die("aiws theme apply [wallpaper|desktop|terminals|btop|hyprland] | aiws theme wallpaper")
 
 
 def cmd_desk(a) -> int:
@@ -392,6 +399,13 @@ def cmd_setup(a) -> int:
                 util.say(f"theme: {item}")
         except Exception as e:  # noqa: BLE001 - theming must never block setup
             util.warn(f"theme: {e}")
+    if graphical and desktop.current() == "kde" and settings.get("keys.omarchy", True):
+        from . import keys
+        try:
+            for item in keys.apply(with_hotkeys=False):
+                util.say(f"keys: {item}")
+        except Exception as e:  # noqa: BLE001 - shortcuts must never block setup
+            util.warn(f"keys: {e}")
     if graphical and settings.get("desktop.desk", True):
         from . import desk
         desk.enable(True)
@@ -445,7 +459,10 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--panel", choices=["cpu", "gpu", "mem", "ai", "core"], help="one desk panel only")
     sub("control", cmd_control, "open the AIWS Control Center (settings app)", "settings-gui", "cc")
     sub("console", cmd_console, "open the agent console window")
-    s = sub("desktop", cmd_desktop, "desktop integration: info | hotkeys")
+    s = sub("keys", lambda a: __import__("aiws.keys", fromlist=["main"]).main(a.rest),
+            "Omarchy keybindings on KDE: apply | list | reset | show")
+    s.add_argument("rest", nargs=argparse.REMAINDER)
+    s = sub("desktop", cmd_desktop, "desktop integration: info | hotkeys | waybar")
     s.add_argument("rest", nargs=argparse.REMAINDER)
     s = sub("doctor", cmd_doctor, "diagnose problems: report | --agent | --local [model]")
     s.add_argument("--agent", action="store_true", help="hand the report to your default agent")
@@ -464,6 +481,10 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--once", action="store_true", help="skip if it already ran for this user")
 
     a = p.parse_args(argv)
+    # `aiws models run --window ID`: REMAINDER swallows flags after the verb
+    if hasattr(a, "window") and isinstance(getattr(a, "rest", None), list) and "--window" in a.rest:
+        a.rest = [x for x in a.rest if x != "--window"]
+        a.window = True
     if not getattr(a, "fn", None):
         return cmd_status(a)
     try:

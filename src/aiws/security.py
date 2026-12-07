@@ -51,6 +51,8 @@ def lockscreen_enabled() -> bool | None:
             return out.lower() != "false"
     if de == "gnome" and shutil.which("gsettings"):
         return util.capture(["gsettings", "get", "org.gnome.desktop.screensaver", "lock-enabled"]).strip() == "true"
+    if de == "hyprland":  # AIWS Hyprland session: `aiws-hypr lock` never locks in passwordless mode
+        return not is_passwordless()
     return None
 
 

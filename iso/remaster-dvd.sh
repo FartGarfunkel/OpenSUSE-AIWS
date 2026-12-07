@@ -22,7 +22,11 @@ OUT=$(readlink -f "${2:-$REPO/iso/OpenSUSE-AIWS-$VERSION-Tumbleweed-$SNAP-x86_64
 W=${AIWS_BUILD:-$HOME/.cache/aiws-build}          # no spaces: rpmbuild needs that
 OSS=https://download.opensuse.org/tumbleweed/repo/oss
 EXTRA_PKGS="ollama python313-textual python313-pyside6 kitty nvtop btop fastfetch jetbrains-mono-fonts
-  rsvg-convert zram-generator nodejs-default npm-default ripgrep fd fzf git-lfs podman"
+  rsvg-convert zram-generator nodejs-default npm-default ripgrep fd fzf git-lfs podman krohnkite yakuake
+  hyprland hyprland-guiutils xdg-desktop-portal-hyprland xdg-desktop-portal-gtk uwsm waybar mako
+  libnotify-tools fuzzel hyprlock hypridle hyprpicker hyprpolkitagent swaybg wl-clipboard cliphist
+  grim slurp swappy brightnessctl playerctl wireplumber nerdfonts-symbolsonly-fonts xdg-utils
+  xdg-user-dirs glib2-tools pavucontrol NetworkManager-connection-editor"
 say() { printf '\033[38;2;115;186;37m▸\033[0m %s\n' "$*"; }
 die() { printf '\033[31m✗\033[0m %s\n' "$*" >&2; exit 1; }
 for t in rpmbuild xorriso zstd curl mksusecd; do command -v $t >/dev/null || die "missing $t"; done

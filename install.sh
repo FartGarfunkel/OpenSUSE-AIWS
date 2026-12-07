@@ -4,6 +4,7 @@
 #   sudo ./install.sh                 # install + passwordless mode for you
 #   sudo ./install.sh --keep-passwords
 #   sudo ./install.sh --uninstall
+#   sudo ./install.sh --no-hyprland     # skip the extra "AIWS Hyprland" login session
 #
 # Re-runnable. It installs the same files the aiws RPM ships (see
 # packaging/aiws.spec): fresh installs from the AIWS ISO get them as packages.
@@ -22,13 +23,15 @@ USER_NAME=${SUDO_USER:-}
 PASSWORDLESS=1
 UNINSTALL=0
 WITH_OLLAMA=1
+WITH_HYPRLAND=1
 while (( $# )); do
   case "$1" in
     --keep-passwords) PASSWORDLESS=0 ;;
     --user) USER_NAME=$2; shift ;;
     --no-ollama) WITH_OLLAMA=0 ;;
+    --no-hyprland) WITH_HYPRLAND=0 ;;
     --uninstall) UNINSTALL=1 ;;
-    -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,11p' "$0"; exit 0 ;;
     *) die "unknown option $1" ;;
   esac
   shift
@@ -39,10 +42,13 @@ if (( UNINSTALL )); then
   say "Removing AIWS system files (your ~/.config/aiws, agents and models stay)"
   [[ -n $USER_NAME ]] && "$PREFIX/system/libexec/aiws-privileged" nopass-disable "$USER_NAME" 2>/dev/null || true
   rm -rf "$PREFIX" /usr/bin/aiws /usr/libexec/aiws /usr/lib/zypp/plugins/commit/aiws \
-    /usr/lib/systemd/user/aiws-*.{service,timer} /usr/lib/systemd/system/aiws-core*.service /usr/lib/systemd/system/aiws-inference.slice /usr/share/kwin/scripts/aiws-desk /etc/systemd/zram-generator.conf /usr/share/polkit-1/actions/org.opensuse.aiws.policy \
+    /usr/lib/systemd/user/aiws-*.{service,timer} /usr/lib/systemd/system/aiws-core*.service /usr/lib/systemd/system/aiws-inference.slice /usr/share/kwin/scripts/aiws-desk /usr/share/kwin/scripts/aiws-keys /etc/systemd/zram-generator.conf /usr/share/polkit-1/actions/org.opensuse.aiws.policy \
     /usr/share/applications/aiws-*.desktop /usr/share/icons/hicolor/scalable/apps/aiws.svg \
+    /usr/share/plasma/plasmoids/org.opensuse.aiws /usr/share/icons/hicolor/256x256/apps/aiws-start.png \
     /usr/share/fish/vendor_conf.d/aiws.fish /etc/sudoers.d/50-aiws-nopass /etc/xdg/autostart/aiws-setup.desktop \
-    /etc/polkit-1/rules.d/40-aiws-nopass.rules /etc/systemd/system/ollama.service.d/50-aiws.conf
+    /etc/polkit-1/rules.d/40-aiws-nopass.rules /etc/systemd/system/ollama.service.d/50-aiws.conf \
+    /usr/share/aiws /usr/bin/start-aiws-hyprland /usr/bin/aiws-hypr \
+    /usr/share/wayland-sessions/aiws-hyprland.desktop /usr/share/uwsm/plugins/start_aiws_hyprland.sh
   sed -i '/^# >>> aiws >>>$/,/^# <<< aiws <<<$/d' /etc/bash.bashrc.local 2>/dev/null || true
   say "Done. sudo is back to the Tumbleweed default."
   exit 0
@@ -53,6 +59,13 @@ PKGS=(curl git nodejs-default npm-default "$PY-textual" "$PY-pyside6" "$PY-psuti
       btop nvtop fastfetch libnotify-tools
       kitty jetbrains-mono-fonts rsvg-convert zram-generator power-profiles-daemon)
 (( WITH_OLLAMA )) && PKGS+=(ollama)
+# Omarchy's keys on Plasma (aiws keys): auto-tiling + the drop-down agent console
+rpm -q --quiet plasma6-workspace && PKGS+=(krohnkite yakuake)
+# The "AIWS Hyprland" session (same list as the aiws-hyprland RPM, docs/HYPRLAND.md)
+(( WITH_HYPRLAND )) && PKGS+=(hyprland hyprland-guiutils xdg-desktop-portal-hyprland xdg-desktop-portal-gtk
+      uwsm waybar mako fuzzel hyprlock hypridle hyprpicker hyprpolkitagent swaybg wl-clipboard cliphist
+      grim slurp swappy brightnessctl playerctl wireplumber nerdfonts-symbolsonly-fonts xdg-utils
+      xdg-user-dirs glib2-tools pavucontrol)
 say "Installing packages: ${PKGS[*]}"
 zypper -n --quiet install --no-recommends "${PKGS[@]}"
 
@@ -72,12 +85,27 @@ install -Dm0755 "$PREFIX/system/zypp/aiws-commit-plugin" /usr/lib/zypp/plugins/c
 install -Dm0644 -t /usr/lib/systemd/system "$PREFIX"/system/systemd/aiws-core*.service "$PREFIX"/system/systemd/aiws-inference.slice
 install -Dm0644 "$PREFIX/system/zram-generator.conf" /etc/systemd/zram-generator.conf
 cp -a "$PREFIX/data/kwin/aiws-desk" /usr/share/kwin/scripts/ 2>/dev/null || { install -d /usr/share/kwin/scripts && cp -a "$PREFIX/data/kwin/aiws-desk" /usr/share/kwin/scripts/; }
+cp -a "$PREFIX/data/kwin/aiws-keys" /usr/share/kwin/scripts/
+install -d /usr/share/plasma/plasmoids && rm -rf /usr/share/plasma/plasmoids/org.opensuse.aiws \
+  && cp -a "$PREFIX/data/plasma/plasmoids/org.opensuse.aiws" /usr/share/plasma/plasmoids/
+install -Dm0644 "$PREFIX/data/branding/start-icon-256.png" /usr/share/icons/hicolor/256x256/apps/aiws-start.png
 install -Dm0644 -t /usr/lib/systemd/user "$PREFIX"/system/systemd/user/*
 install -Dm0644 "$PREFIX/system/polkit/org.opensuse.aiws.policy" /usr/share/polkit-1/actions/org.opensuse.aiws.policy
 install -Dm0644 -t /usr/share/applications "$PREFIX"/data/applications/*.desktop
 install -Dm0644 "$PREFIX/data/icons/aiws.svg" /usr/share/icons/hicolor/scalable/apps/aiws.svg
 install -Dm0644 "$PREFIX/data/shell/aiws.fish" /usr/share/fish/vendor_conf.d/aiws.fish
 install -Dm0644 "$PREFIX/data/autostart/aiws-setup.desktop" /etc/xdg/autostart/aiws-setup.desktop
+if (( WITH_HYPRLAND )); then
+  say "Adding the \"AIWS Hyprland\" login session (your current desktop stays the default)"
+  rm -rf /usr/share/aiws/hypr && install -d /usr/share/aiws/hypr
+  cp -a "$PREFIX/data/hypr/default" "$PREFIX/data/hypr/user" "$PREFIX/data/hypr/LICENSE.omarchy" /usr/share/aiws/hypr/
+  install -Dm0755 "$PREFIX/bin/start-aiws-hyprland" /usr/bin/start-aiws-hyprland
+  install -Dm0755 "$PREFIX/bin/aiws-hypr" /usr/bin/aiws-hypr
+  install -Dm0644 "$PREFIX/data/hypr/session/aiws-hyprland.desktop" /usr/share/wayland-sessions/aiws-hyprland.desktop
+  install -Dm0644 "$PREFIX/data/hypr/session/start_aiws_hyprland.sh" /usr/share/uwsm/plugins/start_aiws_hyprland.sh
+fi
+# like the RPM: the session files live in /usr/share/aiws/hypr, not in $PREFIX
+rm -rf "$PREFIX/data/hypr" "$PREFIX/bin/aiws-hypr" "$PREFIX/bin/start-aiws-hyprland"
 gtk-update-icon-cache -q /usr/share/icons/hicolor 2>/dev/null || true
 update-desktop-database -q /usr/share/applications 2>/dev/null || true
 systemctl daemon-reload

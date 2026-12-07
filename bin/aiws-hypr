@@ -1,0 +1,378 @@
+#!/bin/bash
+# aiws-hypr: helpers for the AIWS Hyprland session.
+#
+# Omarchy drives its Hyprland desktop with ~200 omarchy-* scripts written for
+# Arch. AIWS needs a handful, for stock Tumbleweed packages: fuzzel instead of
+# walker, mako, waybar, hypridle/hyprlock, grim/slurp/swappy, cliphist,
+# wpctl/brightnessctl. Configs live in ~/.config/hypr/aiws (see
+# start-aiws-hyprland). Parts adapted from Omarchy (MIT, (c) David Heinemeier
+# Hansson): see /usr/share/aiws/hypr/LICENSE.omarchy.
+#
+#   aiws-hypr session-start            start bar, notifications, idle, wallpaper, ...
+#   aiws-hypr launcher | menu [root|system|capture] | keybindings | clipboard
+#   aiws-hypr lock [--idle|--now] | idle toggle|on|off | dnd
+#   aiws-hypr screenshot region|screen | volume +N|-N|mute|mic-mute | brightness ARG
+#   aiws-hypr terminal [PID] | browser [--private] | files [--pid PID] | editor
+#   aiws-hypr audio | bluetooth | network | calculator | notify time|battery
+#   aiws-hypr wallpaper [--restart]
+set -u
+
+D=${XDG_CONFIG_HOME:-$HOME/.config}/hypr/aiws
+STATE=${XDG_STATE_HOME:-$HOME/.local/state}/aiws
+RUN=${XDG_RUNTIME_DIR:-/tmp}/aiws-hypr
+mkdir -p "$STATE" "$RUN" 2>/dev/null
+
+have() { command -v "$1" >/dev/null 2>&1; }
+
+# Start a program detached; under uwsm in its own systemd scope (Omarchy's uwsm-app).
+launch() {
+  if [[ ${AIWS_UWSM:-} == 1 ]] && have uwsm-app; then
+    uwsm-app -- "$@" >/dev/null 2>&1 &
+  else
+    setsid -f "$@" >/dev/null 2>&1
+  fi
+}
+
+notify() { notify-send -a AIWS -u low "$@" 2>/dev/null || true; }
+
+passwordless() { id -nG "$(id -un)" 2>/dev/null | tr ' ' '\n' | grep -qx aiws-nopass; }
+
+dpms() { hyprctl dispatch "hl.dsp.dpms({ action = \"$1\" })" >/dev/null 2>&1; }
+
+fuzzel_cfg() { printf '%s' "--config=$D/fuzzel/fuzzel.ini"; }
+
+# dmenu: one choice per line on stdin -> the picked line on stdout
+pick() { fuzzel "$(fuzzel_cfg)" --dmenu --prompt="${1:-❯ } " ${2:+--width=$2} 2>/dev/null; }
+
+terminal() {   # terminal [--class CLASS] [--dir DIR] [cmd args...]
+  local cls=kitty dir=
+  [[ ${1:-} == --class ]] && { cls=$2; shift 2; }
+  [[ ${1:-} == --dir ]] && { dir=$2; shift 2; }
+  if have kitty; then launch kitty --class "$cls" ${dir:+--directory "$dir"} "$@"
+  elif have xdg-terminal-exec; then launch xdg-terminal-exec ${dir:+--dir="$dir"} "$@"
+  else launch xterm -e "$@"; fi
+}
+
+# cwd of the newest child of a terminal pid (the shell inside it), like Omarchy's omarchy-cmd-terminal-cwd
+pid_cwd() {
+  local pid=${1:-} child
+  [[ $pid =~ ^[0-9]+$ ]] || { echo "$HOME"; return; }
+  child=$(pgrep -n -P "$pid" 2>/dev/null || true)
+  readlink -e "/proc/${child:-$pid}/cwd" 2>/dev/null || echo "$HOME"
+}
+
+# ---- session -------------------------------------------------------------------
+
+cmd_session_start() {
+  # Activation environment first: everything below (and uwsm) needs WAYLAND_DISPLAY.
+  if [[ ${AIWS_UWSM:-} == 1 ]] && have uwsm; then
+    uwsm finalize AIWS_SESSION AIWS_HYPR_PATH HYPRLAND_CONFIG >/dev/null 2>&1
+  else
+    dbus-update-activation-environment --systemd --all >/dev/null 2>&1
+  fi
+
+  # Polkit agent (admin dialogs; silent anyway in passwordless mode).
+  systemctl --user start hyprpolkitagent.service >/dev/null 2>&1 ||
+    { [[ -x /usr/libexec/hyprpolkitagent ]] && launch /usr/libexec/hyprpolkitagent; }
+
+  pgrep -u "$UID" -x waybar >/dev/null || launch waybar -c "$D/waybar/config.jsonc" -s "$D/waybar/style.css"
+  pgrep -u "$UID" -x mako >/dev/null || launch mako -c "$D/mako/config"
+  [[ -e $STATE/hypr-idle-off ]] || pgrep -u "$UID" -x hypridle >/dev/null || launch hypridle -c "$D/hypridle.conf"
+  launch wl-paste --type text --watch cliphist store
+  launch wl-paste --type image --watch cliphist store
+  cmd_wallpaper
+
+  # uwsm runs XDG autostart (aiws setup, the AIWS Desk) itself; plain Hyprland does not.
+  if [[ ${AIWS_UWSM:-} != 1 ]]; then
+    launch aiws setup --once
+    [[ -e ${XDG_CONFIG_HOME:-$HOME/.config}/autostart/aiws-desk.desktop ]] && launch sh -c 'sleep 2; exec aiws desk start'
+  fi
+
+  if [[ ! -e $STATE/hypr-welcomed ]]; then
+    touch "$STATE/hypr-welcomed"
+    notify -t 15000 "Welcome to AIWS Hyprland" \
+      "Super+Space apps · Super+Return terminal · Super+K all keys
+Super+Ctrl+Shift+A agent · Super+\` console · Super+Ctrl+X Control Center"
+  fi
+}
+
+cmd_wallpaper() {
+  local wp=$D/wallpaper.png
+  if [[ ! -e $wp ]]; then
+    # First session: render the AIWS wallpaper at the real resolution. `aiws theme apply`
+    # links it to $wp and calls `aiws-hypr wallpaper --restart` when done.
+    launch aiws theme apply wallpaper hyprland
+    return 0
+  fi
+  if [[ ${1:-} == --restart ]] || ! pgrep -u "$UID" -x swaybg >/dev/null; then
+    pkill -u "$UID" -x swaybg 2>/dev/null
+    launch swaybg -m fill -i "$wp"
+  fi
+}
+
+# ---- lock / idle (passwordless-aware) --------------------------------------------
+
+cmd_lock() {
+  local mode=${1:-}
+  if passwordless; then
+    # Passwordless mode: no lock-screen password, so never lock. The lock key just
+    # turns the screens off; idle and suspend leave the session as it is.
+    [[ -z $mode ]] && dpms off
+    return 0
+  fi
+  pgrep -u "$UID" -x hyprlock >/dev/null && return 0
+  exec hyprlock -c "$D/hyprlock.conf"
+}
+
+cmd_idle() {
+  case ${1:-toggle} in
+    toggle) if pgrep -u "$UID" -x hypridle >/dev/null; then cmd_idle off; else cmd_idle on; fi ;;
+    off) touch "$STATE/hypr-idle-off"; pkill -u "$UID" -x hypridle
+         notify "Idle dimming and locking: off" "Super+Ctrl+I turns it back on" ;;
+    on)  rm -f "$STATE/hypr-idle-off"; pgrep -u "$UID" -x hypridle >/dev/null || launch hypridle -c "$D/hypridle.conf"
+         if passwordless; then notify "Idle: on" "Dims, then turns the screen off (passwordless: no lock)"
+         else notify "Idle: on" "Dims, locks after 5 minutes"; fi ;;
+    status) pgrep -u "$UID" -x hypridle >/dev/null && echo on || echo off ;;
+  esac
+}
+
+cmd_dnd() {
+  makoctl mode -t do-not-disturb >/dev/null 2>&1
+  if makoctl mode 2>/dev/null | grep -qx do-not-disturb; then
+    notify -u critical -t 2000 "Notifications silenced" "Super+Ctrl+, to show them again"
+  else
+    notify "Notifications on"
+  fi
+}
+
+# ---- menus -------------------------------------------------------------------------
+
+cmd_launcher() {
+  pkill -u "$UID" -x fuzzel && return 0
+  if [[ ${AIWS_UWSM:-} == 1 ]] && have uwsm-app; then
+    exec fuzzel "$(fuzzel_cfg)" --launch-prefix="uwsm-app --"
+  fi
+  exec fuzzel "$(fuzzel_cfg)"
+}
+
+cmd_menu() {
+  pkill -u "$UID" -x fuzzel && return 0
+  local choice
+  case ${1:-root} in
+    root)
+      choice=$(printf '%s\n' "Default agent" "Agent console" "Monitor" "Local models" "Control Center" \
+        "AIWS Desk" "Update everything" "Apps" "Capture" "Clipboard" "Keybindings" "Re-apply AIWS theme" \
+        "Toggle idle lock" "System" | pick "AIWS ❯")
+      case $choice in
+        "Default agent") launch aiws agent --window ;;
+        "Agent console") launch aiws console ;;
+        "Monitor") launch aiws monitor --window ;;
+        "Local models") launch aiws models ui --window ;;
+        "Control Center") launch aiws control ;;
+        "AIWS Desk") launch aiws desk start ;;
+        "Update everything") launch aiws update --window ;;
+        "Apps") cmd_launcher ;;
+        "Capture") cmd_menu capture ;;
+        "Clipboard") cmd_clipboard ;;
+        "Keybindings") cmd_keybindings ;;
+        "Re-apply AIWS theme") launch aiws theme apply ;;
+        "Toggle idle lock") cmd_idle toggle ;;
+        "System") cmd_menu system ;;
+      esac ;;
+    system)
+      local lock="Lock"; passwordless && lock="Screen off"
+      choice=$(printf '%s\n' "$lock" "Suspend" "Log out" "Restart" "Shut down" | pick "System ❯")
+      case $choice in
+        "Lock"|"Screen off") cmd_lock ;;
+        "Suspend") systemctl suspend ;;
+        "Log out") if [[ ${AIWS_UWSM:-} == 1 ]] && have uwsm; then uwsm stop; else hyprctl dispatch 'hl.dsp.exit()'; fi ;;
+        "Restart") systemctl reboot ;;
+        "Shut down") systemctl poweroff ;;
+      esac ;;
+    capture)
+      choice=$(printf '%s\n' "Screenshot: region (annotate)" "Screenshot: whole screen" "Color picker" | pick "Capture ❯")
+      case $choice in
+        "Screenshot: region"*) cmd_screenshot region ;;
+        "Screenshot: whole"*) cmd_screenshot screen ;;
+        "Color picker") launch hyprpicker -a ;;
+      esac ;;
+  esac
+}
+
+cmd_keybindings() {
+  pkill -u "$UID" -x fuzzel && return 0
+  hyprctl binds -j 2>/dev/null | python3 -I -c '
+import json, sys
+names = {10: "1", 11: "2", 12: "3", 13: "4", 14: "5", 15: "6", 16: "7", 17: "8", 18: "9", 19: "0",
+         20: "-", 21: "=", 49: "`", 59: ",", 60: ".", 61: "/"}
+mods = [(64, "SUPER"), (4, "CTRL"), (1, "SHIFT"), (8, "ALT")]
+seen = set()
+for b in json.load(sys.stdin):
+    if not b.get("has_description") or b.get("description") in (None, ""):
+        continue
+    code = b.get("keycode", 0)
+    key = b.get("key") or names.get(code, "code:%d" % code)
+    chord = " + ".join([n for m, n in mods if b.get("modmask", 0) & m] + [key])
+    line = "%-34s %s" % (chord, b.get("description"))
+    if line not in seen:
+        seen.add(line)
+        print(line)
+' | pick "Keys ❯" 90 >/dev/null
+}
+
+cmd_clipboard() {
+  pkill -u "$UID" -x fuzzel && return 0
+  local item
+  item=$(cliphist list | pick "Clipboard ❯" 70) || return 0
+  [[ -n $item ]] && cliphist decode <<<"$item" | wl-copy
+}
+
+# ---- captures, audio, brightness ---------------------------------------------------------
+
+cmd_screenshot() {
+  local dir file
+  dir=$(xdg-user-dir PICTURES 2>/dev/null || echo "$HOME/Pictures")/Screenshots
+  mkdir -p "$dir"
+  file=$dir/screenshot-$(date +%Y%m%d-%H%M%S).png
+  case ${1:-region} in
+    region)
+      local geom; geom=$(slurp 2>/dev/null) || return 0
+      grim -g "$geom" - | swappy -f - -o "$file" ;;
+    screen)
+      local out; out=$(hyprctl activeworkspace -j 2>/dev/null | python3 -I -c 'import json,sys; print(json.load(sys.stdin).get("monitor",""))')
+      grim ${out:+-o "$out"} "$file" && wl-copy <"$file" &&
+        notify -i "$file" "Screenshot copied & saved" "$file" ;;
+  esac
+}
+
+osd() {   # osd ICON TITLE PERCENT
+  local id_file=$RUN/osd-id id
+  id=$(cat "$id_file" 2>/dev/null || echo 0)
+  id=$(notify-send -a aiws-osd -u low -t 1200 -i "$1" -h "int:value:$3" -p -r "${id:-0}" "$2" 2>/dev/null) &&
+    echo "$id" >"$id_file"
+}
+
+cmd_volume() {
+  local sink=@DEFAULT_AUDIO_SINK@ v
+  case ${1:-} in
+    mute) wpctl set-mute "$sink" toggle ;;
+    mic-mute) wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle
+              wpctl get-volume @DEFAULT_AUDIO_SOURCE@ | grep -q MUTED && osd microphone-sensitivity-muted "Microphone muted" 0 ||
+                osd microphone-sensitivity-high "Microphone on" 100
+              return ;;
+    +*) wpctl set-volume -l 1.0 "$sink" "${1#+}%+" ;;
+    -*) wpctl set-volume "$sink" "${1#-}%-" ;;
+    *) echo "aiws-hypr volume +N|-N|mute|mic-mute" >&2; return 2 ;;
+  esac
+  v=$(wpctl get-volume "$sink" 2>/dev/null)
+  local pct; pct=$(awk '{printf "%d", $2 * 100}' <<<"$v")
+  if grep -q MUTED <<<"$v"; then osd audio-volume-muted "Muted" 0
+  else osd audio-volume-high "Volume ${pct}%" "$pct"; fi
+}
+
+cmd_brightness() {
+  brightnessctl -e4 -n2 set "${1:?brightness: +5% | 5%- | 100%}" >/dev/null 2>&1 || return 0
+  local cur max; cur=$(brightnessctl get); max=$(brightnessctl max)
+  osd display-brightness "Brightness" $((cur * 100 / (max > 0 ? max : 1)))
+}
+
+# ---- apps ------------------------------------------------------------------------
+
+cmd_terminal() { terminal --dir "$(pid_cwd "${1:-}")"; }
+
+cmd_browser() {
+  local desktop path
+  desktop=$(xdg-settings get default-web-browser 2>/dev/null)
+  for path in "${XDG_DATA_HOME:-$HOME/.local/share}/applications/$desktop" "/usr/share/applications/$desktop"; do
+    if [[ -n $desktop && -f $path ]]; then
+      if [[ ${1:-} == --private ]]; then
+        case $desktop in
+          *irefox*) launch firefox --private-window; return ;;
+          *hrom*|*brave*|*edge*) launch "$(sed -n 's/^Exec=\([^ ]*\).*/\1/p' "$path" | head -1)" --incognito; return ;;
+        esac
+      fi
+      if have gio; then launch gio launch "$path"; else launch xdg-open about:blank; fi
+      return
+    fi
+  done
+  for b in firefox chromium; do have "$b" && { launch "$b"; return; }; done
+  notify "No web browser found" "Install one, e.g. zypper in MozillaFirefox"
+}
+
+cmd_files() {
+  local dir=$HOME
+  [[ ${1:-} == --pid ]] && dir=$(pid_cwd "${2:-}")
+  local fm; fm=$(xdg-mime query default inode/directory 2>/dev/null)
+  case $fm in
+    *dolphin*) launch dolphin --new-window "$dir" ;;
+    *Nautilus*|*nautilus*) launch nautilus --new-window "$dir" ;;
+    *) launch xdg-open "$dir" ;;
+  esac
+}
+
+cmd_editor() {
+  local ed=${VISUAL:-${EDITOR:-}}
+  if [[ -n $ed ]]; then terminal "$ed"
+  elif have kate; then launch kate
+  elif have gnome-text-editor; then launch gnome-text-editor
+  else terminal nano; fi
+}
+
+cmd_audio() {
+  if have pavucontrol; then launch pavucontrol
+  elif have wiremix; then terminal --class aiws-wiremix wiremix
+  else notify "No audio mixer" "zypper in pavucontrol"; fi
+}
+
+cmd_bluetooth() {
+  if have blueman-manager; then launch blueman-manager
+  elif have bluetui; then terminal --class aiws-bluetui bluetui
+  else notify "No Bluetooth manager" "zypper in blueman"; fi
+}
+
+cmd_network() {
+  if have nm-connection-editor; then launch nm-connection-editor
+  elif have nmtui; then terminal --class aiws-nmtui nmtui
+  else notify "No network manager UI" "zypper in NetworkManager-connection-editor"; fi
+}
+
+cmd_calculator() {
+  for c in gnome-calculator kcalc qalculate-gtk; do have "$c" && { launch "$c"; return; }; done
+  terminal python3 -q
+}
+
+cmd_notify() {
+  case ${1:-time} in
+    time) notify "$(date +'%A %H:%M  ·  %d %B %Y  ·  Week %V')" ;;
+    battery)
+      local b; b=$(ls -d /sys/class/power_supply/BAT* 2>/dev/null | head -1)
+      if [[ -n $b ]]; then notify "Battery $(cat "$b/capacity")%" "$(cat "$b/status")"
+      else notify "No battery"; fi ;;
+  esac
+}
+
+sub=${1:-}; shift || true
+case $sub in
+  session-start) cmd_session_start "$@" ;;
+  wallpaper) cmd_wallpaper "$@" ;;
+  lock) cmd_lock "$@" ;;
+  idle) cmd_idle "$@" ;;
+  dnd) cmd_dnd ;;
+  launcher) cmd_launcher ;;
+  menu) cmd_menu "$@" ;;
+  keybindings) cmd_keybindings ;;
+  clipboard) cmd_clipboard ;;
+  screenshot) cmd_screenshot "$@" ;;
+  volume) cmd_volume "$@" ;;
+  brightness) cmd_brightness "$@" ;;
+  terminal) cmd_terminal "$@" ;;
+  browser) cmd_browser "$@" ;;
+  files) cmd_files "$@" ;;
+  editor) cmd_editor ;;
+  audio) cmd_audio ;;
+  bluetooth) cmd_bluetooth ;;
+  network) cmd_network ;;
+  calculator) cmd_calculator ;;
+  notify) cmd_notify "$@" ;;
+  *) sed -n '2,/^set -u/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 2 ;;
+esac

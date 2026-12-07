@@ -1,0 +1,16 @@
+-- AIWS hotkeys. The real list comes from your settings (desktop.hotkey_*):
+-- start-aiws-hyprland and the Control Center run `aiws desktop hotkeys`, which
+-- writes ~/.config/hypr/aiws/hotkeys.lua, and that file replaces the fallback
+-- below. Each AIWS hotkey takes its chord over from any default above
+-- (Omarchy had Super + Ctrl + L = lock and Super + Ctrl + X = agents).
+
+if aiws.require_optional("hypr.aiws.hotkeys") == nil then
+  aiws.rebind("SUPER + CTRL + SHIFT + A", "AIWS: Default agent", "aiws agent --window")
+  aiws.rebind("SUPER + grave", "AIWS: Agent console", "aiws console")
+  aiws.rebind("SUPER + CTRL + M", "AIWS: Monitor", "aiws monitor --window")
+  aiws.rebind("SUPER + CTRL + L", "AIWS: Local models", "aiws models ui --window")
+  aiws.rebind("SUPER + CTRL + X", "AIWS: Control Center", "aiws control")
+end
+
+-- Bring the AIWS Desk (Desktop Shell + HUD on workspace 1) back.
+aiws.bind("SUPER + CTRL + D", "AIWS: Desk", "aiws desk start")
