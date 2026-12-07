@@ -506,8 +506,16 @@ def _install_flatpak(app: App) -> int:
     return _root("flatpak-install", app.flatpak)
 
 
-def _install_local_rpm(path: Path, sha256: str) -> int:
+def _install_local_rpm(path: Path, sha256: str, key: Path | None = None) -> int:
+    """key: the app's release key (already checked against the catalog pin); the
+    root helper re-checks it and uses it when the RPM itself is signed by it."""
+    if key is not None and key.is_file() and not key.is_symlink():
+        return _root("pkg-install-local", str(path), sha256, str(key))
     return _root("pkg-install-local", str(path), sha256)
+
+
+def _vendor_key(app_id: str) -> Path:
+    return CACHE / f"{app_id}.key.asc"
 
 
 def resolve_github(spec: dict) -> dict:
@@ -539,7 +547,7 @@ def resolve_github(spec: dict) -> dict:
     return out
 
 
-def _fetch_verified_rpm(app_name: str, hit: dict, spec: dict) -> Path:
+def _fetch_verified_rpm(app_name: str, hit: dict, spec: dict, key_out: Path | None = None) -> Path:
     CACHE.mkdir(parents=True, exist_ok=True)
     dest = CACHE / hit["name"]
     if dest.exists() and not dest.is_symlink():
@@ -561,6 +569,10 @@ def _fetch_verified_rpm(app_name: str, hit: dict, spec: dict) -> Path:
             dest.unlink(missing_ok=True)
             raise
         _say(f"{app_name}: signature OK (key {spec['fingerprint'][-16:]})")
+        if key_out is not None:   # keep the verified key for the RPM's own signature check
+            if key_out.is_symlink():
+                key_out.unlink()
+            key_out.write_bytes(key)
     return dest
 
 
@@ -579,12 +591,12 @@ def _install_github(app: App, *, only_if_newer: bool = False) -> int:
     if only_if_newer and not have:
         return 0
     try:
-        f = _fetch_verified_rpm(app.name, hit, spec)
+        f = _fetch_verified_rpm(app.name, hit, spec, _vendor_key(app.id) if spec.get("fingerprint") else None)
     except (OSError, ValueError, urllib.error.URLError, debrepo.VerifyError) as e:
         _warn(f"{app.name}: {e}")
         return 1
     try:
-        rc = _install_local_rpm(f, hit["sha256"])
+        rc = _install_local_rpm(f, hit["sha256"], _vendor_key(app.id))
     finally:
         f.unlink(missing_ok=True)
     if rc == 0:
@@ -608,7 +620,7 @@ def _install_craft_suite(app: App) -> int:
             continue
         try:
             f = _fetch_verified_rpm(s["package"], hit, spec)
-            rc = _install_local_rpm(f, hit["sha256"])
+            rc = _install_local_rpm(f, hit["sha256"], _vendor_key(app.id))   # same vendor key
             f.unlink(missing_ok=True)
         except (OSError, ValueError, urllib.error.URLError, debrepo.VerifyError) as e:
             _warn(f"{s['package']}: {e}")

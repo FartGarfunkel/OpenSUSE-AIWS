@@ -137,6 +137,7 @@ APPS_CACHE=/var/cache/aiws/apps
 valid_pkg()          { [[ $1 =~ ^[A-Za-z0-9][A-Za-z0-9._+-]*$ ]]; }
 valid_sha256()       { [[ $1 =~ ^[0-9a-f]{64}$ ]]; }
 valid_local_rpm()    { [[ $1 =~ ^/var/cache/aiws/apps/[A-Za-z0-9][A-Za-z0-9._+-]*\.rpm$ && $1 != *..* ]]; }
+valid_local_key()    { [[ $1 =~ ^/var/cache/aiws/apps/[A-Za-z0-9][A-Za-z0-9._+-]*\.key\.asc$ && $1 != *..* ]]; }
 valid_claude_stage() { [[ $1 =~ ^/var/cache/aiws/apps/claude-desktop\.[A-Za-z0-9_]+$ ]]; }
 valid_flatpak_id()   { [[ $1 =~ ^[A-Za-z][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+){2,}$ ]]; }
 # Vendor RPM repositories `aiws apps` may add. Fixed: an id picks alias, name,
@@ -162,6 +163,19 @@ if kind == "rpm":
 else:
     names = {a["flatpak"] for a in apps if a.get("flatpak")}
 sys.exit(0 if name in names else 1)
+PY
+}
+catalog_fpr() {  # RPM NAME -> the vendor key fingerprint the catalog pins for it (app or its Craft suite)
+  python3 -I - "$AIWS_HOME/data/catalog/apps.json" "$1" <<'PY'
+import json, re, sys
+apps = json.load(open(sys.argv[1], encoding="utf-8"))["apps"]
+for a in apps:
+    names = set(a.get("packages", [])) | {s["package"] for s in a.get("suite", [])}
+    fpr = (a.get("github") or {}).get("fingerprint", "")
+    if sys.argv[2] in names and re.fullmatch(r"[0-9A-F]{40}", fpr):
+        print(fpr)
+        sys.exit(0)
+sys.exit(1)
 PY
 }
 # <<< validators
@@ -284,7 +298,7 @@ case "$action" in
     done
     zypper -n --quiet remove "$@"
     ;;
-  pkg-install-local)  # <rpm under /var/cache/aiws/apps> <sha256>: a downloaded, checked catalog RPM
+  pkg-install-local)  # <rpm under /var/cache/aiws/apps> <sha256> [<vendor .key.asc there>]: a downloaded, checked catalog RPM
     f=${1:-}; want=${2:-}
     valid_local_rpm "$f" || die "not an RPM in $APPS_CACHE: $f"
     valid_sha256 "$want" || die "expected sha256 missing or malformed"
@@ -297,12 +311,33 @@ case "$action" in
     rpm -K --nosignature "$tmp/pkg.rpm" >/dev/null || die "$f is corrupt (RPM digest check failed)"
     name=$(rpm -qp --nosignature --nodigest --qf '%{NAME}' "$tmp/pkg.rpm")
     valid_pkg "$name" && catalog_has rpm "$name" || die "$name is not an AIWS catalog app"
-    if [[ $(rpm -qp --nosignature --nodigest --qf '%{RSAHEADER:pgpsig}%{SIGPGP:pgpsig}' "$tmp/pkg.rpm") == "(none)(none)" ]]; then
+    # `rpmkeys -Kv` lists every signature (RSA, DSA, EdDSA...); the header tag
+    # queries miss EdDSA, which once sent signed RPMs down the "unsigned" path.
+    # (captured first: rpmkeys exits non-zero on NOKEY, which pipefail would see)
+    sigs=$(rpmkeys -Kv --nodigest "$tmp/pkg.rpm" 2>/dev/null || true)
+    if ! grep -q 'Signature' <<<"$sigs"; then
       # Unsigned upstream RPM: its sha256 came from the release (checked above).
       zypper -n --quiet install --allow-unsigned-rpm "$tmp/pkg.rpm"
-    else
-      rpm -K "$tmp/pkg.rpm" >/dev/null || die "$name is signed by a key this system does not trust"
+    elif rpm -K "$tmp/pkg.rpm" >/dev/null 2>&1; then
       zypper -n --quiet install "$tmp/pkg.rpm"
+    else
+      # Signed by the app's own release key (pinned in the catalog), which the
+      # system keyring does not hold. Verify against a throwaway keyring with
+      # ONLY that key; the system keyring is never changed.
+      key=${3:-}
+      [[ -n $key ]] || die "$name is signed by a key this system does not trust"
+      valid_local_key "$key" && [[ -f $key && ! -L $key ]] || die "not a key file in $APPS_CACHE: $key"
+      fpr=$(catalog_fpr "$name") || die "$name has no pinned vendor key in the catalog"
+      cp --no-dereference -- "$key" "$tmp/key.asc"
+      mkdir -m 0700 "$tmp/gpg" "$tmp/db" "$tmp/keys"
+      got=$(GNUPGHOME=$tmp/gpg gpg --batch --quiet --with-colons --import-options show-only --import "$tmp/key.asc" 2>/dev/null)
+      [[ $(grep -c '^pub:' <<<"$got") == 1 ]] || die "$name: the vendor key file must hold exactly one key"
+      [[ $(awk -F: '$1=="fpr"{print $10; exit}' <<<"$got") == "$fpr" ]] || die "$name: vendor key is not the pinned $fpr"
+      kr=(--dbpath "$tmp/db" --define "_keyring fs" --define "_keyringpath $tmp/keys/")
+      rpmkeys "${kr[@]}" --import "$tmp/key.asc" && rpmkeys "${kr[@]}" -K "$tmp/pkg.rpm" >/dev/null \
+        || die "$name: signature does not verify against the pinned vendor key"
+      # verified above against the pinned key; zypper only lacks that key
+      zypper -n --quiet --no-gpg-checks install "$tmp/pkg.rpm"
     fi
     ;;
   flatpak-install|flatpak-remove)  # <app id from the catalog>: Flathub, system scope

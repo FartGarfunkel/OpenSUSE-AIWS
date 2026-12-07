@@ -53,14 +53,37 @@ function place(w) {
     } else {
         g = { x: colX, y: a.y + gap, width: colW, height: colH };
     }
-    w.frameGeometry = g;
+    const f = w.frameGeometry;
+    if (f.x !== g.x || f.y !== g.y || f.width !== g.width || f.height !== g.height) {
+        w.frameGeometry = g;
+    }
 }
 
 function placeAll() {
     workspace.windowList().forEach(place);
 }
 
-workspace.windowAdded.connect(place);
+// The usable area changes after the desk windows appear: at login Plasma's
+// panel registers its strut later, so placing once would run the desk under
+// the taskbar and off the screen. Re-place whenever a panel comes, goes or
+// moves, and when something other than the user resizes a desk window.
+function watch(w) {
+    if (!w) return;
+    if (w.dock) {
+        placeAll();
+        w.frameGeometryChanged.connect(placeAll);
+    } else if (role(w)) {
+        w.frameGeometryChanged.connect(function () {
+            if (!w.move && !w.resize) place(w);
+        });
+        w.outputChanged.connect(function () { place(w); });
+        place(w);
+    }
+}
+
+workspace.windowAdded.connect(watch);
+workspace.windowRemoved.connect(function (w) { if (w && w.dock) placeAll(); });
 workspace.screensChanged.connect(placeAll);
 workspace.virtualScreenSizeChanged.connect(placeAll);
+workspace.windowList().forEach(watch);
 placeAll();
