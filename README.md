@@ -24,6 +24,7 @@ rebuilt for openSUSE: no Arch, no pacman, and no lock-in to one desktop.
 | **Updates ride along with zypper** | Any `zypper dup` / YaST / Discover transaction also updates the agents, Strata and (optionally) models. `aiws update` does everything at once. A daily timer catches agent releases between Tumbleweed snapshots |
 | **No passwords (optional)** | Passwordless mode: sudo and admin dialogs never ask, automatic login, no lock-screen password, and `zypper`/`systemctl`/`snapper` work without typing `sudo`. Switch it off any time: sudo then asks for **your own** password, never root's |
 | **Safe by default** | Btrfs + snapper snapshots before every package change. Boot an older snapshot from the boot menu if anything breaks |
+| **AIWS Hyprland session** | Whatever desktop you install, the login screen also offers **AIWS Hyprland**: Omarchy's Hyprland desktop (Super-key bindings, waybar, mako, hyprlock) on Tumbleweed packages, with the AIWS hotkeys, the Desk on workspace 1, Geeko colours and an agent/models/passwordless waybar module. Your desktop stays the default. See [docs/HYPRLAND.md](docs/HYPRLAND.md) |
 
 ## Install
 
@@ -62,6 +63,7 @@ openSUSE Tumbleweed (unchanged: kernel, desktop, zypper, snapper)
     ├── /usr/bin/aiws ─────────── Python CLI (src/aiws)
     ├── aiws-tui ──────────────── Textual monitor + model manager
     ├── aiws-control-center ───── PySide6 settings app
+    ├── aiws-hyprland ─────────── "AIWS Hyprland" login session (Omarchy's Hyprland, ported)
     ├── /usr/libexec/aiws/aiws-privileged ── the ONLY root code, a whitelist of actions
     ├── /usr/lib/zypp/plugins/commit/aiws ── zypper/YaST/Discover hook → agent updates
     ├── systemd user timers ───── daily agent updates, update notifications
@@ -76,7 +78,10 @@ openSUSE Tumbleweed (unchanged: kernel, desktop, zypper, snapper)
 ## Credits
 
 AI agent features inspired by [Omarchy](https://github.com/basecamp/omarchy) by DHH and
-contributors (MIT). Built on [openSUSE Tumbleweed](https://get.opensuse.org/tumbleweed/)
+contributors (MIT). The AIWS Hyprland session's configs (Hyprland key bindings, look and
+window rules, waybar, mako, hyprlock, hypridle) are adapted from Omarchy, MIT License,
+Copyright (c) David Heinemeier Hansson; the notice is kept in
+[data/hypr/LICENSE.omarchy](data/hypr/LICENSE.omarchy). Built on [openSUSE Tumbleweed](https://get.opensuse.org/tumbleweed/)
 and its [Agama](https://github.com/agama-project/agama) installer. Local inference by
 [Ollama](https://ollama.com) and [Strata](https://github.com/Niko1221/Strata).
 
