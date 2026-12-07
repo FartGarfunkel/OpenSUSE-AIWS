@@ -34,7 +34,7 @@ $S rm -rf "$W/rpm" "$W/repo"; mkdir -p "$W/rpm/SOURCES" "$W/rpm/SPECS" "$W/repo"
 git -C "$REPO" archive --format=tar.gz --prefix="aiws-$VERSION/" -o "$W/rpm/SOURCES/aiws-$VERSION.tar.gz" HEAD
 cp "$REPO/packaging/aiws-rpmlintrc" "$W/rpm/SOURCES/"; cp "$REPO/packaging/aiws.spec" "$W/rpm/SPECS/"
 rpmbuild -bb --nodeps --define "_topdir $W/rpm" "$W/rpm/SPECS/aiws.spec" >"$W/rpm.log" 2>&1 || { tail "$W/rpm.log"; die rpmbuild; }
-cp "$W"/rpm/RPMS/noarch/{aiws-[0-9],aiws-tui-,aiws-control-center-,patterns-aiws-}*.rpm "$W/repo/"
+cp "$W"/rpm/RPMS/noarch/{aiws-[0-9],aiws-tui-,aiws-control-center-,aiws-hyprland-,patterns-aiws-}*.rpm "$W/repo/"
 createrepo_c -q "$W/repo"
 
 # 2. Unpack the live root -------------------------------------------------------------
