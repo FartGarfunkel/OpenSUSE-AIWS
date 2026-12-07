@@ -132,8 +132,48 @@ def install(agent_id: str, *, force: bool = False) -> int:
         link_skills(quiet=True)
         from . import desktop
         desktop.write_agent_launcher(a)
+        _register_hands(a.id)
         util.say(f"{a.name} installed. Sign in by running: {a.command}")
     return rc
+
+
+def _register_hands(agent_id: str) -> None:
+    """Give a freshly installed agent the AIWS Hands MCP tools (aiws-hands package)."""
+    if not settings.get("hands.enabled", True):
+        return
+    try:
+        from .hands import register
+        register.register([agent_id], quiet=True)
+    except Exception:  # noqa: BLE001 - optional package; never fail an install over it
+        pass
+
+
+def preinstall_pending(*, quiet: bool = False) -> int:
+    """Install settings agents.preinstall (OpenCode, Claude Code, Grok) once, when online.
+
+    Called at every login (`aiws setup`) and by the daily agents timer, so an
+    offline first login simply retries later. Agents the user removes after
+    that stay removed.
+    """
+    marker = paths.STATE / "agents-preinstalled"
+    if marker.exists():
+        return 0
+    want = [i for i in (settings.get("agents.preinstall", []) or []) if isinstance(i, str)]
+    known = {a.id: a for a in catalog()}
+    missing = [known[i] for i in want if i in known and not known[i].installed]
+    if missing:
+        from .apps import online
+        if not online():
+            if not quiet:
+                util.say("agents: offline; preinstalling " + ", ".join(a.name for a in missing) + " later")
+            return 0
+    failed = [a.id for a in missing if install(a.id) != 0]
+    if failed:
+        util.warn("agents not installed yet (retrying later): " + ", ".join(failed))
+        return 1
+    paths.STATE.mkdir(parents=True, exist_ok=True)
+    marker.touch()
+    return 0
 
 
 def update_one(a: Agent) -> int:

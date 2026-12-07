@@ -25,7 +25,10 @@ EXTRA_PKGS="ollama python313-textual python313-pyside6 kitty nvtop btop fastfetc
   hyprland hyprland-guiutils xdg-desktop-portal-hyprland xdg-desktop-portal-gtk uwsm waybar mako
   libnotify-tools fuzzel hyprlock hypridle hyprpicker hyprpolkitagent swaybg wl-clipboard cliphist
   grim slurp swappy brightnessctl playerctl wireplumber nerdfonts-symbolsonly-fonts xdg-utils
-  xdg-user-dirs glib2-tools pavucontrol NetworkManager-connection-editor"
+  xdg-user-dirs glib2-tools pavucontrol NetworkManager-connection-editor
+  zed blender godot krita gimp inkscape kdenlive obs-studio audacity tiled pixelorama distrobox gpg2
+  discover6 discover6-backend-flatpak discover6-backend-packagekit discover6-notifier PackageKit-backend-zypp
+  flatpak flatpak-remote-flathub myrlyn opi gearlever yast2-packager"
 say() { printf '\033[38;2;115;186;37m▸\033[0m %s\n' "$*"; }
 die() { printf '\033[31m✗\033[0m %s\n' "$*" >&2; exit 1; }
 # never starve the desktop: guard + capped scope (iso/guard.sh)

@@ -136,6 +136,18 @@ def _power() -> tuple[str, list[str]]:
     return power.get(), power.profiles()
 
 
+def _hands() -> dict:
+    """AIWS Hands chip for the widget: in_control = an agent is using the screen/input right now."""
+    try:
+        from .hands import guard
+    except ImportError:
+        return {"installed": False, "in_control": False}
+    try:
+        return guard.summary()
+    except Exception:  # noqa: BLE001 - the widget poll must never fail on this
+        return {"installed": True, "in_control": False}
+
+
 # ---- the snapshot -------------------------------------------------------------
 
 POWER_SHORT = {"performance": "max", "balanced": "balanced", "power-saver": "eco"}
@@ -194,6 +206,8 @@ def collect() -> dict:
         })
     best = models.best_for_machine()
     loaded = [x["id"] for x in model_rows if x["loaded"]] or sorted(m_run)
+    from .shell import write_prompt_cache   # the fish right prompt reads this, never the network
+    write_prompt_cache(default, loaded)
 
     st = doctor.core_state()
     age = int(time.time()) - int(st.get("t", 0)) if st else None
@@ -250,6 +264,7 @@ def collect() -> dict:
             "strata_capable": mach.strata_capable,
         },
         "updates": upd,
+        "hands": _hands(),
         "elapsed_ms": int((time.monotonic() - t0) * 1000),
     }
 

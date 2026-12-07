@@ -1,0 +1,21 @@
+[Unit]
+Description=AIWS first boot: install the default apps that come from vendors (Vivaldi, VS Code, Claude, Flathub, ...)
+Documentation=https://github.com/FartGarfunkel/OpenSUSE-AIWS/blob/main/docs/APPS.md
+# Retried on every boot until everything succeeded (aiws apps status).
+ConditionPathExists=!/var/lib/aiws/apps/firstboot-done
+After=network-online.target aiws-firstboot.service
+Wants=network-online.target
+
+[Service]
+# exec, not oneshot: the downloads run in the background and never hold up the
+# boot or the login screen.
+Type=exec
+ExecStart=/usr/bin/aiws apps firstboot
+Environment=NO_COLOR=1
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=infinity
+TimeoutStopSec=5min
+
+[Install]
+WantedBy=multi-user.target

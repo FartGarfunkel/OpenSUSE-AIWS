@@ -1,20 +1,37 @@
 #!/bin/bash
 # First boot of a fresh AIWS install: apply the default account mode to the
 # user(s) the installer created, before the login screen starts.
-# Policy: /etc/aiws/firstboot.conf (PASSWORDLESS=yes|no, AUTOLOGIN=yes|no).
+# Policy: /etc/aiws/firstboot.conf (PASSWORDLESS=yes|no, AUTOLOGIN=yes|no,
+# DEFAULT_SHELL=fish|bash).
 set -u
 MARKER=/var/lib/aiws/firstboot-done
 [[ -e $MARKER ]] && exit 0
 PASSWORDLESS=yes
 AUTOLOGIN=yes
+DEFAULT_SHELL=fish
 [[ -r /etc/aiws/firstboot.conf ]] && . /etc/aiws/firstboot.conf
 HELPER=/usr/libexec/aiws/aiws-privileged
+
+# The AIWS Shell: fish for new accounts (useradd default) and for the accounts the
+# installer just created with the stock bash. Users switch back with `aiws shell bash`.
+want_shell=""
+case $DEFAULT_SHELL in
+  fish|bash) want_shell=$(command -v "$DEFAULT_SHELL" || true) ;;
+esac
+if [[ -n $want_shell ]] && grep -qxF "$want_shell" /etc/shells; then
+  useradd -D -s "$want_shell" >/dev/null 2>&1 || true
+else
+  want_shell=""
+fi
 
 first=""
 while IFS=: read -r name _ uid _ _ _ shell; do
   (( uid >= 1000 && uid < 60000 )) || continue
   [[ $shell == */nologin || $shell == */false ]] && continue
   [[ -z $first ]] && first=$name
+  if [[ -n $want_shell && $shell != "$want_shell" && $shell == */bash ]]; then
+    usermod -s "$want_shell" "$name" || true
+  fi
   if [[ $PASSWORDLESS == yes ]]; then
     "$HELPER" nopass-enable "$name" || true
   fi

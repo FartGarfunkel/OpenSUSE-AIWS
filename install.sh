@@ -5,6 +5,7 @@
 #   sudo ./install.sh --keep-passwords
 #   sudo ./install.sh --uninstall
 #   sudo ./install.sh --no-hyprland     # skip the extra "AIWS Hyprland" login session
+#   sudo ./install.sh --no-apps         # skip the default apps (aiws apps)
 #
 # Re-runnable. It installs the same files the aiws RPM ships (see
 # packaging/aiws.spec): fresh installs from the AIWS ISO get them as packages.
@@ -24,21 +25,23 @@ PASSWORDLESS=1
 UNINSTALL=0
 WITH_OLLAMA=1
 WITH_HYPRLAND=1
+WITH_APPS=1
 while (( $# )); do
   case "$1" in
     --keep-passwords) PASSWORDLESS=0 ;;
     --user) USER_NAME=$2; shift ;;
     --no-ollama) WITH_OLLAMA=0 ;;
     --no-hyprland) WITH_HYPRLAND=0 ;;
+    --no-apps) WITH_APPS=0 ;;
     --uninstall) UNINSTALL=1 ;;
-    -h|--help) sed -n '2,11p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
     *) die "unknown option $1" ;;
   esac
   shift
 done
 
 if (( UNINSTALL )); then
-  systemctl disable --now aiws-core.service aiws-core-boot.service aiws-core-boot-ok.service 2>/dev/null || true
+  systemctl disable --now aiws-core.service aiws-core-boot.service aiws-core-boot-ok.service aiws-apps-firstboot.service 2>/dev/null || true
   say "Removing AIWS system files (your ~/.config/aiws, agents and models stay)"
   [[ -n $USER_NAME ]] && "$PREFIX/system/libexec/aiws-privileged" nopass-disable "$USER_NAME" 2>/dev/null || true
   rm -rf "$PREFIX" /usr/bin/aiws /usr/libexec/aiws /usr/lib/zypp/plugins/commit/aiws \
@@ -48,7 +51,9 @@ if (( UNINSTALL )); then
     /usr/share/fish/vendor_conf.d/aiws.fish /etc/sudoers.d/50-aiws-nopass /etc/xdg/autostart/aiws-setup.desktop \
     /etc/polkit-1/rules.d/40-aiws-nopass.rules /etc/systemd/system/ollama.service.d/50-aiws.conf \
     /usr/share/aiws /usr/bin/start-aiws-hyprland /usr/bin/aiws-hypr \
-    /usr/share/wayland-sessions/aiws-hyprland.desktop /usr/share/uwsm/plugins/start_aiws_hyprland.sh
+    /usr/share/wayland-sessions/aiws-hyprland.desktop /usr/share/uwsm/plugins/start_aiws_hyprland.sh \
+    /usr/lib/systemd/system/aiws-apps-firstboot.service /usr/lib/tmpfiles.d/aiws.conf
+  # Apps installed through `aiws apps` stay (they are normal packages/flatpaks); see aiws apps remove.
   sed -i '/^# >>> aiws >>>$/,/^# <<< aiws <<<$/d' /etc/bash.bashrc.local 2>/dev/null || true
   say "Done. sudo is back to the Tumbleweed default."
   exit 0
@@ -66,6 +71,21 @@ rpm -q --quiet plasma6-workspace && PKGS+=(krohnkite yakuake)
       uwsm waybar mako fuzzel hyprlock hypridle hyprpicker hyprpolkitagent swaybg wl-clipboard cliphist
       grim slurp swappy brightnessctl playerctl wireplumber nerdfonts-symbolsonly-fonts xdg-utils
       xdg-user-dirs glib2-tools pavucontrol)
+# Default apps from Tumbleweed OSS (data/catalog/apps.json, source zypper, default true);
+# Discover only where Plasma is. Vendor apps (Vivaldi, VS Code, Claude, ...) follow
+# through aiws-apps-firstboot.service below.
+if (( WITH_APPS )); then
+  mapfile -t APP_PKGS < <(python3 -I - "$SRC/data/catalog/apps.json" <<'PY'
+import json, sys
+for a in json.load(open(sys.argv[1], encoding="utf-8"))["apps"]:
+    if a["source"] == "zypper" and a.get("default"):
+        print("\n".join(a["packages"]))
+PY
+)
+  rpm -q --quiet plasma6-workspace || APP_PKGS=("${APP_PKGS[@]/discover6*/}")
+  for p in "${APP_PKGS[@]}"; do [[ -n $p ]] && PKGS+=("$p"); done
+  PKGS+=(gpg2)
+fi
 say "Installing packages: ${PKGS[*]}"
 zypper -n --quiet install --no-recommends "${PKGS[@]}"
 
@@ -82,7 +102,10 @@ install -Dm0755 "$PREFIX/system/libexec/aiws-privileged" /usr/libexec/aiws/aiws-
 install -Dm0755 "$PREFIX/system/libexec/aiws-core" /usr/libexec/aiws/aiws-core
 install -Dm0755 "$PREFIX/system/libexec/aiws-firstboot" /usr/libexec/aiws/aiws-firstboot
 install -Dm0755 "$PREFIX/system/zypp/aiws-commit-plugin" /usr/lib/zypp/plugins/commit/aiws
-install -Dm0644 -t /usr/lib/systemd/system "$PREFIX"/system/systemd/aiws-core*.service "$PREFIX"/system/systemd/aiws-inference.slice
+install -Dm0644 -t /usr/lib/systemd/system "$PREFIX"/system/systemd/aiws-core*.service "$PREFIX"/system/systemd/aiws-inference.slice \
+  "$PREFIX"/system/systemd/aiws-apps-firstboot.service
+install -Dm0644 "$PREFIX/system/tmpfiles/aiws.conf" /usr/lib/tmpfiles.d/aiws.conf
+systemd-tmpfiles --create /usr/lib/tmpfiles.d/aiws.conf
 install -Dm0644 "$PREFIX/system/zram-generator.conf" /etc/systemd/zram-generator.conf
 install -d /usr/share/wallpapers && rm -rf /usr/share/wallpapers/AIWS && cp -aL "$PREFIX/data/wallpapers/AIWS" /usr/share/wallpapers/
 cp -a "$PREFIX/data/kwin/aiws-desk" /usr/share/kwin/scripts/ 2>/dev/null || { install -d /usr/share/kwin/scripts && cp -a "$PREFIX/data/kwin/aiws-desk" /usr/share/kwin/scripts/; }
@@ -116,6 +139,12 @@ systemctl enable aiws-core-boot.service aiws-core-boot-ok.service
 systemctl start systemd-zram-setup@zram0.service 2>/dev/null || true
 /usr/libexec/aiws/aiws-core boot-ok >/dev/null 2>&1 || true   # this running system is known-good
 systemctl --global enable aiws-core-notify.service aiws-agents-update.timer aiws-update-check.timer 2>/dev/null || true
+if (( WITH_APPS )); then
+  say "Default apps from vendors (Vivaldi, VS Code, Claude, Grok, Flathub, ...) install in the background"
+  say "  progress: aiws apps status · log: /var/log/aiws-apps.log"
+  systemctl enable aiws-apps-firstboot.service
+  systemctl start --no-block aiws-apps-firstboot.service
+fi
 
 if (( WITH_OLLAMA )); then
   say "Configuring Ollama (local only, 127.0.0.1:11434)"

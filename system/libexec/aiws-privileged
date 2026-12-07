@@ -108,6 +108,44 @@ shell_hook() {  # install|remove the root-command shims for interactive shells
   fi
 }
 
+# >>> validators (pure checks; tests/test_apps.py runs this block on its own)
+APPS_CACHE=/var/cache/aiws/apps
+valid_pkg()          { [[ $1 =~ ^[A-Za-z0-9][A-Za-z0-9._+-]*$ ]]; }
+valid_sha256()       { [[ $1 =~ ^[0-9a-f]{64}$ ]]; }
+valid_local_rpm()    { [[ $1 =~ ^/var/cache/aiws/apps/[A-Za-z0-9][A-Za-z0-9._+-]*\.rpm$ && $1 != *..* ]]; }
+valid_claude_stage() { [[ $1 =~ ^/var/cache/aiws/apps/claude-desktop\.[A-Za-z0-9_]+$ ]]; }
+valid_flatpak_id()   { [[ $1 =~ ^[A-Za-z][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+){2,}$ ]]; }
+# Vendor RPM repositories `aiws apps` may add. Fixed: an id picks alias, name,
+# baseurl, key URL and the key's pinned fingerprint; nothing else is accepted.
+# Sources: vivaldi-suse.repo on repo.vivaldi.com; code.visualstudio.com/docs/setup/linux;
+# Grok Bot/Grok Build: the repo files their official RPMs write (grok.com downloads).
+repo_row() {  # id -> alias|name|baseurl|keyurl|fingerprint
+  case $1 in
+    vivaldi)    echo "vivaldi|Vivaldi|https://repo.vivaldi.com/archive/rpm/x86_64|https://repo.vivaldi.com/archive/linux_signing_key.pub|8D1FA52AEF58A09D889DD4221256C34716BD9233" ;;
+    vscode)     echo "code|Visual Studio Code|https://packages.microsoft.com/yumrepos/vscode|https://packages.microsoft.com/keys/microsoft.asc|BC528686B50D79E339D3721CEB3E94ADBE1229CF" ;;
+    grok-bot)   echo "grok-bot|Grok Bot|https://downloads.cursor.com/yumrepo/grok-bot|https://downloads.cursor.com/keys/anysphere.asc|380FF4BCDC34A4BD92A3565342A1772E62E492D6" ;;
+    grok-build) echo "cursor|Grok Build (Cursor)|https://downloads.cursor.com/yumrepo|https://downloads.cursor.com/keys/anysphere.asc|380FF4BCDC34A4BD92A3565342A1772E62E492D6" ;;
+    *) return 1 ;;
+  esac
+}
+catalog_has() {  # rpm|flatpak NAME: is it an app (or Craft suite package) in data/catalog/apps.json?
+  python3 -I - "$AIWS_HOME/data/catalog/apps.json" "$1" "$2" <<'PY'
+import json, sys
+apps = json.load(open(sys.argv[1], encoding="utf-8"))["apps"]
+kind, name = sys.argv[2], sys.argv[3]
+if kind == "rpm":
+    names = {p for a in apps for p in a.get("packages", [])} | {s["package"] for a in apps for s in a.get("suite", [])}
+else:
+    names = {a["flatpak"] for a in apps if a.get("flatpak")}
+sys.exit(0 if name in names else 1)
+PY
+}
+# <<< validators
+
+# zypper commands from parallel AIWS jobs (first boot vs. a user's `aiws apps`) wait
+# for the package lock instead of failing at once.
+export ZYPP_LOCK_TIMEOUT=${ZYPP_LOCK_TIMEOUT:-600}
+
 action=${1:-}; shift || true
 case "$action" in
   nopass-enable)
@@ -160,6 +198,18 @@ case "$action" in
     systemctl daemon-reload
     systemctl enable --now ollama.service
     ;;
+  set-shell)  # USER fish|bash: login shell (`aiws shell fish|bash`)
+    u=$(target_user "${1:-}")
+    case "${2:-}" in
+      fish) sh=$(command -v fish || true) ;;
+      bash) sh=$(command -v bash || true) ;;
+      *) die "shell must be fish or bash" ;;
+    esac
+    [[ -n $sh && -x $sh ]] || die "${2} is not installed"
+    grep -qxF "$sh" /etc/shells || die "$sh is not listed in /etc/shells"
+    usermod -s "$sh" "$u"
+    echo "login shell of $u: $sh"
+    ;;
   pkg-install)
     (( $# )) || die "no packages given"
     for p in "$@"; do [[ $p =~ ^[A-Za-z0-9][A-Za-z0-9._+-]*$ ]] || die "bad package name: $p"; done
@@ -169,7 +219,93 @@ case "$action" in
     zypper -n refresh
     zypper -n dup --no-allow-vendor-change --auto-agree-with-licenses
     ;;
+
+  # ---- default apps (aiws apps) -------------------------------------------------
+  repo-add)  # <id>: a vendor repo from repo_row's fixed table, its key checked against the pin
+    id=${1:-}
+    row=$(repo_row "$id") || die "unknown repository id '$id' (known: vivaldi vscode grok-bot grok-build)"
+    IFS='|' read -r alias rname baseurl keyurl fpr <<<"$row"
+    tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+    curl -fsSL --proto '=https' --max-filesize 1048576 --retry 2 -o "$tmp/key.asc" "$keyurl" \
+      || die "could not download $keyurl"
+    export GNUPGHOME=$tmp/gnupg; install -d -m 0700 "$GNUPGHOME"
+    gpg --batch --quiet --import "$tmp/key.asc" 2>/dev/null || die "$keyurl is not an OpenPGP key"
+    gpg --batch --with-colons --list-keys "$fpr" 2>/dev/null | grep -q "^fpr:::::::::$fpr:" \
+      || die "the key at $keyurl is not $fpr; refusing to trust it"
+    gpg --batch --armor --export "$fpr" >"$tmp/pinned.asc"   # only the pinned key, nothing else in the file
+    rpm --import "$tmp/pinned.asc"
+    printf '[%s]\nname=%s\nenabled=1\nautorefresh=1\nbaseurl=%s\ntype=rpm-md\ngpgcheck=1\nrepo_gpgcheck=1\npkg_gpgcheck=1\ngpgkey=%s\nkeeppackages=0\n' \
+      "$alias" "$rname" "$baseurl" "$keyurl" >"/etc/zypp/repos.d/$alias.repo"
+    chmod 0644 "/etc/zypp/repos.d/$alias.repo"
+    zypper -n --quiet refresh -r "$alias"
+    echo "repository $alias added ($baseurl, key $fpr)"
+    ;;
+  repo-remove)  # <id>
+    row=$(repo_row "${1:-}") || die "unknown repository id '${1:-}'"
+    rm -f "/etc/zypp/repos.d/${row%%|*}.repo"
+    ;;
+  pkg-remove)  # <pkg>...: only packages the apps catalog lists
+    (( $# )) || die "no packages given"
+    for p in "$@"; do
+      valid_pkg "$p" || die "bad package name: $p"
+      catalog_has rpm "$p" || die "$p is not an AIWS catalog app"
+    done
+    zypper -n --quiet remove "$@"
+    ;;
+  pkg-install-local)  # <rpm under /var/cache/aiws/apps> <sha256>: a downloaded, checked catalog RPM
+    f=${1:-}; want=${2:-}
+    valid_local_rpm "$f" || die "not an RPM in $APPS_CACHE: $f"
+    valid_sha256 "$want" || die "expected sha256 missing or malformed"
+    [[ -f $f && ! -L $f ]] || die "missing: $f"
+    tmp=$(mktemp -d "$APPS_CACHE/.root.XXXXXX"); trap 'rm -rf "$tmp"' EXIT   # root-only (0700)
+    cp --no-dereference -- "$f" "$tmp/pkg.rpm"
+    [[ -f $tmp/pkg.rpm && ! -L $tmp/pkg.rpm ]] || die "$f is not a regular file"
+    have=$(sha256sum "$tmp/pkg.rpm" | cut -d' ' -f1)
+    [[ $have == "$want" ]] || die "sha256 mismatch for $f"
+    rpm -K --nosignature "$tmp/pkg.rpm" >/dev/null || die "$f is corrupt (RPM digest check failed)"
+    name=$(rpm -qp --nosignature --nodigest --qf '%{NAME}' "$tmp/pkg.rpm")
+    valid_pkg "$name" && catalog_has rpm "$name" || die "$name is not an AIWS catalog app"
+    if [[ $(rpm -qp --nosignature --nodigest --qf '%{RSAHEADER:pgpsig}%{SIGPGP:pgpsig}' "$tmp/pkg.rpm") == "(none)(none)" ]]; then
+      # Unsigned upstream RPM: its sha256 came from the release (checked above).
+      zypper -n --quiet install --allow-unsigned-rpm "$tmp/pkg.rpm"
+    else
+      rpm -K "$tmp/pkg.rpm" >/dev/null || die "$name is signed by a key this system does not trust"
+      zypper -n --quiet install "$tmp/pkg.rpm"
+    fi
+    ;;
+  flatpak-install|flatpak-remove)  # <app id from the catalog>: Flathub, system scope
+    id=${1:-}
+    valid_flatpak_id "$id" && catalog_has flatpak "$id" || die "$id is not an AIWS catalog flatpak"
+    if [[ $action == flatpak-install ]]; then
+      flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+      flatpak install --system --noninteractive -y flathub "$id"
+    else
+      flatpak uninstall --system --noninteractive -y "$id"
+    fi
+    ;;
+  claude-desktop-install)  # <staging dir>: re-verified here from the signed Release down to the .deb
+    d=${1:-}
+    valid_claude_stage "$d" || die "not a Claude Desktop staging dir: $d"
+    [[ -d $d && ! -L $d ]] || die "missing: $d"
+    python3 -I "$AIWS_HOME/src/aiws/debrepo.py" install "$d"
+    # Cowork's VMs need /dev/kvm and /dev/vhost-vsock (kvm group), per Anthropic's docs.
+    if getent group kvm >/dev/null; then
+      c=$(caller)
+      if [[ $c != root ]]; then
+        usermod -aG kvm "$c"
+      else
+        while IFS=: read -r name _ uid _ _ _ shell; do
+          (( uid >= 1000 && uid < 60000 )) || continue
+          [[ $shell == */nologin || $shell == */false ]] && continue
+          usermod -aG kvm "$name"
+        done < <(getent passwd)
+      fi
+    fi
+    ;;
+  claude-desktop-remove)
+    python3 -I "$AIWS_HOME/src/aiws/debrepo.py" remove
+    ;;
   *)
-    die "unknown action '$action'. Actions: nopass-enable|nopass-disable|autologin-enable|autologin-disable|status|ollama-install|ollama-enable|pkg-install|system-update"
+    die "unknown action '$action'. Actions: nopass-enable|nopass-disable|autologin-enable|autologin-disable|status|set-shell|ollama-install|ollama-enable|pkg-install|system-update|repo-add|repo-remove|pkg-remove|pkg-install-local|flatpak-install|flatpak-remove|claude-desktop-install|claude-desktop-remove"
     ;;
 esac

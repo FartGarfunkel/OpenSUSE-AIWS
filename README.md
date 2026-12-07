@@ -23,6 +23,7 @@ rebuilt for openSUSE: no Arch, no pacman, and no lock-in to one desktop.
 | **Control Center** | `aiws control` (`Meta+Ctrl+X`): every setting in one place (agents, models, live graphs, updates, account mode, hotkeys) |
 | **Updates ride along with zypper** | Any `zypper dup` / YaST / Discover transaction also updates the agents, Strata and (optionally) models. `aiws update` does everything at once. A daily timer catches agent releases between Tumbleweed snapshots |
 | **No passwords (optional)** | Passwordless mode: sudo and admin dialogs never ask, automatic login, no lock-screen password, and `zypper`/`systemctl`/`snapper` work without typing `sudo`. Switch it off any time: sudo then asks for **your own** password, never root's |
+| **Default apps, one managed set** | Vivaldi (default browser), Zen, Zed, VS Code, Claude Desktop (beta), Grok Bot and Grok Build, Blender, Godot, Krita, GIMP, Inkscape, Kdenlive, OBS, Audacity, Wave Terminal, ArtCraft Launcher, Alpaca, Blockbench, Discover, Myrlyn, YaST Software, Flathub, Gear Lever, Podman, Distrobox. Open-source apps come on the ISO; vendor apps install from the vendor's signed repo on first boot. `aiws apps list`. See [docs/APPS.md](docs/APPS.md) |
 | **Safe by default** | Btrfs + snapper snapshots before every package change. Boot an older snapshot from the boot menu if anything breaks |
 | **AIWS Hyprland session** | Whatever desktop you install, the login screen also offers **AIWS Hyprland**: Omarchy's Hyprland desktop (Super-key bindings, waybar, mako, hyprlock) on Tumbleweed packages, with the AIWS hotkeys, the Desk on workspace 1, Geeko colours and an agent/models/passwordless waybar module. Your desktop stays the default. See [docs/HYPRLAND.md](docs/HYPRLAND.md) |
 
@@ -47,6 +48,8 @@ aiws                     # status: hardware, account, agents, models
 aiws update              # Tumbleweed + Flatpak + agents + Strata (+ models)
 aiws agent list          # all agents, installed versions, ★ default
 aiws agent default claude
+aiws apps list           # default apps: installed, selected, source
+aiws apps install lmstudio
 aiws models list         # catalog with fit for this PC
 aiws models pull qwen3:4b
 aiws models search qwen3 coder gguf    # Hugging Face

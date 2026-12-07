@@ -160,7 +160,13 @@ def watch() -> int:
                 e = json.loads(line)
             except ValueError:
                 continue
-            if e.get("level") not in ("warn", "error") or not have_actions:
+            if not have_actions:
+                continue
+            if e.get("level") not in ("warn", "error"):
+                if e.get("notify"):   # plain news, e.g. first-boot apps installed
+                    subprocess.Popen(["notify-send", "-a", "AIWS", "-i", "aiws", f"AIWS · {e.get('kind', '')}",
+                                      e.get("msg", "")], start_new_session=True,
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 continue
             urgency = "critical" if e["level"] == "error" else "normal"
             # notify-send --action blocks until clicked/closed, so run it detached

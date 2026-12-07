@@ -185,7 +185,7 @@ def apply_kde(p: dict, wp: Path | None) -> list[str]:
     kd = DATA_HOME / "konsole"
     kd.mkdir(parents=True, exist_ok=True)
     (kd / "AIWSGeeko.colorscheme").write_text(konsole_colorscheme(p))
-    shell = os.environ.get("SHELL", "/bin/bash")
+    shell = _login_shell()
     t = p["terminal"]
     (kd / "AIWS.profile").write_text(
         f"[Appearance]\nColorScheme=AIWSGeeko\nFont={t['font']},{t['font_size']},-1,5,400,0,0,0,0,0,0,0,0,0,0,1\n"
@@ -240,6 +240,21 @@ map ctrl+alt+z toggle_layout stack
 """
 
 
+def _login_shell() -> str:
+    """The account's login shell (fish by default on AIWS), not $SHELL: that one is
+    stale until the next login after `aiws shell fish|bash`."""
+    from .shell import login_shell
+    return login_shell()
+
+
+def _kitty_shell_conf() -> str:
+    """AIWS Shell keys + safe remote control (kitty.py). Setting shell.kitty_keys=false leaves them out."""
+    if not settings.get("shell.kitty_keys", True):
+        return ""
+    from .kitty import CONF
+    return CONF
+
+
 def apply_terminals(p: dict) -> list[str]:
     t, cols, done = p["terminal"], _ansi_list(p), []
     # kitty
@@ -247,7 +262,7 @@ def apply_terminals(p: dict) -> list[str]:
     kd.mkdir(parents=True, exist_ok=True)
     (kd / "aiws-geeko.conf").write_text(
         "# AIWS Geeko (managed by aiws theme)\n"
-        f"shell {os.environ.get('SHELL', '/bin/bash')} --login\n"
+        f"shell {_login_shell()} --login\n"
         f"font_family {t['font']}\nfont_size {t['font_size']}\nbackground {t['background']}\n"
         f"foreground {t['foreground']}\ncursor {t['cursor']}\nselection_background {t['selection_bg']}\n"
         f"selection_foreground {t['selection_fg']}\nbackground_opacity {t['opacity']}\n"
@@ -255,7 +270,7 @@ def apply_terminals(p: dict) -> list[str]:
         f"active_tab_background {p['ui']['accent_dark']}\ninactive_tab_background {p['ui']['bg2']}\n"
         f"url_color {p['ui']['link']}\nwindow_padding_width 8\nconfirm_os_window_close 0\n"
         + "".join(f"color{i} {c}\n" for i, c in enumerate(cols))
-        + KITTY_PANES)
+        + KITTY_PANES + _kitty_shell_conf())
     _ensure_line(kd / "kitty.conf", "include aiws-geeko.conf", top=True)
     done.append("kitty")
     # ghostty

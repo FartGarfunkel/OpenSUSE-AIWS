@@ -10,6 +10,9 @@ D-Bus API (org.kde.PlasmaShell.evaluateScript) and is idempotent:
      only while it still shows a stock icon (a user's own choice stays);
   c) gives the widget the global shortcut Meta+Alt+Space (Omarchy's menu key)
      unless some AIWS widget already has it.
+
+`add_favorites()` puts the default apps on Kickoff's favourites (apps.py
+picks them: browser, Discover, Myrlyn, Zed, VS Code, Claude, terminal, Dolphin).
 """
 from __future__ import annotations
 
@@ -120,6 +123,52 @@ def ensure_panel() -> list[str]:
         notes.append(f"{SHORTCUT} opens the AIWS panel")
     notes += [f"error: {e}" for e in res.get("errors", [])]
     return notes or ["panel already set up"]
+
+
+FAVORITES_SCRIPT = r"""
+var FAVES = %(faves)s, LAUNCHERS = %(launchers)s, n = 0;
+panels().forEach(function (p) {
+    p.widgets().forEach(function (w) {
+        if (LAUNCHERS.indexOf(w.type) < 0) return;
+        w.currentConfigGroup = ["General"];
+        w.writeConfig("favoritesPortedToKAstats", false);   // Kickoff re-imports this list
+        w.writeConfig("favorites", FAVES);
+        w.reloadConfig();
+        n++;
+    });
+});
+print(JSON.stringify({launchers: n}));
+"""
+
+
+def add_favorites(ids: list[str], *, replace: bool = False) -> list[str]:
+    """Kickoff favourites (apps.py decides which). replace=True sets the whole
+    ordered list (first run for a user); otherwise ids are appended through
+    KActivities, so favourites the user arranged or removed stay that way."""
+    q = _qdbus()
+    if not q:
+        return ["error: qdbus6 not found"]
+    notes = []
+    if replace:
+        script_ = FAVORITES_SCRIPT % {"faves": json.dumps(ids), "launchers": json.dumps(list(LAUNCHERS))}
+        try:
+            r = subprocess.run([q, "org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell.evaluateScript",
+                                script_], capture_output=True, text=True, timeout=20)
+            if r.returncode != 0:
+                return [f"error: plasmashell is not reachable ({(r.stderr or r.stdout).strip()[:120]})"]
+        except (OSError, subprocess.SubprocessError) as e:
+            return [f"error: {e}"]
+    for i in ids:
+        res = i if "://" in i else f"applications:{i}"
+        try:
+            subprocess.call([q, "org.kde.ActivityManager", "/ActivityManager/Resources/Linking",
+                             "org.kde.ActivityManager.ResourcesLinking.LinkResourceToActivity",
+                             "org.kde.plasma.favorites.applications", res, ":global"],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+        except (OSError, subprocess.SubprocessError):
+            notes.append(f"error: could not link {i}")
+    notes.append("Kickoff favourites: " + ", ".join(x.removesuffix(".desktop") for x in ids))
+    return notes
 
 
 if __name__ == "__main__":  # python3 -m aiws.plasma

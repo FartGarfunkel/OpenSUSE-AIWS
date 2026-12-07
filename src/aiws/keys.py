@@ -212,6 +212,13 @@ BINDINGS: list[Bind] = [
     Bind(("Ctrl+Alt+Arrows",), "Move between panes", "Terminal panes"),
     Bind(("Ctrl+Alt+Shift+Arrows",), "Resize pane", "Terminal panes"),
     Bind(("Ctrl+Alt+Z",), "Zoom one pane (toggle)", "Terminal panes"),
+    # AIWS Shell: kitty keys (kitty.CONF via theme.py) and fish keys (data/shell/aiws.fish)
+    Bind(("Ctrl+Shift+A",), "AI chat panel (split, seeded with the last output)", "AIWS Shell"),
+    Bind(("Ctrl+Shift+E",), "View a path on screen in a split (aiws view)", "AIWS Shell"),
+    Bind(("Ctrl+Shift+W",), "Workspaces: save / switch (aiws ws)", "AIWS Shell"),
+    Bind(("Ctrl+Shift+S",), "SSH connections picker (aiws ssh)", "AIWS Shell"),
+    Bind(("Alt+A",), "Ask AI about the line / fix the last command", "AIWS Shell"),
+    Bind(("Alt+Shift+A",), "English on the line → a command", "AIWS Shell"),
 ]
 
 # AIWS's own hotkeys live in settings (desktop.hotkey_*) and are registered by
@@ -917,7 +924,7 @@ def _kwin_eval(js: str) -> int:
 
 # ---- the cheat sheet -------------------------------------------------------------
 
-GROUP_ORDER = ["Apps", "System", "Windows", "Tiling", "Workspaces", "AIWS", "Terminal panes"]
+GROUP_ORDER = ["Apps", "System", "Windows", "Tiling", "Workspaces", "AIWS", "Terminal panes", "AIWS Shell"]
 
 # Cheat-sheet rows that stand for several bindings (target action -> row, None = folded away)
 _ARROWS = ("Left", "Right", "Up", "Down")

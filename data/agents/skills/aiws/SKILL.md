@@ -31,6 +31,7 @@ user picked their desktop at install time: check `echo $XDG_CURRENT_DESKTOP` or 
 | Overview of machine, agents, models | `aiws status` |
 | Update everything (Tumbleweed, Flatpak, agents, Strata, models) | `aiws update` |
 | Coding agents | `aiws agent list / install <id> / default <id> / update` |
+| Default apps (Vivaldi, VS Code, Claude Desktop, Zed, Blender, stores, ...) | `aiws apps list / status / install <id> / remove <id> / update` (log: `/var/log/aiws-apps.log`) |
 | Shared rules for all agents | `~/.agents/AGENTS.md` (`aiws agent instructions --edit`) |
 | Local models | `aiws models list / pull <tag> / rm <tag> / run <tag> / ps / stop` |
 | Model that fits this PC best | `aiws models best` |

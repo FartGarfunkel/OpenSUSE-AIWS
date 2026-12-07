@@ -379,11 +379,53 @@ def cmd_power(a) -> int:
     util.die(f"could not set '{a.rest[0]}' (choices: max, balanced, eco)")
 
 
+def cmd_apps(a) -> int:
+    from . import apps
+    rest = [x for x in a.rest if x != "--json"]
+    return apps.cli(rest, as_json=a.json or "--json" in a.rest)
+
+
+def _login_tasks() -> None:
+    """Every login: app integration (ArtCraft tray, Kickoff favourites, default
+    browser) and the agents.preinstall retry. Never blocks setup on errors."""
+    from . import apps
+    try:
+        apps.user_login()
+    except Exception as e:  # noqa: BLE001
+        util.warn(f"apps: {e}")
+    try:
+        agents.preinstall_pending()
+    except Exception as e:  # noqa: BLE001
+        util.warn(f"agents: {e}")
+
+
+def _hands_setup() -> None:
+    """AIWS Hands (aiws-hands package): input daemon, accessibility, MCP registration
+    with every installed agent. Hotkeys (incl. the kill switch) come from install_hotkeys."""
+    try:
+        from .hands import cli as hands_cli
+    except ImportError:
+        return
+    try:
+        hands_cli.setup(hotkeys=False)
+    except Exception as e:  # noqa: BLE001 - never block setup
+        util.warn(f"hands: {e}")
+
+
+def cmd_hands(a) -> int:
+    try:
+        from .hands import cli as hands_cli
+    except ImportError as e:
+        util.die(f"AIWS Hands is not installed ({e}). Install: zypper in aiws-hands")
+    return hands_cli.main(a.rest)
+
+
 def cmd_setup(a) -> int:
     """First-run per-user setup (also run by the installer for each user)."""
     paths.ensure_user_dirs()
     marker = paths.STATE / "setup-done"
     if a.once and marker.exists():
+        _login_tasks()
         return 0
     marker.touch()
     agents.link_instructions(quiet=True)
@@ -416,6 +458,8 @@ def cmd_setup(a) -> int:
         from . import plasma
         for note in plasma.ensure_panel():
             util.say(f"plasma: {note}")
+    _hands_setup()
+    _login_tasks()
     util.say("AIWS user setup done. Next: aiws agent list · aiws models list · aiws control")
     return 0
 
@@ -436,6 +480,9 @@ def main(argv: list[str] | None = None) -> int:
     s = sub("agent", cmd_agent, "coding agents: list|install|remove|update|default|run|instructions|skills|local", "agents")
     s.add_argument("--window", "-w", action="store_true", help="open in a new terminal window")
     s.add_argument("--edit", action="store_true", help="with 'instructions': open AGENTS.md in $EDITOR")
+    s.add_argument("rest", nargs=argparse.REMAINDER)
+    s = sub("apps", cmd_apps, "default apps: list|status|install|remove|update [--json]", "app")
+    s.add_argument("--json", action="store_true", help="machine-readable output (list/status)")
     s.add_argument("rest", nargs=argparse.REMAINDER)
     s = sub("models", cmd_models, "local models: list|ui|pull|rm|run|stop|ps|import|search|best|strata", "model", "m")
     s.add_argument("--window", "-w", action="store_true")
@@ -479,6 +526,12 @@ def main(argv: list[str] | None = None) -> int:
     sub("banner", lambda a: __import__("aiws.banner", fromlist=["main"]).main(), "the desktop-shell greeting")
     s = sub("setup", cmd_setup, "per-user first-run setup")
     s.add_argument("--once", action="store_true", help="skip if it already ran for this user")
+    s = sub("hands", cmd_hands, "AI desktop control (MCP): status|stop|resume|setup|register|browser|log|serve")
+    s.add_argument("rest", nargs=argparse.REMAINDER)
+    # AIWS Shell (Wave's ideas in kitty + fish): ai, view, edit, ws, ssh, shell
+    from . import ai, connections, shell, view, workspaces
+    for mod in (ai, view, workspaces, connections, shell):
+        mod.register(sp)
 
     a = p.parse_args(argv)
     # `aiws models run --window ID`: REMAINDER swallows flags after the verb

@@ -26,6 +26,8 @@ BuildRequires:  %{py}-devel
 BuildRequires:  systemd-rpm-macros
 Requires:       %{py}-psutil
 Requires:       curl
+# aiws apps: vendor keys and Anthropic's signed apt index are checked with gpg
+Requires:       gpg2
 Requires:       git-core
 Requires:       libzypp
 Requires:       polkit
@@ -154,6 +156,33 @@ Recommends:     jq
 Recommends:     ripgrep
 Recommends:     fd
 Recommends:     fzf
+# Default apps from Tumbleweed OSS (data/catalog/apps.json, source zypper). On the
+# AIWS ISO, so they install offline. Stores are required; apps are recommended
+# (installed by default, removable). Proprietary apps are never listed here: they
+# install from their vendors on first boot (aiws-apps-firstboot.service).
+Requires:       flatpak
+Requires:       flatpak-remote-flathub
+Requires:       myrlyn
+Requires:       opi
+Requires:       gearlever
+Requires:       yast2-packager
+Requires:       PackageKit-backend-zypp
+Requires:       (discover6 if plasma6-workspace)
+Requires:       (discover6-backend-flatpak if plasma6-workspace)
+Requires:       (discover6-backend-packagekit if plasma6-workspace)
+Requires:       (discover6-notifier if plasma6-workspace)
+Recommends:     zed
+Recommends:     blender
+Recommends:     godot
+Recommends:     krita
+Recommends:     gimp
+Recommends:     inkscape
+Recommends:     kdenlive
+Recommends:     obs-studio
+Recommends:     audacity
+Recommends:     tiled
+Recommends:     pixelorama
+Recommends:     distrobox
 
 %description -n patterns-aiws
 The AI workstation: AIWS tools, Ollama for local models, monitors and the
@@ -197,6 +226,8 @@ cp -aL data/wallpapers/AIWS %{buildroot}%{_datadir}/wallpapers/
 install -Dm0755 system/zypp/aiws-commit-plugin %{buildroot}%{_prefix}/lib/zypp/plugins/commit/aiws
 install -Dm0644 -t %{buildroot}%{_userunitdir} system/systemd/user/*
 install -Dm0644 system/systemd/aiws-firstboot.service %{buildroot}%{_unitdir}/aiws-firstboot.service
+install -Dm0644 system/systemd/aiws-apps-firstboot.service %{buildroot}%{_unitdir}/aiws-apps-firstboot.service
+install -Dm0644 system/tmpfiles/aiws.conf %{buildroot}%{_tmpfilesdir}/aiws.conf
 install -Dm0644 system/polkit/org.opensuse.aiws.policy %{buildroot}%{_datadir}/polkit-1/actions/org.opensuse.aiws.policy
 install -Dm0644 system/firstboot.conf %{buildroot}%{_sysconfdir}/aiws/firstboot.conf
 install -Dm0644 system/zypp/aiws.repo %{buildroot}%{_sysconfdir}/zypp/repos.d/aiws.repo
@@ -219,6 +250,7 @@ python3 -m compileall -q -d %{_prefix}/lib/aiws/src %{buildroot}%{_prefix}/lib/a
 
 %check
 PYTHONPATH=src AIWS_HOME=. python3 -m aiws --version
+PYTHONPATH=src AIWS_HOME=. python3 -m aiws apps validate
 bash -n bin/aiws-hypr
 bash -n bin/start-aiws-hyprland
 python3 -c 'import json, sys; json.load(open(sys.argv[1]))' data/hypr/user/waybar/config.jsonc
@@ -226,10 +258,11 @@ python3 -c 'import json, sys; json.load(open(sys.argv[1]))' data/hypr/user/wayba
 %pre
 getent group aiws-nopass >/dev/null || groupadd -r aiws-nopass
 getent group aiws-admin >/dev/null || groupadd -r aiws-admin
-%service_add_pre aiws-firstboot.service aiws-core.service aiws-core-boot.service aiws-core-boot-ok.service
+%service_add_pre aiws-firstboot.service aiws-apps-firstboot.service aiws-core.service aiws-core-boot.service aiws-core-boot-ok.service
 
 %post
-%service_add_post aiws-firstboot.service aiws-core.service aiws-core-boot.service aiws-core-boot-ok.service
+%tmpfiles_create %{_tmpfilesdir}/aiws.conf
+%service_add_post aiws-firstboot.service aiws-apps-firstboot.service aiws-core.service aiws-core-boot.service aiws-core-boot-ok.service
 %systemd_user_post aiws-agents-update.timer aiws-update-check.timer aiws-core-notify.service
 # bash hook for interactive shells (fish uses vendor_conf.d)
 if ! grep -q '^# >>> aiws >>>$' %{_sysconfdir}/bash.bashrc.local 2>/dev/null; then
@@ -238,11 +271,11 @@ if ! grep -q '^# >>> aiws >>>$' %{_sysconfdir}/bash.bashrc.local 2>/dev/null; th
 fi
 
 %preun
-%service_del_preun aiws-firstboot.service aiws-core.service aiws-core-boot.service aiws-core-boot-ok.service
+%service_del_preun aiws-firstboot.service aiws-apps-firstboot.service aiws-core.service aiws-core-boot.service aiws-core-boot-ok.service
 %systemd_user_preun aiws-agents-update.timer aiws-update-check.timer aiws-core-notify.service
 
 %postun
-%service_del_postun_without_restart aiws-firstboot.service aiws-core-boot.service aiws-core-boot-ok.service
+%service_del_postun_without_restart aiws-firstboot.service aiws-apps-firstboot.service aiws-core-boot.service aiws-core-boot-ok.service
 %service_del_postun aiws-core.service
 if [ "$1" = 0 ]; then
   sed -i '/^# >>> aiws >>>$/,/^# <<< aiws <<<$/d' %{_sysconfdir}/bash.bashrc.local 2>/dev/null || :
@@ -267,6 +300,8 @@ fi
 %{_prefix}/lib/zypp/plugins/commit/aiws
 %{_userunitdir}/aiws-*
 %{_unitdir}/aiws-firstboot.service
+%{_unitdir}/aiws-apps-firstboot.service
+%{_tmpfilesdir}/aiws.conf
 %{_unitdir}/aiws-core*.service
 %{_unitdir}/aiws-inference.slice
 %{_presetdir}/90-aiws.preset

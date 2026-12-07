@@ -27,6 +27,8 @@ HOTKEYS = {
     "hotkey_monitor": ("aiws-monitor", "AIWS: Monitor", "aiws monitor --window"),
     "hotkey_models": ("aiws-models", "AIWS: Local models", "aiws models ui --window"),
     "hotkey_control": ("aiws-control-center", "AIWS: Control Center", "aiws control"),
+    # AIWS Hands kill switch: cancel and block all AI desktop control (aiws hands resume)
+    "hotkey_hands_stop": ("aiws-hands-stop", "AIWS: Stop the AI (kill switch)", "aiws hands stop"),
 }
 
 
@@ -276,6 +278,12 @@ def waybar_status() -> dict:
         parts.append(f"󰧑 {esc(names[0])}" + (f" +{len(names) - 1}" if len(names) > 1 else ""))
     if nopass:
         parts.append("<span background='#3d7a14' foreground='#ffffff' weight='bold'> PASSWORDLESS </span>")
+    try:   # AIWS Hands: an agent is using the screen/keyboard right now
+        from .hands import guard as _hg
+        if _hg.summary().get("in_control"):
+            parts.append("<span background='#c0392b' foreground='#ffffff' weight='bold'> AI IN CONTROL </span>")
+    except Exception:  # noqa: BLE001 - optional package
+        pass
     tip = [f"Default agent: {esc(agent) if agent else 'none (aiws agent default <id>)'}"]
     if loaded:
         tip.append("Loaded models:")

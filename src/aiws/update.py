@@ -94,6 +94,22 @@ def local_models() -> int:
     return rc
 
 
+APPS_STAMP = "apps-checked"
+
+
+def _apps_due(hours: float = 20) -> bool:
+    """Triggered runs (daily timer, zypper hook) check apps at most once a day."""
+    try:
+        return time.time() - (paths.STATE / APPS_STAMP).stat().st_mtime > hours * 3600
+    except OSError:
+        return True
+
+
+def _stamp_apps() -> None:
+    paths.STATE.mkdir(parents=True, exist_ok=True)
+    (paths.STATE / APPS_STAMP).touch()
+
+
 def run(*, do_system: bool = True, do_agents: bool = True, yes: bool = False,
         triggered: bool = False) -> int:
     s = settings.load()["updates"]
@@ -108,7 +124,14 @@ def run(*, do_system: bool = True, do_agents: bool = True, yes: bool = False,
             results["system"] = system(yes)
             if s.get("flatpak", True):
                 results["flatpak"] = flatpak()
+        if settings.get("apps.auto_update", True) and (do_system or (triggered and _apps_due())):
+            # Vendor repos already came with zypper dup; this checks Claude Desktop and
+            # the GitHub RPMs, and finishes first-boot installs that are still pending.
+            from . import apps
+            results["apps"] = apps.update(triggered=triggered)
+            _stamp_apps()
         if do_agents and (not triggered or settings.get("agents.auto_update", True)):
+            agents.preinstall_pending(quiet=True)
             results["agents"] = agents.update()
             results["strata"] = strata()
             if s.get("ollama_models", False):

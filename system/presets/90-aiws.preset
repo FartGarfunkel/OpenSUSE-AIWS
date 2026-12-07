@@ -2,3 +2,4 @@ enable aiws-core.service
 enable aiws-core-boot.service
 enable aiws-core-boot-ok.service
 enable aiws-firstboot.service
+enable aiws-apps-firstboot.service

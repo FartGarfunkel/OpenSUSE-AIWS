@@ -1,9 +1,24 @@
 {
   "agents": {
-    "default": "",
+    "default": "opencode",
+    "preinstall": ["opencode", "claude", "grok"],
     "unattended": true,
     "auto_update": true,
     "start_dir": "~/Work"
+  },
+  "apps": {
+    "selected": ["vivaldi", "zen", "zed", "vscode", "claude-desktop", "grok-bot", "grok-build", "alpaca",
+                 "artcraft", "blender", "krita", "gimp", "inkscape", "godot", "tiled", "pixelorama",
+                 "blockbench", "kdenlive", "obs-studio", "audacity", "discover", "flathub", "myrlyn",
+                 "yast-software", "opi", "gearlever", "wave", "podman", "distrobox", "git-lfs"],
+    "first_boot": true,
+    "auto_update": true,
+    "default_browser": true,
+    "kickoff_favorites": true,
+    "options": {
+      "artcraft": {"craft_suite": false},
+      "wave": {"disable_self_update": true}
+    }
   },
   "models": {
     "ollama_host": "http://127.0.0.1:11434",
@@ -27,6 +42,7 @@
     "hotkey_monitor": "Meta+Shift+T",
     "hotkey_models": "Meta+Shift+L",
     "hotkey_control": "Meta+Ctrl+X",
+    "hotkey_hands_stop": "Meta+Ctrl+Escape",
     "desk": true,
     "desk_shell": "shell",
     "desk_hud": true,
@@ -56,5 +72,28 @@
     "refresh_seconds": 1.0,
     "history_seconds": 120,
     "show_ai": true
+  },
+  "ai": {
+    "backend": "auto",
+    "model": "",
+    "agent": "",
+    "context_chars": 12000,
+    "timeout": 300
+  },
+  "hands": {
+    "enabled": true,
+    "input": true,
+    "screen": true,
+    "root": true,
+    "browser": true,
+    "type_method": "auto",
+    "pointer_scale": 1.0,
+    "screenshot_max_edge": 1568
+  },
+  "shell": {
+    "kitty_keys": true,
+    "ws_autosave": true,
+    "ws_restore_commands": true,
+    "ssh_durable": false
   }
 }
