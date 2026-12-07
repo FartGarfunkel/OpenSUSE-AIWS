@@ -46,7 +46,7 @@ def _running(cls: str) -> bool:
 
 
 def running() -> dict:
-    return {"shell": _running(SHELL_CLASS), "panels": {c: _running(c) for c, _, _ in PANELS}}
+    return {"shell": _running(SHELL_CLASS), "hud": _running(HUD_CLASS)}
 
 
 def shell_command() -> str:
@@ -73,8 +73,47 @@ def write_session() -> Path:
     return SESSION
 
 
+HUD_SESSION = paths.STATE / "desk-hud.kitty-session"
+
+
+def write_hud_session() -> Path:
+    """Right column: [1] CPU / [2] GPU / [3] MEM as splits of ONE window, so it
+    shares the Desktop Shell's bezel and green dividers."""
+    HUD_SESSION.parent.mkdir(parents=True, exist_ok=True)
+    HUD_SESSION.write_text(
+        "# AIWS Desk: monitor column (managed by aiws desk)\n"
+        "layout splits\n"
+        "launch --title '[1] CPU / CORES' env AIWS_MONITOR_PANEL=cpu aiws monitor\n"
+        "launch --location=hsplit --bias=74 --title '[2] GPU COMPUTE' env AIWS_MONITOR_PANEL=gpu aiws monitor\n"
+        "launch --location=hsplit --bias=68 --title '[3] MEM / I/O & TOP PROCESSES' "
+        "env AIWS_MONITOR_PANEL=mem aiws monitor\n"
+    )
+    return HUD_SESSION
+
+
+def frame_style() -> str:
+    """bezel (default): no title bar, thin green frame. none: no frame at all.
+    titlebar: normal window decorations."""
+    f = str(settings.get("desktop.desk_frame", "bezel") or "bezel")
+    return f if f in ("bezel", "none", "titlebar") else "bezel"
+
+
 def _kitty(cls: str, title: str, *args: str, font: float | None = None) -> None:
-    opts = ["-o", "background_opacity=1.0", "-o", "confirm_os_window_close=0"]
+    from . import theme
+    ui = theme.palette()["ui"]
+    opacity = float(settings.get("desktop.desk_opacity", 1.0))
+    opts = ["-o", f"background_opacity={opacity}", "-o", f"background_blur={32 if opacity < 1 else 0}",
+            "-o", "confirm_os_window_close=0", "-o", "window_padding_width=6"]
+    frame = frame_style()
+    if frame != "titlebar":
+        opts += ["-o", "hide_window_decorations=yes"]
+    if frame == "bezel":
+        # every pane gets a 1px border: outer edge = bezel, inner = dividers
+        opts += ["-o", "draw_minimal_borders=no", "-o", "window_border_width=1px",
+                 "-o", f"active_border_color={ui['accent_bright']}",
+                 "-o", f"inactive_border_color={ui['accent']}"]
+    else:
+        opts += ["-o", f"active_border_color={ui['accent_bright']}", "-o", f"inactive_border_color={ui['accent']}"]
     if font:
         opts += ["-o", f"font_size={font}"]
     subprocess.Popen(["kitty", "--class", cls, "--title", title, *opts, *args],
@@ -96,6 +135,7 @@ def install_kwin_script() -> bool:
         return False
     grp = ["--file", "kwinrc", "--group", f"Script-{KWIN_ID}"]
     subprocess.call([w, "--file", "kwinrc", "--group", "Plugins", "--key", f"{KWIN_ID}Enabled", "true"])
+    subprocess.call([w, *grp, "--key", "frame", frame_style()])
     for key, default in (("shellRatio", 0.77), ("gap", 12)):
         subprocess.call([w, *grp, "--key", key, str(settings.get(f"desktop.desk_{'ratio' if key == 'shellRatio' else 'gap'}", default))])
     q = shutil.which("qdbus6") or shutil.which("qdbus")
@@ -126,6 +166,39 @@ def install_hypr_desk(on: bool = True) -> bool:
     return True
 
 
+STARTER_ICONS = ("Home.desktop", "trash.desktop")   # openSUSE's default desktop shortcuts
+
+
+def tidy_desktop() -> None:
+    """The desk sits on the desktop layer and is translucent, so openSUSE's
+    starter shortcuts would show through it. Move them (never delete) to
+    ~/.local/share/aiws/desktop-icons; `aiws desk off` puts them back. Also keep
+    the openSUSE Welcome window from covering the desk at every login."""
+    if settings.get("desktop.desk_hide_icons", True):
+        desk_dir = paths.USER_HOME / "Desktop"
+        keep = paths.SHARE / "desktop-icons"
+        for name in STARTER_ICONS:
+            f = desk_dir / name
+            if f.is_file() and not f.is_symlink():
+                keep.mkdir(parents=True, exist_ok=True)
+                f.rename(keep / name)
+    if settings.get("desktop.hide_opensuse_welcome", True):
+        auto = Path(os.environ.get("XDG_CONFIG_HOME", paths.USER_HOME / ".config")) / "autostart"
+        f = auto / "org.opensuse.opensuse_welcome_launcher.desktop"
+        if not f.exists():
+            auto.mkdir(parents=True, exist_ok=True)
+            f.write_text("[Desktop Entry]\nType=Application\nName=openSUSE Welcome\nHidden=true\nX-AIWS=true\n")
+
+
+def restore_desktop_icons() -> None:
+    keep = paths.SHARE / "desktop-icons"
+    desk_dir = paths.USER_HOME / "Desktop"
+    for name in STARTER_ICONS:
+        if (keep / name).is_file() and not (desk_dir / name).exists():
+            desk_dir.mkdir(parents=True, exist_ok=True)
+            (keep / name).rename(desk_dir / name)
+
+
 def start() -> int:
     if not _term():
         util.say("The desk uses kitty (it can split panes and tag windows). Installing it…")
@@ -133,15 +206,14 @@ def start() -> int:
         _term() or util.die("kitty did not install")
     install_kwin_script()
     install_hypr_desk()
+    tidy_desktop()
     started = []
     if not _running(SHELL_CLASS):
         _kitty(SHELL_CLASS, "Desktop Shell", "--session", str(write_session()))
         started.append("Desktop Shell")
-    if settings.get("desktop.desk_hud", True):
-        for cls, title, panel in PANELS:
-            if not _running(cls):
-                _kitty(cls, title, "env", f"AIWS_MONITOR_PANEL={panel}", "aiws", "monitor", font=9)
-                started.append(title)
+    if settings.get("desktop.desk_hud", True) and not _running(HUD_CLASS):
+        _kitty(HUD_CLASS, "AIWS Monitor", "--session", str(write_hud_session()), font=9)
+        started.append("monitor column")
     util.say(f"desk: started {', '.join(started)}" if started else "desk: already running")
     return 0
 
@@ -166,6 +238,7 @@ def enable(on: bool) -> int:
                              "Exec=aiws desk start\nIcon=aiws\nX-GNOME-Autostart-Delay=3\nX-AIWS=true\n")
         return start()
     AUTOSTART.unlink(missing_ok=True)
+    restore_desktop_icons()
     install_hypr_desk(False)
     w = shutil.which("kwriteconfig6")
     if w:

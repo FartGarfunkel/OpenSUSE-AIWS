@@ -177,6 +177,10 @@ def apply_kde(p: dict, wp: Path | None) -> list[str]:
         subprocess.call(["kwriteconfig6", "--file", "kscreenlockerrc", "--group", "Greeter", "--group", "Wallpaper",
                          "--group", "org.kde.image", "--group", "General", "--key", "PreviewImage", wp.as_uri()])
         done.append("lock screen wallpaper")
+    if wp and os.path.isdir("/usr/share/sddm/themes") and settings.get("theme.login_wallpaper", True):
+        # the login screen (SDDM) is system-wide: only change it without a prompt
+        if util.can_sudo_silently() and util.privileged("login-wallpaper", str(wp), check=False) == 0:
+            done.append("login screen wallpaper")
     w = shutil.which("kwriteconfig6")
     if w:  # accent from the colour scheme, not the default blue
         subprocess.call([w, "--file", "kdeglobals", "--group", "General", "--key", "accentColorFromWallpaper", "false"])

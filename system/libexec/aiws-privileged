@@ -313,7 +313,23 @@ case "$action" in
   claude-desktop-remove)
     python3 -I "$AIWS_HOME/src/aiws/debrepo.py" remove
     ;;
+  login-wallpaper)  # <image>: the SDDM login screen shows the caller's wallpaper
+    src=${1:-}; [[ $src == /* && -f $src ]] || die "login-wallpaper: need an absolute path to an image"
+    c=$(caller); dst=/var/lib/aiws/login-wallpaper; tmp=$(mktemp /var/lib/aiws/.lwp.XXXXXX 2>/dev/null) \
+      || { mkdir -p /var/lib/aiws; tmp=$(mktemp /var/lib/aiws/.lwp.XXXXXX); }
+    # read it AS THE CALLER: never a way to publish a file they cannot read
+    if [[ $c == root ]]; then head -c 64M -- "$src" > "$tmp"; else runuser -u "$c" -- head -c 64M -- "$src" > "$tmp"; fi
+    case $(head -c 4 "$tmp" | od -An -tx1 | tr -d ' \n') in
+      89504e47) ext=png ;; ffd8ff*) ext=jpg ;;
+      *) rm -f "$tmp"; die "login-wallpaper: not a PNG or JPEG image" ;;
+    esac
+    chmod 644 "$tmp"; rm -f "$dst".png "$dst".jpg; mv -f "$tmp" "$dst.$ext"
+    for t in /usr/share/sddm/themes/breeze-openSUSE /usr/share/sddm/themes/breeze; do
+      [[ -d $t ]] && printf '[General]\nbackground=%s\ntype=image\n' "$dst.$ext" > "$t/theme.conf.user"
+    done
+    echo "login screen: $dst.$ext"
+    ;;
   *)
-    die "unknown action '$action'. Actions: nopass-enable|nopass-disable|autologin-enable|autologin-disable|status|set-shell|ollama-install|ollama-enable|pkg-install|system-update|repo-add|repo-remove|pkg-remove|pkg-install-local|flatpak-install|flatpak-remove|claude-desktop-install|claude-desktop-remove|hands-input-enable|hands-input-disable"
+    die "unknown action '$action'. Actions: nopass-enable|nopass-disable|autologin-enable|autologin-disable|status|set-shell|ollama-install|ollama-enable|pkg-install|system-update|repo-add|repo-remove|pkg-remove|pkg-install-local|flatpak-install|flatpak-remove|claude-desktop-install|claude-desktop-remove|hands-input-enable|hands-input-disable|login-wallpaper"
     ;;
 esac

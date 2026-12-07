@@ -2035,6 +2035,17 @@ class GpuPane(Pane):
             rows.append(T(f"GPU {kind} & TEMP – ", (busy, VAL if busy != "n/a" else LBL), " | ",
                           (temp, ORANGE if temp != "n/a" else LBL)))
             left_h -= 1
+            if g is None and left_h >= 2:
+                # virtual machines / unsupported GPUs: say why it is empty
+                virt = re.search(r"virtio|qemu|vmware|virtualbox|bochs|cirrus|llvmpipe", name, re.I)
+                msg = ("Virtual GPU: the VM does not expose the host's graphics card, so there are no sensors. "
+                       if virt else "This GPU exposes no load, VRAM or temperature sensors. ")
+                msg += "On real Intel, AMD and NVIDIA hardware this shows load, VRAM, temperature and power."
+                import textwrap
+                lines = textwrap.wrap(msg, max(10, w - 2))[: max(1, left_h - 2)]
+                rows.append(Text(""))
+                rows.extend(T((" " + ln, LBL)) for ln in lines)
+                left_h -= 1 + len(lines)
             if left_h >= 1:
                 series: list[Series] = []
                 if g is not None:

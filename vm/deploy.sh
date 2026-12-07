@@ -4,12 +4,15 @@
 #   vm/deploy.sh --session  also re-run per-user setup in the live session
 H=$(cd "$(dirname "$0")" && pwd); REPO=$(dirname "$H")
 tar -C "$REPO" --exclude=__pycache__ -cf - bin src data system | "$H/vmssh.sh" '
-  set -e; d=/usr/lib/aiws; tar -C $d -xf -
+  set -e; d=/usr/lib/aiws; st=/var/tmp/aiws-deploy; rm -rf $st; mkdir -p $st; tar -C $st -xf -
+  # only changed files, each swapped in atomically: rewriting a file in place
+  # (e.g. the wallpaper) makes Plasma reload a half-written image
+  rsync -rlc --delay-updates $st/ $d/; rm -rf $st
   install -m0755 $d/system/libexec/aiws-privileged /usr/libexec/aiws/aiws-privileged
   install -m0755 $d/system/libexec/aiws-core /usr/libexec/aiws/aiws-core
   cp -a $d/data/kwin/aiws-desk /usr/share/kwin/scripts/ 2>/dev/null || true
   [ -d $d/data/plasma ] && { mkdir -p /usr/share/plasma/plasmoids; for p in $d/data/plasma/plasmoids/*/; do [ -d "$p" ] && cp -a "$p" /usr/share/plasma/plasmoids/; done; } || true
   echo deployed'
 if [[ ${1:-} == --session ]]; then
-  "$H/vmssh.sh" -u linux 'export XDG_RUNTIME_DIR=/run/user/$(id -u) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus WAYLAND_DISPLAY=wayland-0 XDG_CURRENT_DESKTOP=KDE; aiws setup' 2>&1 | tail -15
+  "$H/vmssh.sh" -u "${VM_USER:-admin}" 'export XDG_RUNTIME_DIR=/run/user/$(id -u) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus WAYLAND_DISPLAY=wayland-0 XDG_CURRENT_DESKTOP=KDE; aiws setup' 2>&1 | tail -15
 fi

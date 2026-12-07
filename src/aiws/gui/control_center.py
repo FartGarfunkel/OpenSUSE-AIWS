@@ -2604,6 +2604,18 @@ def render_wallpaper_preview(w: int, h: int) -> tuple[QImage | None, dict]:
     """Worker: the AIWS wallpaper as a QImage (None when QtSvg is missing)."""
     from .. import theme, wallpaper
     pal = theme.palette()
+    # show the image the theme really applies (the branded wallpaper or the
+    # user's own picture); only the "generated" choice is the rendered swirl
+    want = str(cfg.get("theme.wallpaper", "aiws") or "aiws")
+    pic = None
+    if want != "generated":
+        custom = Path(os.path.expanduser(want)) if want != "aiws" else None
+        pic = custom if custom and custom.is_file() else paths.DATA / "branding" / "wallpaper.png"
+    if pic is not None and pic.is_file():
+        src = QImage(str(pic))
+        if not src.isNull():
+            return src.scaled(w, h, Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                              Qt.TransformationMode.SmoothTransformation).copy(0, 0, w, h), pal
     data = wallpaper.svg(480, 270, pal).encode("utf-8")
     try:
         from PySide6.QtSvg import QSvgRenderer
@@ -2928,6 +2940,17 @@ class AppearancePage(Page):
         self.gap.valueChanged.connect(lambda v: self.schematic.set_state(gap=v))
         self.gap.editingFinished.connect(lambda: save_setting("desktop.desk_gap", self.gap.value(), win))
         col.addWidget(setting_row("Gap", "Space around and between the two panes.", self.gap))
+        col.addWidget(sep())
+        self.frame_combo = QComboBox()
+        for key, text in (("bezel", "Thin green bezel"), ("none", "No frame"), ("titlebar", "Normal window borders")):
+            self.frame_combo.addItem(text, key)
+        cur = str(cfg.get("desktop.desk_frame", "bezel") or "bezel")
+        self.frame_combo.setCurrentIndex(max(0, self.frame_combo.findData(cur)))
+        self.frame_combo.setMinimumWidth(200)
+        self.frame_combo.currentIndexChanged.connect(
+            lambda _i: save_setting("desktop.desk_frame", self.frame_combo.currentData(), win))
+        col.addWidget(setting_row("Window frame",
+                                  "How the desk's panes are edged. Applies when the desk restarts.", self.frame_combo))
         row.addLayout(col, 3)
         sc = QVBoxLayout()
         sc.setSpacing(10)

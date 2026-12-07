@@ -48,7 +48,11 @@
     "desk_hud": true,
     "desk_ratio": 0.77,
     "desk_split": 0.5,
-    "desk_gap": 12
+    "desk_gap": 12,
+    "desk_frame": "bezel",
+    "desk_opacity": 1.0,
+    "desk_hide_icons": true,
+    "hide_opensuse_welcome": true
   },
   "theme": {
     "name": "aiws-geeko",

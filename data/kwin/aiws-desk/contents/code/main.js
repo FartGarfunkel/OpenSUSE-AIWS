@@ -34,6 +34,7 @@ function place(w) {
     const gpuH = Math.round(colH * 0.24);
 
     w.keepBelow = true;
+    w.noBorder = String(readConfig("frame", "bezel")) !== "titlebar";
     w.onAllDesktops = true;
     w.skipPager = true;
     w.skipSwitcher = r !== "shell";
