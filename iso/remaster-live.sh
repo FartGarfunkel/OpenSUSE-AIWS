@@ -65,7 +65,15 @@ $S cp --remove-destination /etc/resolv.conf "$R/etc/resolv.conf"
 $S mkdir -p "$R/tmp/aiws-repo" && $S cp -a "$W/repo/." "$R/tmp/aiws-repo/"
 $S chroot "$R" zypper --non-interactive --gpg-auto-import-keys --no-gpg-checks \
   --plus-repo dir:///tmp/aiws-repo --plus-repo "$OSS" install --no-recommends \
-  patterns-aiws aiws aiws-tui aiws-control-center >"$W/zypper.log" 2>&1 || { tail -30 "$W/zypper.log"; die "zypper failed"; }
+  patterns-aiws aiws aiws-tui aiws-control-center >"$W/zypper.log" 2>&1 && zrc=0 || zrc=$?
+# 106 = "some repositories were skipped" (Tumbleweed mirrors mid-sync); the
+# install itself succeeded. Every other non-zero code is a real failure.
+case $zrc in
+  0) ;;
+  106) grep -q 'Installing: patterns-aiws' "$W/zypper.log" || { tail -30 "$W/zypper.log"; die "zypper failed (106)"; }
+       echo "  note: some of the image's repositories were skipped (mirror sync); install completed" ;;
+  *) tail -30 "$W/zypper.log"; die "zypper failed ($zrc)" ;;
+esac
 grep -E '^(The following|[0-9]+ new packages)' "$W/zypper.log" | tail -3 || true
 $S chroot "$R" zypper --non-interactive clean --all >/dev/null
 $S rm -rf "$R/tmp/aiws-repo" "$R/var/log/zypper.log"
