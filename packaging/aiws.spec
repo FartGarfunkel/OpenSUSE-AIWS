@@ -66,7 +66,7 @@ Full-screen system + AI monitor (aiws monitor) and local model manager
 %package control-center
 Summary:        AIWS Control Center settings app
 Requires:       %{name} = %{version}
-Requires:       %{py}-PySide6
+Requires:       %{py}-pyside6
 
 %description control-center
 Graphical settings for OpenSUSE AIWS: agents, local models, live monitor,
@@ -79,12 +79,18 @@ Provides:       pattern-category() = Base Technologies
 Provides:       pattern-icon() = aiws
 Provides:       pattern-order() = 1010
 Provides:       pattern-visible()
+# Any desktop chosen in the installer pulls the AI workstation in (and the
+# user can still untick it in the software selection).
+Supplements:    (patterns-kde-kde_plasma or patterns-kde-kde or patterns-gnome-gnome or patterns-gnome-gnome_basic or patterns-xfce-xfce or patterns-xfce-xfce_basis or patterns-base-basic_desktop or patterns-lxqt-lxqt or patterns-hyprland-hyprland or patterns-sway-sway)
 Requires:       %{name}
 Requires:       %{name}-control-center
 Requires:       %{name}-tui
 Requires:       btop
 Requires:       fastfetch
 Requires:       ollama
+Requires:       kitty
+Requires:       jetbrains-mono-fonts
+Requires:       rsvg-convert
 Recommends:     nodejs-default
 Recommends:     npm-default
 Recommends:     nvtop

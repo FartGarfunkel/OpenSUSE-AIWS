@@ -49,7 +49,7 @@ if (( UNINSTALL )); then
 fi
 
 PY=$(python3 -c 'import sys; print(f"python3{sys.version_info.minor}")')
-PKGS=(curl git nodejs-default npm-default "$PY-textual" "$PY-PySide6" "$PY-psutil" "$PY-rich"
+PKGS=(curl git nodejs-default npm-default "$PY-textual" "$PY-pyside6" "$PY-psutil" "$PY-rich"
       btop nvtop fastfetch libnotify-tools
       kitty jetbrains-mono-fonts rsvg-convert zram-generator power-profiles-daemon)
 (( WITH_OLLAMA )) && PKGS+=(ollama)

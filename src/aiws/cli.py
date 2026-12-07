@@ -279,7 +279,7 @@ def cmd_control(_a) -> int:
     try:
         from .gui.control_center import main
     except ImportError as e:
-        util.die(f"Control Center needs python3-PySide6 ({e}). Install: zypper in python313-PySide6")
+        util.die(f"Control Center needs python3-PySide6 ({e}). Install: zypper in python313-pyside6")
     return main()
 
 

@@ -1457,13 +1457,13 @@ def _power_profile() -> str:
 def _passwordless() -> bool:
     """True if this user is in the aiws-nopass group (sudo without a prompt)."""
     try:
-        import grp
         import pwd
-        g = grp.getgrnam("aiws-nopass")
+
+        from aiws import security
         user = pwd.getpwuid(os.getuid()).pw_name
-    except (KeyError, ImportError):
+        return security._in_group(user, security.NOPASS_GROUP)
+    except Exception:  # security/desktop import or NSS trouble: just no badge
         return False
-    return g.gr_gid in os.getgroups() or user in g.gr_mem
 
 
 class HudStrip(TopBar):
@@ -1530,7 +1530,9 @@ class HudCpu(Painted):
         tag = f" {m.cores}C/{m.threads}T"
         if head.cell_len + len(tag) <= w:
             head.append(tag, _style(MUTED))
-        out.append(head)
+        # short panel: the history graph matters more than the model name
+        if h - 2 - self.core_rows(w) >= 2:
+            out.append(head)
         info = []
         if s and s.freq:
             info.append(_kv("", f"{s.freq / 1000:.2f} GHz", TEXT))
@@ -2052,7 +2054,8 @@ class MonitorApp(App):
         ngpu = len(self.snap.gpus) if self.snap else len(self.machine.gpus)
         show_gpu = self._visible("gpu", ngpu > 0)
         show_ai = self._visible("ai", self.show_ai)
-        cpu_min = 2 + 2 + self.query_one(HudCpu).core_rows(iw) + 3
+        core_rows = self.query_one(HudCpu).core_rows(iw)
+        cpu_min = 2 + 2 + core_rows + 3
         gpu_min = 2 + 3 * max(1, ngpu)
         aiv = self.query_one(AiView)
         hh = {"mem": 2 + 7, "ai": (2 + aiv.needed(iw)) if show_ai else 0, "top": 2 + 1 + 8}
@@ -2066,8 +2069,8 @@ class MonitorApp(App):
                 hh[key] = max(mins[key], hh[key] - over())
         if over() > 0 and show_gpu:
             show_gpu = False
-        if over() > 0:
-            cpu_min = max(2 + 2 + 2, cpu_min - over())
+        if over() > 0:   # the CPU panel drops its model line before its graph
+            cpu_min = max(2 + 1 + core_rows + 2, cpu_min - over())
         flex = max(0, avail - sum(hh.values()) - cpu_min - (gpu_min if show_gpu else 0))
         # graphs grow to a comfortable size; rows beyond that list more processes
         cpu_cap, gpu_cap = 9, 6 * max(1, ngpu)
