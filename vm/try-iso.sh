@@ -46,6 +46,7 @@ qemu-system-x86_64 -name "AIWS install test" -enable-kvm -machine q35 -cpu host 
   -device virtio-vga,xres="$XRES",yres="$YRES" -display none -vnc "127.0.0.1:$VNC_DISPLAY" \
   -device qemu-xhci -device usb-tablet -device usb-kbd \
   -nic user,model=virtio-net-pci -device virtio-rng-pci \
+  -monitor "unix:$RUN/monitor.sock,server,nowait" \
   -serial "file:$RUN/serial.log" -daemonize -pidfile "$RUN/qemu.pid"
 
 [[ -x $TOOLS/venv/bin/websockify ]] || { python3 -m venv "$TOOLS/venv" && "$TOOLS/venv/bin/pip" install -q websockify; }
