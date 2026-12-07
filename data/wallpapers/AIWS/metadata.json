@@ -1,0 +1,8 @@
+{
+    "KPlugin": {
+        "Authors": [{ "Name": "OpenSUSE AIWS" }],
+        "Id": "AIWS",
+        "License": "see repository",
+        "Name": "AIWS"
+    }
+}

@@ -17,9 +17,13 @@ W=${AIWS_BUILD:-$HOME/.cache/aiws-build}/live
 OSS=https://download.opensuse.org/tumbleweed/repo/oss/
 say() { printf '\033[38;2;115;186;37m▸\033[0m %s\n' "$*"; }
 die() { printf '\033[31m✗\033[0m %s\n' "$*" >&2; exit 1; }
+# never starve the desktop: guard + capped scope (iso/guard.sh)
+. "$(dirname "$(readlink -f "$0")")/guard.sh"
+aiws_capped "$(readlink -f "$0")" "$@"
+aiws_guard 5
 sudo -n true 2>/dev/null || die "needs passwordless sudo (aiws security password off)"
 for t in rpmbuild createrepo_c xorriso unsquashfs mksquashfs mksusecd; do command -v $t >/dev/null || die "missing $t"; done
-S="sudo -n"
+S=$ROOT
 R=$W/root
 
 cleanup() {
@@ -66,7 +70,7 @@ cleanup
 # 4. Repack -------------------------------------------------------------------------------
 say "compressing the live system (a few minutes)"
 mkdir -p "$W/overlay/LiveOS"; $S rm -f "$W/overlay/LiveOS/squashfs.img"
-$S mksquashfs "$R" "$W/overlay/LiveOS/squashfs.img" -comp zstd -Xcompression-level 19 -b 1M -noappend -quiet -no-progress
+$S mksquashfs "$R" "$W/overlay/LiveOS/squashfs.img" -comp zstd -Xcompression-level 15 -b 1M -processors "$HEAVY_THREADS" -mem 768M -noappend -quiet -no-progress
 $S chown "$(id -u):$(id -g)" "$W/overlay/LiveOS/squashfs.img"
 say "writing $(basename "$OUT")"
 ln -sfn "$LIVE" "$W/source.iso"; rm -f "$W/out.iso"

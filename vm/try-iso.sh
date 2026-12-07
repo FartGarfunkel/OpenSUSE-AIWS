@@ -12,7 +12,7 @@ RUN=$HERE/run-iso TOOLS=$HERE/.tools
 DISK=$HERE/images/aiws-install.qcow2
 VARS=$RUN/OVMF_VARS.fd
 WEB_PORT=6081 VNC_DISPLAY=2
-MEM=${AIWS_VM_MEM:-6G} CPUS=${AIWS_VM_CPUS:-3} RES=${AIWS_VM_RES:-1600x900}
+MEM=${AIWS_VM_MEM:-4G} CPUS=${AIWS_VM_CPUS:-2} RES=${AIWS_VM_RES:-1600x900}
 URL="http://127.0.0.1:$WEB_PORT/vnc.html?autoconnect=1&resize=scale&reconnect=1"
 say() { printf '\033[38;2;115;186;37m▸\033[0m %s\n' "$*"; }
 die() { printf '\033[31m✗\033[0m %s\n' "$*" >&2; exit 1; }
@@ -24,6 +24,11 @@ case "${1:-}" in
   --fresh) FRESH=1; shift ;;
 esac
 ISO=${1:-$(ls -t "$REPO"/iso/OpenSUSE-AIWS-*.iso 2>/dev/null | head -1)}
+pgrep -f 'mksquashfs|mksusecd|remaster-(dvd|live)\.sh' >/dev/null &&
+  die "an ISO build is running. Wait for it to finish: running both at once can freeze this PC."
+avail=$(awk '/^MemAvailable/ {print int($2 / 1048576)}' /proc/meminfo)
+need=$(( ${MEM%G} + 3 ))
+(( avail >= need )) || die "only ${avail} GiB RAM available; the VM needs ${MEM} plus room for your desktop (${need} GiB). Close some apps or set AIWS_VM_MEM=3G."
 [[ -f $ISO ]] || die "no ISO. Build one: iso/remaster-dvd.sh <tumbleweed-dvd.iso>"
 CODE=$(ls /usr/share/qemu/ovmf-x86_64-4m-code.bin /usr/share/qemu/ovmf-x86_64-code.bin 2>/dev/null | head -1 || true)
 [[ -n $CODE ]] || die "UEFI firmware missing: sudo zypper in qemu-ovmf-x86_64"

@@ -171,6 +171,12 @@ def apply_kde(p: dict, wp: Path | None) -> list[str]:
     if wp and shutil.which("plasma-apply-wallpaperimage"):
         subprocess.call(["plasma-apply-wallpaperimage", str(wp)], stdout=subprocess.DEVNULL)
         done.append("KDE wallpaper")
+    if wp and shutil.which("kwriteconfig6"):   # lock screen shows the same wallpaper
+        subprocess.call(["kwriteconfig6", "--file", "kscreenlockerrc", "--group", "Greeter", "--group", "Wallpaper",
+                         "--group", "org.kde.image", "--group", "General", "--key", "Image", wp.as_uri()])
+        subprocess.call(["kwriteconfig6", "--file", "kscreenlockerrc", "--group", "Greeter", "--group", "Wallpaper",
+                         "--group", "org.kde.image", "--group", "General", "--key", "PreviewImage", wp.as_uri()])
+        done.append("lock screen wallpaper")
     w = shutil.which("kwriteconfig6")
     if w:  # accent from the colour scheme, not the default blue
         subprocess.call([w, "--file", "kdeglobals", "--group", "General", "--key", "accentColorFromWallpaper", "false"])

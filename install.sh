@@ -44,7 +44,7 @@ if (( UNINSTALL )); then
   rm -rf "$PREFIX" /usr/bin/aiws /usr/libexec/aiws /usr/lib/zypp/plugins/commit/aiws \
     /usr/lib/systemd/user/aiws-*.{service,timer} /usr/lib/systemd/system/aiws-core*.service /usr/lib/systemd/system/aiws-inference.slice /usr/share/kwin/scripts/aiws-desk /usr/share/kwin/scripts/aiws-keys /etc/systemd/zram-generator.conf /usr/share/polkit-1/actions/org.opensuse.aiws.policy \
     /usr/share/applications/aiws-*.desktop /usr/share/icons/hicolor/scalable/apps/aiws.svg \
-    /usr/share/plasma/plasmoids/org.opensuse.aiws /usr/share/icons/hicolor/256x256/apps/aiws-start.png \
+    /usr/share/plasma/plasmoids/org.opensuse.aiws /usr/share/icons/hicolor/256x256/apps/aiws-start.png /usr/share/wallpapers/AIWS \
     /usr/share/fish/vendor_conf.d/aiws.fish /etc/sudoers.d/50-aiws-nopass /etc/xdg/autostart/aiws-setup.desktop \
     /etc/polkit-1/rules.d/40-aiws-nopass.rules /etc/systemd/system/ollama.service.d/50-aiws.conf \
     /usr/share/aiws /usr/bin/start-aiws-hyprland /usr/bin/aiws-hypr \
@@ -84,6 +84,7 @@ install -Dm0755 "$PREFIX/system/libexec/aiws-firstboot" /usr/libexec/aiws/aiws-f
 install -Dm0755 "$PREFIX/system/zypp/aiws-commit-plugin" /usr/lib/zypp/plugins/commit/aiws
 install -Dm0644 -t /usr/lib/systemd/system "$PREFIX"/system/systemd/aiws-core*.service "$PREFIX"/system/systemd/aiws-inference.slice
 install -Dm0644 "$PREFIX/system/zram-generator.conf" /etc/systemd/zram-generator.conf
+install -d /usr/share/wallpapers && rm -rf /usr/share/wallpapers/AIWS && cp -aL "$PREFIX/data/wallpapers/AIWS" /usr/share/wallpapers/
 cp -a "$PREFIX/data/kwin/aiws-desk" /usr/share/kwin/scripts/ 2>/dev/null || { install -d /usr/share/kwin/scripts && cp -a "$PREFIX/data/kwin/aiws-desk" /usr/share/kwin/scripts/; }
 cp -a "$PREFIX/data/kwin/aiws-keys" /usr/share/kwin/scripts/
 install -d /usr/share/plasma/plasmoids && rm -rf /usr/share/plasma/plasmoids/org.opensuse.aiws \

@@ -29,6 +29,10 @@ EXTRA_PKGS="ollama python313-textual python313-pyside6 kitty nvtop btop fastfetc
   xdg-user-dirs glib2-tools pavucontrol NetworkManager-connection-editor"
 say() { printf '\033[38;2;115;186;37m▸\033[0m %s\n' "$*"; }
 die() { printf '\033[31m✗\033[0m %s\n' "$*" >&2; exit 1; }
+# never starve the desktop: guard + capped scope (iso/guard.sh)
+. "$(dirname "$(readlink -f "$0")")/guard.sh"
+aiws_capped "$(readlink -f "$0")" "$@"
+aiws_guard 5
 for t in rpmbuild xorriso zstd curl mksusecd; do command -v $t >/dev/null || die "missing $t"; done
 mkdir -p "$W" && chmod -R u+w "$W/addon" "$W/media" "$W/rpm" 2>/dev/null; rm -rf "$W/addon" "$W/media" "$W/rpm" && mkdir -p "$W/addon" "$W/media"
 
@@ -98,7 +102,7 @@ sed -i '/^label linux/{n;s/menu label .*/menu label ^Install OpenSUSE AIWS/}' "$
 ln -sfn "$DVD" "$W/source.iso"
 SRC=$W/source.iso; RUN=()
 if sudo -n true 2>/dev/null; then
-  RUN=(sudo -n)
+  RUN=(sudo -n nice -n 15 ionice -c3)
 else
   SRC=$W/dvd-tree
   if [[ ! -f $SRC/.from || $(cat "$SRC/.from") != "$(stat -c %s-%Y "$DVD")" ]]; then

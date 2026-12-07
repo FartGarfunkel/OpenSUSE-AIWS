@@ -192,6 +192,8 @@ cp -a data/kwin/aiws-keys %{buildroot}%{_datadir}/kwin/scripts/
 install -d %{buildroot}%{_datadir}/plasma/plasmoids
 cp -a data/plasma/plasmoids/org.opensuse.aiws %{buildroot}%{_datadir}/plasma/plasmoids/
 install -Dm0644 data/branding/start-icon-256.png %{buildroot}%{_datadir}/icons/hicolor/256x256/apps/aiws-start.png
+install -d %{buildroot}%{_datadir}/wallpapers
+cp -aL data/wallpapers/AIWS %{buildroot}%{_datadir}/wallpapers/
 install -Dm0755 system/zypp/aiws-commit-plugin %{buildroot}%{_prefix}/lib/zypp/plugins/commit/aiws
 install -Dm0644 -t %{buildroot}%{_userunitdir} system/systemd/user/*
 install -Dm0644 system/systemd/aiws-firstboot.service %{buildroot}%{_unitdir}/aiws-firstboot.service
@@ -278,6 +280,8 @@ fi
 %dir %{_datadir}/plasma/plasmoids
 %{_datadir}/plasma/plasmoids/org.opensuse.aiws
 %{_datadir}/icons/hicolor/256x256/apps/aiws-start.png
+%dir %{_datadir}/wallpapers
+%{_datadir}/wallpapers/AIWS
 %{_datadir}/polkit-1/actions/org.opensuse.aiws.policy
 %dir %{_sysconfdir}/aiws
 %config(noreplace) %{_sysconfdir}/aiws/firstboot.conf

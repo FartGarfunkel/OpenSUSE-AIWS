@@ -18,7 +18,7 @@ TOOLS=$HERE/.tools
 BASE=$IMG/tw-cloud.qcow2
 DISK=$IMG/aiws-preview.qcow2
 HTTP_PORT=8765 VNC_DISPLAY=1 WEB_PORT=6080 SSH_PORT=2222
-MEM=${AIWS_VM_MEM:-5G} CPUS=${AIWS_VM_CPUS:-3} RES=${AIWS_VM_RES:-1600x900}
+MEM=${AIWS_VM_MEM:-4G} CPUS=${AIWS_VM_CPUS:-2} RES=${AIWS_VM_RES:-1600x900}
 BASE_URL=https://download.opensuse.org/tumbleweed/appliances/openSUSE-Tumbleweed-Minimal-VM.x86_64-Cloud.qcow2
 URL="http://127.0.0.1:$WEB_PORT/vnc.html?autoconnect=1&resize=scale&reconnect=1&show_dot=1"
 say() { printf '\033[38;2;115;186;37m▸\033[0m %s\n' "$*"; }
