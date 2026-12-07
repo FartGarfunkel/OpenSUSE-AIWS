@@ -10,3 +10,4 @@ vm/.tools/
 vm/ssh/
 iso/*.iso
 iso/*.iso.sha256
+vm/run-iso/

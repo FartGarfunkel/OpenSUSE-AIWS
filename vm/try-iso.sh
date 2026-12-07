@@ -1,0 +1,58 @@
+#!/bin/bash
+# Boot an OpenSUSE AIWS ISO in a VM exactly like a USB stick on a real PC:
+# UEFI firmware, blank disk, graphical installer. Screen opens in the browser.
+#
+#   vm/try-iso.sh [path/to.iso]   install / run (the disk is kept between runs)
+#   vm/try-iso.sh --fresh [iso]   start over with a blank disk
+#   vm/try-iso.sh --stop
+set -euo pipefail
+HERE=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
+REPO=$(dirname "$HERE")
+RUN=$HERE/run-iso TOOLS=$HERE/.tools
+DISK=$HERE/images/aiws-install.qcow2
+VARS=$RUN/OVMF_VARS.fd
+WEB_PORT=6081 VNC_DISPLAY=2
+MEM=${AIWS_VM_MEM:-6G} CPUS=${AIWS_VM_CPUS:-3} RES=${AIWS_VM_RES:-1600x900}
+URL="http://127.0.0.1:$WEB_PORT/vnc.html?autoconnect=1&resize=scale&reconnect=1"
+say() { printf '\033[38;2;115;186;37m▸\033[0m %s\n' "$*"; }
+die() { printf '\033[31m✗\033[0m %s\n' "$*" >&2; exit 1; }
+stop() { for f in qemu websockify; do [[ -f $RUN/$f.pid ]] && kill "$(cat "$RUN/$f.pid")" 2>/dev/null; rm -f "$RUN/$f.pid"; done; true; }
+
+FRESH=0
+case "${1:-}" in
+  --stop) stop; say "stopped"; exit 0 ;;
+  --fresh) FRESH=1; shift ;;
+esac
+ISO=${1:-$(ls -t "$REPO"/iso/OpenSUSE-AIWS-*.iso 2>/dev/null | head -1)}
+[[ -f $ISO ]] || die "no ISO. Build one: iso/remaster-dvd.sh <tumbleweed-dvd.iso>"
+CODE=$(ls /usr/share/qemu/ovmf-x86_64-4m-code.bin /usr/share/qemu/ovmf-x86_64-code.bin 2>/dev/null | head -1 || true)
+[[ -n $CODE ]] || die "UEFI firmware missing: sudo zypper in qemu-ovmf-x86_64"
+mkdir -p "$RUN" "$(dirname "$DISK")"
+stop
+if (( FRESH )) || [[ ! -f $DISK ]]; then
+  rm -f "$DISK" "$VARS"
+  qemu-img create -q -f qcow2 "$DISK" 40G
+  say "blank 40 GB disk created"
+fi
+[[ -f $VARS ]] || cp "${CODE/-code.bin/-vars.bin}" "$VARS"
+
+XRES=${RES%x*} YRES=${RES#*x}
+say "booting $(basename "$ISO") (UEFI, KVM, $MEM RAM, $CPUS CPUs)"
+qemu-system-x86_64 -name "AIWS install test" -enable-kvm -machine q35 -cpu host -smp "$CPUS" -m "$MEM" \
+  -drive if=pflash,format=raw,readonly=on,file="$CODE" -drive if=pflash,format=raw,file="$VARS" \
+  -drive file="$DISK",if=virtio,discard=unmap \
+  -drive file="$ISO",media=cdrom,readonly=on \
+  -boot menu=on,order=dc \
+  -device virtio-vga,xres="$XRES",yres="$YRES" -display none -vnc "127.0.0.1:$VNC_DISPLAY" \
+  -device qemu-xhci -device usb-tablet -device usb-kbd \
+  -nic user,model=virtio-net-pci -device virtio-rng-pci \
+  -serial "file:$RUN/serial.log" -daemonize -pidfile "$RUN/qemu.pid"
+
+[[ -x $TOOLS/venv/bin/websockify ]] || { python3 -m venv "$TOOLS/venv" && "$TOOLS/venv/bin/pip" install -q websockify; }
+[[ -d $TOOLS/noVNC ]] || git clone -q --depth 1 https://github.com/novnc/noVNC.git "$TOOLS/noVNC"
+"$TOOLS/venv/bin/websockify" --web "$TOOLS/noVNC" "127.0.0.1:$WEB_PORT" "127.0.0.1:$((5900 + VNC_DISPLAY))" \
+  >"$RUN/websockify.log" 2>&1 &
+echo $! >"$RUN/websockify.pid"
+say "screen: $URL"
+command -v xdg-open >/dev/null && (xdg-open "$URL" >/dev/null 2>&1 &)
+say "To test offline like a USB install, untick networking in the installer (or add AIWS_VM_NET=none)."
