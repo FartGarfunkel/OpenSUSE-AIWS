@@ -12,8 +12,7 @@ set -euo pipefail
 LIVE=$(readlink -f "${1:?usage: iso/remaster-live.sh <tumbleweed-kde-live.iso> [out.iso]}")
 REPO=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
 VERSION=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' "$REPO/src/aiws/__init__.py")
-SNAP=$(basename "$LIVE" | grep -oE '20[0-9]{6}' || date +%Y%m%d)
-OUT=$(readlink -f "${2:-$REPO/iso/OpenSUSE-AIWS-$VERSION-Live-KDE-$SNAP-x86_64.iso}")
+OUT_ARG=${2:-}
 W=${AIWS_BUILD:-$HOME/.cache/aiws-build}/live
 OSS=https://download.opensuse.org/tumbleweed/repo/oss/
 say() { printf '\033[38;2;115;186;37m▸\033[0m %s\n' "$*"; }
@@ -43,6 +42,8 @@ say "unpacking the live system"
 cleanup; $S rm -rf "$R" "$W/squashfs.img"
 xorriso -osirrox on -indev "$LIVE" -extract /LiveOS/squashfs.img "$W/squashfs.img" >/dev/null 2>&1
 $S unsquashfs -q -d "$R" "$W/squashfs.img" >/dev/null
+SNAP=$(sed -n 's/^VERSION_ID="\{0,1\}\([0-9]*\)"\{0,1\}$/\1/p' "$R/usr/lib/os-release")
+OUT=$(readlink -f "${OUT_ARG:-$REPO/iso/OpenSUSE-AIWS-$VERSION-Live-KDE-$SNAP-x86_64.iso}")
 
 # 3. Install AIWS inside it --------------------------------------------------------------
 say "installing the AIWS pattern into the live system (downloads deps from openSUSE)"
