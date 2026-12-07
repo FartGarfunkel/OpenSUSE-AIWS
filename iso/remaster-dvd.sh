@@ -50,6 +50,21 @@ git -C "$REPO" archive --format=tar.gz --prefix="aiws-$VERSION/" -o "$W/rpm/SOUR
 cp "$REPO/packaging/aiws-rpmlintrc" "$W/rpm/SOURCES/"; cp "$REPO/packaging/aiws.spec" "$W/rpm/SPECS/"
 rpmbuild -bb --nodeps --define "_topdir $W/rpm" "$W/rpm/SPECS/aiws.spec" >"$W/rpm/build.log" 2>&1 ||
   { tail -20 "$W/rpm/build.log"; die "rpmbuild failed"; }
+# Sign our RPMs (the installer rejects unsigned packages: "integrity check
+# failed"). A persistent AIWS build key lives outside the repo; mksusecd signs
+# the add-on with the same key and puts it in the installer's trusted keyring.
+export GNUPGHOME=${AIWS_GNUPGHOME:-$HOME/.local/share/aiws-build/gnupg}
+SIGN_UID="OpenSUSE AIWS Build <aiws-build@localhost>"
+if ! gpg --batch --list-secret-keys "$SIGN_UID" >/dev/null 2>&1; then
+  say "creating the AIWS build signing key ($GNUPGHOME)"
+  mkdir -p "$GNUPGHOME" && chmod 700 "$GNUPGHOME"
+  gpg --batch --pinentry-mode loopback --passphrase '' --quick-gen-key "$SIGN_UID" rsa4096 sign 5y >/dev/null 2>&1
+fi
+SIGN_ID=$(gpg --batch --with-colons --list-secret-keys "$SIGN_UID" | awk -F: '/^sec/ {print $5; exit}')
+rpmsign --addsign --define "_gpg_name $SIGN_ID" --define "_gpg_path $GNUPGHOME" \
+  --define "__gpg_sign_cmd %{__gpg} gpg --batch --no-verbose --no-armor --pinentry-mode loopback --passphrase '' -u %{_gpg_name} -sbo %{__signature_filename} %{__plaintext_filename}" \
+  "$W"/rpm/RPMS/noarch/*.rpm >/dev/null || die "rpmsign failed"
+gpg --batch --armor --export-secret-keys "$SIGN_ID" >"$W/sign.key"; chmod 600 "$W/sign.key"
 mkdir -p "$W/addon/noarch" "$W/addon/x86_64"
 cp "$W"/rpm/RPMS/noarch/*.rpm "$W/addon/noarch/"
 rm -f "$W/addon/noarch/agama-products-aiws-"*.rpm   # Agama product: not for the YaST DVD
@@ -145,11 +160,12 @@ say "writing $(basename "$OUT") with mksusecd"
 rm -f "$OUT"
 # shellcheck disable=SC2046
 "${RUN[@]}" mksusecd --create "$W/out.iso" --addon-name "OpenSUSE AIWS" --addon-alias aiws --addon-prio 90 \
+  --sign-key "$W/sign.key" \
   --addon $(find "$W/addon" -name '*.rpm' | sort) \
   --volume "AIWS-TW-x86_64" --application "OpenSUSE AIWS $VERSION" \
   --instsys "$DK" "$SRC" "$OV" >"$W/mksusecd.log" 2>&1 || { tail -30 "$W/mksusecd.log"; die "mksusecd failed"; }
 [[ ${#RUN[@]} -gt 0 ]] && sudo -n chown "$(id -u):$(id -g)" "$W/out.iso"
-mv -f "$W/out.iso" "$OUT"
+mv -f "$W/out.iso" "$OUT"; rm -f "$W/sign.key"
 (cd "$(dirname "$OUT")" && sha256sum "$(basename "$OUT")" >"$(basename "$OUT").sha256")
 say "done: $OUT ($(du -h "$OUT" | cut -f1))"
 say "write to USB: sudo dd if=\"$OUT\" of=/dev/sdX bs=4M status=progress conv=fsync"
