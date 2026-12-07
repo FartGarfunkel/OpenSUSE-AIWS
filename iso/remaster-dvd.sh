@@ -20,7 +20,6 @@ SNAP=$(awk '{print $3}' "$_p" 2>/dev/null | sed 's/-0$//'); rm -f "$_p"
 [[ -n $SNAP ]] || SNAP=unknown
 OUT=$(readlink -f "${2:-$REPO/iso/OpenSUSE-AIWS-$VERSION-Tumbleweed-$SNAP-x86_64.iso}")
 W=${AIWS_BUILD:-$HOME/.cache/aiws-build}          # no spaces: rpmbuild needs that
-OSS=https://download.opensuse.org/tumbleweed/repo/oss
 EXTRA_PKGS="ollama python313-textual python313-pyside6 kitty nvtop btop fastfetch jetbrains-mono-fonts
   rsvg-convert zram-generator nodejs-default npm-default ripgrep fd fzf git-lfs podman krohnkite yakuake
   hyprland hyprland-guiutils xdg-desktop-portal-hyprland xdg-desktop-portal-gtk uwsm waybar mako
@@ -33,6 +32,7 @@ die() { printf '\033[31m✗\033[0m %s\n' "$*" >&2; exit 1; }
 . "$(dirname "$(readlink -f "$0")")/guard.sh"
 aiws_capped "$(readlink -f "$0")" "$@"
 aiws_guard 5
+OSS=$(oss_url) || die "openSUSE's package repository is unreachable right now; try again later"
 for t in rpmbuild xorriso zstd curl mksusecd; do command -v $t >/dev/null || die "missing $t"; done
 mkdir -p "$W" && chmod -R u+w "$W/addon" "$W/media" "$W/rpm" 2>/dev/null; rm -rf "$W/addon" "$W/media" "$W/rpm" && mkdir -p "$W/addon" "$W/media"
 

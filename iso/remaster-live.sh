@@ -14,13 +14,13 @@ REPO=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
 VERSION=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' "$REPO/src/aiws/__init__.py")
 OUT_ARG=${2:-}
 W=${AIWS_BUILD:-$HOME/.cache/aiws-build}/live
-OSS=https://download.opensuse.org/tumbleweed/repo/oss/
 say() { printf '\033[38;2;115;186;37m▸\033[0m %s\n' "$*"; }
 die() { printf '\033[31m✗\033[0m %s\n' "$*" >&2; exit 1; }
 # never starve the desktop: guard + capped scope (iso/guard.sh)
 . "$(dirname "$(readlink -f "$0")")/guard.sh"
 aiws_capped "$(readlink -f "$0")" "$@"
 aiws_guard 5
+OSS=$(oss_url)/ || die "openSUSE's package repository is unreachable right now; try again later"
 sudo -n true 2>/dev/null || die "needs passwordless sudo (aiws security password off)"
 for t in rpmbuild createrepo_c xorriso unsquashfs mksquashfs mksusecd; do command -v $t >/dev/null || die "missing $t"; done
 S=$ROOT
@@ -30,7 +30,13 @@ cleanup() {
   for m in dev/pts dev proc sys run; do mountpoint -q "$R/$m" 2>/dev/null && $S umount -l "$R/$m"; done
   true
 }
-trap cleanup EXIT
+on_exit() {
+  local rc=$?
+  cleanup
+  # a failed build must not leave gigabytes behind (mounts are gone first)
+  if (( rc != 0 )) && [[ -d $R ]] && ! findmnt -rn -o TARGET | grep -qF "$R/"; then $S rm -rf "$R"; fi
+}
+trap on_exit EXIT
 
 # 1. AIWS RPMs (git HEAD) -----------------------------------------------------------
 say "building AIWS $VERSION RPMs"

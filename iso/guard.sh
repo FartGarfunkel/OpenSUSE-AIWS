@@ -34,3 +34,15 @@ aiws_capped() {   # usage: aiws_capped "$0" "$@"  (re-execs once inside a scope)
 
 HEAVY_THREADS=$(( $(getconf _NPROCESSORS_ONLN) / 2 )); (( HEAVY_THREADS < 1 )) && HEAVY_THREADS=1
 ROOT="sudo -n nice -n 15 ionice -c3"
+
+# Tumbleweed's package repo. Mirrors lag behind each publish (index updated,
+# package list still 404), so check consistency and fall back to openSUSE's
+# origin server for this build when the mirror network is mid-sync.
+oss_url() {
+  local u p
+  for u in https://download.opensuse.org/tumbleweed/repo/oss https://downloadcontent.opensuse.org/tumbleweed/repo/oss; do
+    p=$(curl -fsSL --max-time 30 "$u/repodata/repomd.xml" 2>/dev/null | grep -oE 'repodata/[^"]+-primary\.xml\.zst' | head -1)
+    [[ -n $p ]] && curl -fsSL --max-time 30 -o /dev/null -r 0-0 "$u/$p" 2>/dev/null && { echo "$u"; return 0; }
+  done
+  return 1
+}
