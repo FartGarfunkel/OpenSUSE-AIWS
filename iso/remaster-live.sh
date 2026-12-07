@@ -49,6 +49,8 @@ OUT=$(readlink -f "${OUT_ARG:-$REPO/iso/OpenSUSE-AIWS-$VERSION-Live-KDE-$SNAP-x8
 say "installing the AIWS pattern into the live system (downloads deps from openSUSE)"
 for m in dev proc sys run; do $S mkdir -p "$R/$m"; $S mount --bind "/$m" "$R/$m"; done
 $S mount --bind /dev/pts "$R/dev/pts"
+# keep the image's own resolv.conf exactly as shipped (usually absent: NetworkManager makes it)
+RESOLV_BAK=""; if $S test -e "$R/etc/resolv.conf" -o -L "$R/etc/resolv.conf"; then RESOLV_BAK=$W/resolv.orig; $S cp -a "$R/etc/resolv.conf" "$RESOLV_BAK"; fi
 $S cp --remove-destination /etc/resolv.conf "$R/etc/resolv.conf"
 $S mkdir -p "$R/tmp/aiws-repo" && $S cp -a "$W/repo/." "$R/tmp/aiws-repo/"
 $S chroot "$R" zypper --non-interactive --gpg-auto-import-keys --no-gpg-checks \
@@ -57,7 +59,8 @@ $S chroot "$R" zypper --non-interactive --gpg-auto-import-keys --no-gpg-checks \
 grep -E '^(The following|[0-9]+ new packages)' "$W/zypper.log" | tail -3 || true
 $S chroot "$R" zypper --non-interactive clean --all >/dev/null
 $S rm -rf "$R/tmp/aiws-repo" "$R/var/log/zypper.log"
-$S rm -f "$R/etc/resolv.conf"; $S ln -s /run/netconfig/resolv.conf "$R/etc/resolv.conf" 2>/dev/null || true
+$S rm -f "$R/etc/resolv.conf"
+[[ -n $RESOLV_BAK ]] && $S cp -a "$RESOLV_BAK" "$R/etc/resolv.conf" && $S rm -f "$RESOLV_BAK"
 cleanup
 
 # 4. Repack -------------------------------------------------------------------------------

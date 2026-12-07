@@ -79,6 +79,38 @@ def qt_key(combo: str) -> int:
     raise ValueError(f"unknown key in {combo!r}")
 
 
+# KWin on Wayland matches Shift+digit by the symbol it types, with Shift consumed:
+# Super+Shift+2 arrives as Meta+@ on a US layout. Each Shift+digit/symbol binding is
+# therefore registered twice, as written and as the layout's symbol.
+_SHIFTED = {
+    "us": dict(zip("1234567890-=`", "!@#$%^&*()_+~")),
+    "gb": dict(zip("1234567890-=", "!\"£$%^&*()_+")),
+    "de": dict(zip("1234567890", "!\"§$%&/()=")),
+    "ch": dict(zip("1234567890", "+\"*ç%&/()=")),
+    "es": dict(zip("1234567890", "!\"·$%&/()=")),
+    "it": dict(zip("1234567890", "!\"£$%&/()=")),
+    "se": dict(zip("1234567890", "!\"#¤%&/()=")),
+    "no": dict(zip("1234567890", "!\"#¤%&/()=")),
+    "dk": dict(zip("1234567890", "!\"#¤%&/()=")),
+}
+
+
+def _layout() -> str:
+    lay = _kread("kxkbrc", ["Layout"], "LayoutList").split(",")[0].strip().lower() if _tool("kreadconfig6") else ""
+    return lay if lay in _SHIFTED else "us"
+
+
+def variants(combo: str, layout: str | None = None) -> list[str]:
+    mods, key = _split(combo)
+    if "shift" not in [m.lower() for m in mods]:
+        return [combo]
+    sym = _SHIFTED[layout or _layout()].get(key)
+    if not sym:
+        return [combo]
+    rest = [m for m in mods if m.lower() != "shift"]
+    return [combo, "+".join(rest + [sym])]
+
+
 def pretty(combo: str) -> str:
     """'Meta+Shift+Return' -> 'Super + Shift + Return' (Omarchy's notation)."""
     mods, key = _split(combo)
@@ -427,6 +459,7 @@ def aiws_hotkeys() -> list[tuple[str, str, str]]:
 def desired(apps: dict | None = None, tiling: bool | None = None) -> dict[tuple[str, str], list[str]]:
     """(component, action) -> KDE key strings this layer wants."""
     apps = resolve_apps() if apps is None else apps
+    layout = _layout()
     want: dict[tuple[str, str], list[str]] = {}
     for b in active_bindings(tiling):
         if not b.target:
@@ -439,7 +472,7 @@ def desired(apps: dict | None = None, tiling: bool | None = None) -> dict[tuple[
         else:
             tgt = b.target
         want.setdefault(tgt, [])
-        want[tgt] += [k for k in b.keys if k not in want[tgt]]
+        want[tgt] += [v for k in b.keys for v in variants(k, layout) if v not in want[tgt]]
     if settings.get("desktop.hotkeys", True):
         for combo, _label, did in aiws_hotkeys():
             want.setdefault((did, "_launch"), [])
@@ -671,6 +704,24 @@ def configure_console() -> list[str]:
     if console_backend() != "yakuake":
         return ["console: kitty drop-down (install yakuake for the native one)"]
     g = "yakuakerc"
+    # An opaque profile of its own: nothing on the desktop shows through the console.
+    # (yakuake's embedded Konsole reads its default profile from yakuakerc.)
+    kd = DATA_HOME / "konsole"
+    kd.mkdir(parents=True, exist_ok=True)
+    scheme = kd / "AIWSGeeko.colorscheme"
+    if scheme.exists():
+        text = re.sub(r"^Opacity=.*$", "Opacity=1", scheme.read_text(), flags=re.M)
+        text = re.sub(r"^Blur=.*$", "Blur=false", text, flags=re.M)
+        (kd / "AIWSGeekoSolid.colorscheme").write_text(text.replace("Description=", "Description=Solid ", 1))
+    base = kd / "AIWS.profile"
+    prof = base.read_text() if base.exists() else "[General]\nParent=FALLBACK/\n"
+    prof = re.sub(r"^Name=.*$", "Name=AIWS Console", prof, flags=re.M)
+    if "Name=AIWS Console" not in prof:
+        prof = prof.replace("[General]\n", "[General]\nName=AIWS Console\n", 1)
+    if scheme.exists():
+        prof = re.sub(r"^ColorScheme=.*$", "ColorScheme=AIWSGeekoSolid", prof, flags=re.M)
+    (kd / "AIWS-Console.profile").write_text(prof)
+    _kwrite(g, ["Desktop Entry"], "DefaultProfile", "AIWS-Console.profile")
     _kwrite(g, ["Dialogs"], "FirstRun", "false")
     _kwrite(g, ["Window"], "Height", str(settings.get("keys.console_height", 60)))
     _kwrite(g, ["Window"], "Width", "100")
@@ -756,8 +807,9 @@ def console() -> int:
         end = time.time() + 10
         while time.time() < end:
             tid = _qdbus("org.kde.yakuake", "/yakuake/sessions", "org.kde.yakuake.activeTerminalId", timeout=2)
-            if tid and tid.lstrip("-").isdigit():
+            if tid and tid.isdigit():       # -1 until the first terminal exists
                 from . import agents
+                time.sleep(0.4)             # let the shell come up before typing into it
                 cmd = f"cd {shlex.quote(agents._start_dir())} && clear && {_seed_command()}"
                 _qdbus("org.kde.yakuake", "/yakuake/sessions", "org.kde.yakuake.runCommandInTerminal", tid, cmd)
                 _qdbus("org.kde.yakuake", "/yakuake/window", "org.kde.yakuake.toggleWindowState")
