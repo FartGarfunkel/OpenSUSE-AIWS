@@ -16,7 +16,15 @@ MEM=${AIWS_VM_MEM:-4G} CPUS=${AIWS_VM_CPUS:-2} RES=${AIWS_VM_RES:-1600x900}
 URL="http://127.0.0.1:$WEB_PORT/vnc.html?autoconnect=1&resize=scale&reconnect=1"
 say() { printf '\033[38;2;115;186;37m▸\033[0m %s\n' "$*"; }
 die() { printf '\033[31m✗\033[0m %s\n' "$*" >&2; exit 1; }
-stop() { for f in qemu websockify; do if [[ -f $RUN/$f.pid ]]; then kill "$(cat "$RUN/$f.pid")" 2>/dev/null || true; fi; rm -f "$RUN/$f.pid"; done; }
+stop() {
+  local f pid i
+  for f in qemu websockify; do
+    [[ -f $RUN/$f.pid ]] || continue
+    pid=$(cat "$RUN/$f.pid"); kill "$pid" 2>/dev/null || true
+    for i in $(seq 50); do kill -0 "$pid" 2>/dev/null || break; sleep 0.2; done   # wait for it to exit
+    rm -f "$RUN/$f.pid"
+  done
+}
 
 FRESH=0
 case "${1:-}" in
