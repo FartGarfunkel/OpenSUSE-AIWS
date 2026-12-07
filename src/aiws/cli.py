@@ -341,23 +341,24 @@ def cmd_desk(a) -> int:
     from . import desk
     sub = a.rest[0] if a.rest else "start"
     return {"start": desk.start, "stop": desk.stop,
-            "restart": lambda: desk.stop() or desk.start(),
+            "restart": desk.restart,
             "on": lambda: desk.enable(True), "off": lambda: desk.enable(False)}.get(
         sub, lambda: util.die("aiws desk start|stop|restart|on|off"))()
 
 
 def cmd_power(a) -> int:
-    import shutil as _sh
-    if not _sh.which("powerprofilesctl"):
+    from . import power
+    if not power.available():
         util.die("power-profiles-daemon is not installed")
     if not a.rest:
-        return subprocess.call(["powerprofilesctl", "list"])
-    prof = {"max": "performance", "perf": "performance", "balanced": "balanced",
-            "eco": "power-saver", "saver": "power-saver"}.get(a.rest[0], a.rest[0])
-    rc = subprocess.call(["powerprofilesctl", "set", prof])
-    if rc == 0:
-        util.say(f"power profile: {prof}")
-    return rc
+        cur = power.get()
+        for p in power.profiles():
+            print(f"{'*' if p == cur else ' '} {p}")
+        return 0
+    if power.set(a.rest[0]):
+        util.say(f"power profile: {power.get()}")
+        return 0
+    util.die(f"could not set '{a.rest[0]}' (choices: max, balanced, eco)")
 
 
 def cmd_setup(a) -> int:

@@ -1275,6 +1275,18 @@ class AiView(Painted):
     graph = True      # the HUD turns the AI-load graph off to save rows
 
     def draw(self, w: int, h: int) -> Text:
+        lines = self._lines(w, compact=False)
+        if len(lines) > h:
+            lines = self._lines(w, compact=True)
+        return self._with_graph(lines, w, h)
+
+    def needed(self, w: int, compact: bool = False) -> int:
+        """Rows the text part wants at width w (used by the HUD layout)."""
+        return len(self._lines(max(10, w), compact))
+
+    def _lines(self, w: int, compact: bool) -> list[Text]:
+        """Text rows. Compact drops hints and spacing so that the model and
+        agent lists survive in short panels."""
         app = self.mon
         st = app.ollama
         s = app.snap
@@ -1294,15 +1306,19 @@ class AiView(Painted):
                 lines.append(t)
             else:
                 lines.append(t)
-                lines.extend(pack([_kv("", "aiws models pull", TEAL), _kv("", "<model>", TEAL)], w, sep=" "))
-            if st.get("installed"):
+                if not compact:
+                    lines.extend(pack([_kv("", "aiws models pull", TEAL), _kv("", "<model>", TEAL)], w, sep=" "))
+            if compact:
+                pass
+            elif st.get("installed"):
                 lines.append(Text("  installed, service stopped: systemctl start ollama", style=_style(FAINT),
                                   no_wrap=True, overflow="ellipsis"))
             m = app.machine
             pieces = [_kv("accel", m.accel), _kv("budget", f"{m.model_budget_gib:.1f} GiB")]
             if st.get("best"):
                 pieces.append(_kv("try", st["best"], GREEN))
-            lines.extend(pack(pieces, w))
+            if not compact:
+                lines.extend(pack(pieces, w))
         else:
             t.append("● ", _style(GREEN, None, True))
             t.append("Ollama ", _style(TEXT, None, True))
@@ -1318,38 +1334,60 @@ class AiView(Painted):
                 lines.append(Text("  no model loaded · aiws models run <model>", style=_style(FAINT),
                                   no_wrap=True, overflow="ellipsis"))
             budget = max(1.0, app.machine.model_budget_gib) * 2**30
+            nw = min(22, max(10, w // 3))
+
+            def tail_of(info: dict) -> str:
+                size = info.get("size", 0) or 0
+                vram = min(size, info.get("size_vram", 0) or 0)
+                where = "GPU" if vram >= size * 0.99 and size else ("CPU" if not vram else
+                                                                     f"{100 * vram / size:.0f}% GPU")
+                left = expires_in(info.get("expires_at"))
+                return f" {hbytes(size, True)} {where}" + (f" · {left}" if left else "")
+            # one layout for every model so the bars line up
+            one_line = all(w - 4 - nw - 1 - len(tail_of(i)) >= 8 for i in running.values())
             for name, info in running.items():
                 size = info.get("size", 0) or 0
                 vram = min(size, info.get("size_vram", 0) or 0)
                 left = expires_in(info.get("expires_at"))
+                where = "GPU" if vram >= size * 0.99 and size else ("CPU" if not vram else
+                                                                     f"{100 * vram / size:.0f}% GPU")
                 ln = Text(no_wrap=True)
                 ln.append("  ▸ ", _style(GREEN))
                 nw = min(22, max(10, w // 3))
-                ln.append(f"{ellip(name, nw):<{nw}} ", _style(TEXT, None, True))
-                where = "GPU" if vram >= size * 0.99 and size else ("CPU" if not vram else
-                                                                     f"{100 * vram / size:.0f}% GPU")
                 tail = f" {hbytes(size, True)} {where}" + (f" · {left}" if left else "")
-                bw = max(4, w - 4 - nw - 1 - len(tail))
-                ln.append_text(two_tone_bar(vram / budget, (size - vram) / budget, bw, PURPLE, TEAL))
-                ln.append(tail, _style(MUTED))
+                bw = w - 4 - nw - 1 - len(tail)
+                if one_line:         # name, bar, size, placement, expiry
+                    ln.append(f"{ellip(name, nw):<{nw}} ", _style(TEXT, None, True))
+                    ln.append_text(two_tone_bar(vram / budget, (size - vram) / budget, bw, PURPLE, TEAL))
+                    ln.append(tail, _style(MUTED))
+                    lines.append(ln)
+                    continue
+                # narrow: name + size on one line, bar + expiry below
+                info = f" {hbytes(size, True)} {where}"
+                ln.append(ellip(name, max(4, w - 4 - len(info))), _style(TEXT, None, True))
+                ln.append(info, _style(MUTED))
                 lines.append(ln)
+                if not compact:
+                    b2 = Text("    ", no_wrap=True)
+                    lt = f" {left}" if left and w - 4 - len(left) - 1 >= 6 else ""
+                    b2.append_text(two_tone_bar(vram / budget, (size - vram) / budget,
+                                                max(4, w - 4 - len(lt)), PURPLE, TEAL))
+                    b2.append(lt, _style(MUTED))
+                    lines.append(b2)
         # agents
-        if len(lines) < h:
-            hdr = Text(no_wrap=True)
-            hdr.append("Coding agents", _style(TEAL, None, True))
-            n_known = len(app.sampler.agents)
-            n_run = len(s.agents) if s else 0
-            for tail in (f"  {n_run} running / {n_known} known", f"  {n_run} running", f" {n_run}"):
-                if hdr.cell_len + len(tail) <= w:
-                    hdr.append(tail, _style(FAINT))
-                    break
-            if len(lines) < h - 1:
-                lines.append(Text(""))
-            lines.append(hdr)
+        hdr = Text(no_wrap=True)
+        hdr.append("Coding agents", _style(TEAL, None, True))
+        n_known = len(app.sampler.agents)
+        n_run = len(s.agents) if s else 0
+        for tail in (f"  {n_run} running / {n_known} known", f"  {n_run} running", f" {n_run}"):
+            if hdr.cell_len + len(tail) <= w:
+                hdr.append(tail, _style(FAINT))
+                break
+        if not compact:
+            lines.append(Text(""))
+        lines.append(hdr)
         if s and s.agents:
             for a in s.agents:
-                if len(lines) >= h:
-                    break
                 ln = Text(no_wrap=True)
                 ln.append("  ● " if w >= 36 else "● ", _style(GREEN))
                 if w >= 36:
@@ -1366,8 +1404,12 @@ class AiView(Painted):
                     ln.append(" ")
                     ln.append_text(bar(min(1.0, a.cpu / 100), bw, GRAD_LOAD))
                 lines.append(ln)
-        elif len(lines) < h:
+        else:
             lines.append(Text("  none running · aiws agent", style=_style(FAINT), no_wrap=True))
+        return lines
+
+    def _with_graph(self, lines: list[Text], w: int, h: int) -> Text:
+        app = self.mon
         # AI load history: agents' CPU (area) and Ollama's CPU (line), as a
         # share of the whole machine, autoscaled so light use stays visible
         gh = h - len(lines) - 2
@@ -1395,17 +1437,7 @@ class AiView(Painted):
             sc = Text(f" ⇕ {scale * 100:g}% ", _style(FAINT, BG))
             stamp(g, 0, w - sc.cell_len, sc)
             lines.append(grid_text(g))
-        return Text("\n").join(lines[:h] if gh < 3 or not self.graph else lines)
-
-    def needed(self, w: int) -> int:
-        """Rows the text part wants at width w (used by the HUD layout)."""
-        if w <= 0:
-            return 4
-        g, self.graph = self.graph, False
-        try:
-            return len(self.draw(w, 99).plain.split("\n"))
-        finally:
-            self.graph = g
+        return Text("\n").join(lines[:h])
 
 
 # ---- HUD: a narrow, tall sidebar layout (AIWS_MONITOR_HUD=1) ---------------------
@@ -1447,7 +1479,7 @@ class HudStrip(TopBar):
         prof = app.hud_info.get("power", "")
         if prof:
             col = {"performance": ORANGE, "power-saver": TEAL}.get(prof, GREEN)
-            pieces.append(Text("⚡" + prof, style=_style(col)))
+            pieces.append(Text(prof, style=_style(col)))
         tags: list[Text] = []
         if app.hud_info.get("nopass"):
             tags.append(Text(" PASSWORDLESS ", style=_style(BG, GREEN, True)))
@@ -1593,10 +1625,9 @@ class HudMemIO(Painted):
         if not s or not s.mem:
             return Text("sampling…", style=MUTED)
         m, sw = s.mem, s.swap
-        cache = min(m.total, getattr(m, "cached", 0) + getattr(m, "buffers", 0))
-        used = max(0, m.total - m.available)
-        cache = min(cache, max(0, m.total - used))
-        free = max(0, m.total - used - cache)
+        used = max(0, m.total - m.available)        # not reclaimable
+        free = min(m.free, m.total - used)          # truly unused
+        cache = max(0, m.total - used - free)       # reclaimable cache/buffers
         tail = f"{used / m.total * 100:4.0f}% {hbytes(used, True)}/{hbytes(m.total, True)}"
         if w - 4 - len(tail) - 1 < 6:
             tail = f"{used / m.total * 100:4.0f}%"
@@ -2023,8 +2054,10 @@ class MonitorApp(App):
         show_ai = self._visible("ai", self.show_ai)
         cpu_min = 2 + 2 + self.query_one(HudCpu).core_rows(iw) + 3
         gpu_min = 2 + 3 * max(1, ngpu)
-        hh = {"mem": 2 + 7, "ai": (2 + self.query_one(AiView).needed(iw)) if show_ai else 0, "top": 2 + 1 + 8}
-        mins = {"mem": 2 + 6, "ai": 2 + 3 if show_ai else 0, "top": 2 + 1 + 3}
+        aiv = self.query_one(AiView)
+        hh = {"mem": 2 + 7, "ai": (2 + aiv.needed(iw)) if show_ai else 0, "top": 2 + 1 + 8}
+        mins = {"mem": 2 + 6, "ai": (2 + min(6, aiv.needed(iw, compact=True))) if show_ai else 0,
+                "top": 2 + 1 + 3}
 
         def over() -> int:
             return sum(hh.values()) + cpu_min + (gpu_min if show_gpu else 0) - avail
@@ -2036,9 +2069,19 @@ class MonitorApp(App):
         if over() > 0:
             cpu_min = max(2 + 2 + 2, cpu_min - over())
         flex = max(0, avail - sum(hh.values()) - cpu_min - (gpu_min if show_gpu else 0))
-        cpu_extra = flex if not show_gpu else (flex * 11) // 20
+        # graphs grow to a comfortable size; rows beyond that list more processes
+        cpu_cap, gpu_cap = 9, 6 * max(1, ngpu)
+        cpu_extra = min(cpu_cap, flex if not show_gpu else (flex * 11) // 20)
+        gpu_extra = min(gpu_cap, flex - cpu_extra) if show_gpu else 0
+        left = flex - cpu_extra - gpu_extra
+        more = min(left, 12)               # up to 20 processes
+        hh["top"] += more
+        left -= more
+        if left > 0:                       # tall window: back to the graphs
+            cpu_extra += left - left // 2 if show_gpu else left
+            gpu_extra += left // 2 if show_gpu else 0
         cpu.styles.height = cpu_min + cpu_extra
-        gpu.styles.height = gpu_min + flex - cpu_extra
+        gpu.styles.height = gpu_min + gpu_extra
         gpu.display = show_gpu
         ai.display = show_ai
         mem.styles.height, ai.styles.height, top.styles.height = hh["mem"], max(1, hh["ai"]), hh["top"]

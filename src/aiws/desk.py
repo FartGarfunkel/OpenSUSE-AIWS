@@ -106,6 +106,19 @@ def stop() -> int:
     return 0
 
 
+def terminal_available() -> str | None:
+    return _term()
+
+
+def running() -> dict:
+    return {"shell": _running(SHELL_CLASS), "hud": _running(HUD_CLASS)}
+
+
+def restart() -> int:
+    stop()
+    return start()
+
+
 def enable(on: bool) -> int:
     settings.set("desktop.desk", on)
     if on:

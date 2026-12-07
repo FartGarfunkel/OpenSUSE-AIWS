@@ -417,6 +417,13 @@ QCheckBox::indicator:checked {{ background: {GREEN}; border-color: {GREEN}; imag
 
 
 def ensure_icon_theme() -> None:
+    # Tiling WMs without a Qt platform theme leave the search path empty.
+    dirs = [Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "icons", Path.home() / ".icons"]
+    dirs += [Path(d) / "icons" for d in os.environ.get("XDG_DATA_DIRS", "/usr/local/share:/usr/share").split(":") if d]
+    cur = QIcon.themeSearchPaths()
+    extra = [str(d) for d in dirs if d.is_dir() and str(d) not in cur]
+    if extra:
+        QIcon.setThemeSearchPaths(cur + extra)
     if QIcon.themeName() and QIcon.themeName() != "hicolor":
         return
     for base in [Path.home() / ".local/share/icons", Path("/usr/share/icons")]:
@@ -2845,7 +2852,7 @@ class AppearancePage(Page):
             tl.addWidget(cb)
         tl.addStretch(1)
         self.b_theme = button("Apply AIWS Geeko theme", self.apply_theme, kind="primary",
-                              icon=make_icon(("preferences-desktop-theme-global-symbolic", "color-management-symbolic"),
+                              icon=make_icon(("palette-symbolic", "draw-brush-symbolic"),
                                              "◐", "#0b1206"))
         tl.addWidget(self.b_theme)
         l.addLayout(tl)
@@ -3232,8 +3239,8 @@ NAV = [
                                         "system-lock-screen-symbolic"), "⚿", SecurityPage),
     ("desktop", "Desktop", ("preferences-desktop-display-symbolic", "video-display-symbolic",
                             "computer-symbolic"), "▭", DesktopPage),
-    ("appearance", "Appearance & Desk", ("preferences-desktop-theme-global-symbolic", "applications-graphics-symbolic",
-                                         "color-management-symbolic"), "◐", AppearancePage),
+    ("appearance", "Appearance & Desk", ("palette-symbolic", "draw-brush-symbolic", "preferences-desktop-wallpaper-symbolic",
+                                         "applications-graphics-symbolic"), "◐", AppearancePage),
     ("about", "About", ("help-about-symbolic", "dialog-information-symbolic"), "i", AboutPage),
 ]
 

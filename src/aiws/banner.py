@@ -26,13 +26,8 @@ LOGO = [
 
 
 def power_profile() -> str:
-    if shutil.which("powerprofilesctl"):
-        try:
-            return subprocess.run(["powerprofilesctl", "get"], capture_output=True, text=True,
-                                  timeout=2).stdout.strip()
-        except (OSError, subprocess.SubprocessError):
-            pass
-    return ""
+    from . import power
+    return power.get()
 
 
 def _uptime() -> str:
