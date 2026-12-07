@@ -75,7 +75,7 @@ updates, passwordless mode, desktop hotkeys.
 %package -n patterns-aiws
 Summary:        OpenSUSE AIWS pattern
 Provides:       pattern() = aiws
-Provides:       pattern-category() = Base Technologies
+Provides:       pattern-category() = Base%%20Technologies
 Provides:       pattern-icon() = aiws
 Provides:       pattern-order() = 1010
 Provides:       pattern-visible()
