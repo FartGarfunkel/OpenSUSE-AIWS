@@ -115,6 +115,7 @@ complete -c aiws -n '__aiws_is 1 power; and test (__aiws_npos) -eq 1' -a eco -d 
 complete -c aiws -n __fish_use_subcommand -a banner -d 'the desktop-shell greeting'
 complete -c aiws -n __fish_use_subcommand -a setup -d 'per-user first-run setup'
 complete -c aiws -n '__aiws_is 1 setup' -l once -d 'skip if it already ran for this user'
+complete -c aiws -n __fish_use_subcommand -a hands -d 'AI desktop control (MCP): status|stop|resume|setup|register|browser|log|serve'
 complete -c aiws -n __fish_use_subcommand -a ai -d 'ask AI in the terminal: "question" | fix | cmd "english" | chat | panel'
 complete -c aiws -n '__aiws_is 1 ai' -l model -s m -r -d 'local:<model>, agent:<id>, or a model/agent name (default: settings ai.*)'
 complete -c aiws -n '__aiws_is 1 ai' -l with-screen -d 'attach this kitty window\'s screen + scrollback'

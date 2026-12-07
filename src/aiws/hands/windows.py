@@ -73,6 +73,12 @@ callDBus(%(svc)s, "/org/opensuse/aiws/Hands", "org.opensuse.aiws.Hands", "Result
          JSON.stringify({token: %(token)s, out: out}));
 """
 
+def compose_js(body: str, service: str, token: str) -> str:
+    """The full one-shot KWin script: helpers, `body` (assigns `out`), and the callDBus reply."""
+    return (_KWIN_PRELUDE + "var out = null;\ntry {\n" + body + "\n} catch (e) { out = {error: String(e)}; }\n"
+            + _KWIN_SEND % {"svc": json.dumps(service), "token": json.dumps(token)})
+
+
 _IFACE = ("<node><interface name='org.opensuse.aiws.Hands'><method name='Result'>"
           "<arg type='s' name='json' direction='in'/></method></interface></node>")
 
@@ -137,8 +143,7 @@ class KWin:
     def eval(self, body: str, timeout: float = 5) -> object:
         """`body` must assign `out`. Returns whatever it assigned (JSON round-trip)."""
         token = f"{os.getpid()}-{next(self.counter)}"
-        js = (_KWIN_PRELUDE + "var out = null;\ntry {\n" + body + "\n} catch (e) { out = {error: String(e)}; }\n"
-              + _KWIN_SEND % {"svc": json.dumps(self.name), "token": json.dumps(token)})
+        js = compose_js(body, self.name, token)
         fd, f = tempfile.mkstemp(prefix="aiws-hands-", suffix=".js")
         with os.fdopen(fd, "w") as fh:
             fh.write(js)

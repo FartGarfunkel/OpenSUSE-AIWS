@@ -18,7 +18,6 @@ import os
 import pwd
 import shutil
 import sys
-import time
 from pathlib import Path
 
 from . import paths, util

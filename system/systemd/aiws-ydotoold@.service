@@ -1,0 +1,26 @@
+# AIWS Hands: the keyboard/mouse daemon for one user (aiws-ydotoold@USER.service).
+# ydotoold needs /dev/uinput, so it runs as root; its socket belongs to that user
+# alone (mode 0600). Enabled by `aiws hands setup` through aiws-privileged.
+[Unit]
+Description=AIWS Hands input daemon (ydotoold) for %i
+Documentation=file:///usr/share/doc/packages/aiws-hands/HANDS.md
+After=systemd-udevd.service
+
+[Service]
+Type=simple
+RuntimeDirectory=aiws-hands/%i
+RuntimeDirectoryMode=0755
+ExecStart=/bin/sh -c 'exec /usr/bin/ydotoold --socket-path=/run/aiws-hands/%i/ydotool.sock --socket-own="$(id -u %i):$(id -g %i)" --socket-perm=0600'
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+
+[Install]
+WantedBy=multi-user.target

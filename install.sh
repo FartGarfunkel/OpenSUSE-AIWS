@@ -42,19 +42,22 @@ done
 
 if (( UNINSTALL )); then
   systemctl disable --now aiws-core.service aiws-core-boot.service aiws-core-boot-ok.service aiws-apps-firstboot.service 2>/dev/null || true
+  systemctl disable --now 'aiws-ydotoold@*.service' 2>/dev/null || true
   say "Removing AIWS system files (your ~/.config/aiws, agents and models stay)"
   [[ -n $USER_NAME ]] && "$PREFIX/system/libexec/aiws-privileged" nopass-disable "$USER_NAME" 2>/dev/null || true
   rm -rf "$PREFIX" /usr/bin/aiws /usr/libexec/aiws /usr/lib/zypp/plugins/commit/aiws \
     /usr/lib/systemd/user/aiws-*.{service,timer} /usr/lib/systemd/system/aiws-core*.service /usr/lib/systemd/system/aiws-inference.slice /usr/share/kwin/scripts/aiws-desk /usr/share/kwin/scripts/aiws-keys /etc/systemd/zram-generator.conf /usr/share/polkit-1/actions/org.opensuse.aiws.policy \
     /usr/share/applications/aiws-*.desktop /usr/share/icons/hicolor/scalable/apps/aiws.svg \
     /usr/share/plasma/plasmoids/org.opensuse.aiws /usr/share/icons/hicolor/256x256/apps/aiws-start.png /usr/share/wallpapers/AIWS \
-    /usr/share/fish/vendor_conf.d/aiws.fish /etc/sudoers.d/50-aiws-nopass /etc/xdg/autostart/aiws-setup.desktop \
+    /usr/share/fish/vendor_conf.d/aiws.fish /usr/share/fish/vendor_completions.d/aiws.fish /etc/sudoers.d/50-aiws-nopass /etc/xdg/autostart/aiws-setup.desktop \
     /etc/polkit-1/rules.d/40-aiws-nopass.rules /etc/systemd/system/ollama.service.d/50-aiws.conf \
     /usr/share/aiws /usr/bin/start-aiws-hyprland /usr/bin/aiws-hypr \
     /usr/share/wayland-sessions/aiws-hyprland.desktop /usr/share/uwsm/plugins/start_aiws_hyprland.sh \
-    /usr/lib/systemd/system/aiws-apps-firstboot.service /usr/lib/tmpfiles.d/aiws.conf
+    /usr/lib/systemd/system/aiws-apps-firstboot.service /usr/lib/tmpfiles.d/aiws.conf \
+    /usr/lib/systemd/system/aiws-ydotoold@.service
   # Apps installed through `aiws apps` stay (they are normal packages/flatpaks); see aiws apps remove.
   sed -i '/^# >>> aiws >>>$/,/^# <<< aiws <<<$/d' /etc/bash.bashrc.local 2>/dev/null || true
+  useradd -D 2>/dev/null | grep -qx 'SHELL=/usr/bin/fish' && useradd -D -s /bin/bash >/dev/null 2>&1 || true
   say "Done. sudo is back to the Tumbleweed default."
   exit 0
 fi
@@ -62,8 +65,13 @@ fi
 PY=$(python3 -c 'import sys; print(f"python3{sys.version_info.minor}")')
 PKGS=(curl git nodejs-default npm-default "$PY-textual" "$PY-pyside6" "$PY-psutil" "$PY-rich"
       btop nvtop fastfetch libnotify-tools
-      kitty jetbrains-mono-fonts rsvg-convert zram-generator power-profiles-daemon)
+      kitty jetbrains-mono-fonts rsvg-convert zram-generator power-profiles-daemon
+      fish fzf w3m poppler-tools)   # the AIWS Shell (fish) + its pickers, URL and PDF viewers
 (( WITH_OLLAMA )) && PKGS+=(ollama)
+# AIWS Hands (aiws hands): MCP server that lets agents see and use the desktop (same list as the aiws-hands RPM)
+PKGS+=("$PY-mcp" "$PY-gobject" "$PY-atspi" typelib-1_0-Atspi-2_0 "$PY-Pillow" "$PY-websockets"
+       ydotool wl-clipboard tesseract-ocr tesseract-ocr-traineddata-eng glib2-tools xdg-utils)
+rpm -q --quiet plasma6-workspace && PKGS+=(spectacle)
 # Omarchy's keys on Plasma (aiws keys): auto-tiling + the drop-down agent console
 rpm -q --quiet plasma6-workspace && PKGS+=(krohnkite yakuake)
 # The "AIWS Hyprland" session (same list as the aiws-hyprland RPM, docs/HYPRLAND.md)
@@ -104,6 +112,7 @@ install -Dm0755 "$PREFIX/system/libexec/aiws-firstboot" /usr/libexec/aiws/aiws-f
 install -Dm0755 "$PREFIX/system/zypp/aiws-commit-plugin" /usr/lib/zypp/plugins/commit/aiws
 install -Dm0644 -t /usr/lib/systemd/system "$PREFIX"/system/systemd/aiws-core*.service "$PREFIX"/system/systemd/aiws-inference.slice \
   "$PREFIX"/system/systemd/aiws-apps-firstboot.service
+install -Dm0644 "$PREFIX/system/systemd/aiws-ydotoold@.service" /usr/lib/systemd/system/aiws-ydotoold@.service  # AIWS Hands input
 install -Dm0644 "$PREFIX/system/tmpfiles/aiws.conf" /usr/lib/tmpfiles.d/aiws.conf
 systemd-tmpfiles --create /usr/lib/tmpfiles.d/aiws.conf
 install -Dm0644 "$PREFIX/system/zram-generator.conf" /etc/systemd/zram-generator.conf
@@ -118,6 +127,11 @@ install -Dm0644 "$PREFIX/system/polkit/org.opensuse.aiws.policy" /usr/share/polk
 install -Dm0644 -t /usr/share/applications "$PREFIX"/data/applications/*.desktop
 install -Dm0644 "$PREFIX/data/icons/aiws.svg" /usr/share/icons/hicolor/scalable/apps/aiws.svg
 install -Dm0644 "$PREFIX/data/shell/aiws.fish" /usr/share/fish/vendor_conf.d/aiws.fish
+install -d /usr/share/fish/vendor_completions.d   # completions from this exact tree (falls back to the shipped copy)
+PYTHONPATH="$PREFIX/src" AIWS_HOME="$PREFIX" python3 -m aiws shell completions >/usr/share/fish/vendor_completions.d/aiws.fish 2>/dev/null \
+  || install -m0644 "$PREFIX/data/shell/completions/aiws.fish" /usr/share/fish/vendor_completions.d/aiws.fish
+# AIWS Shell: new accounts get fish (like the RPM). Existing accounts keep theirs: `aiws shell fish`
+useradd -D -s /usr/bin/fish >/dev/null 2>&1 || true
 install -Dm0644 "$PREFIX/data/autostart/aiws-setup.desktop" /etc/xdg/autostart/aiws-setup.desktop
 if (( WITH_HYPRLAND )); then
   say "Adding the \"AIWS Hyprland\" login session (your current desktop stays the default)"

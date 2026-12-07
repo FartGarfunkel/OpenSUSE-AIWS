@@ -55,17 +55,10 @@ def _tool_capable_models() -> tuple[list[str], list[str]]:
 
 def checks() -> dict:
     from . import inputs
+    from importlib.util import find_spec
     de = desktop.current()
-    try:
-        import gi  # noqa: F401
-        gi_ok = True
-    except ImportError:
-        gi_ok = False
-    try:
-        import mcp  # noqa: F401
-        mcp_ok = True
-    except ImportError:
-        mcp_ok = False
+    gi_ok = find_spec("gi") is not None
+    mcp_ok = find_spec("mcp") is not None
     atspi = False
     if gi_ok:
         try:
@@ -75,16 +68,8 @@ def checks() -> dict:
         except (ImportError, ValueError):
             pass
     sock = inputs.socket_path()
-    try:
-        from PIL import Image  # noqa: F401
-        pil = True
-    except ImportError:
-        pil = False
-    try:
-        import websockets  # noqa: F401
-        ws = True
-    except ImportError:
-        ws = False
+    pil = find_spec("PIL") is not None
+    ws = find_spec("websockets") is not None
     shooter = "spectacle" if de == "kde" else "grim"
     return {
         "desktop": de,

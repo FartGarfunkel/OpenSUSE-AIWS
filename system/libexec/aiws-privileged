@@ -219,6 +219,14 @@ case "$action" in
     zypper -n refresh
     zypper -n dup --no-allow-vendor-change --auto-agree-with-licenses
     ;;
+  hands-input-enable)   # AIWS Hands: per-user ydotoold, socket only that user can open
+    u=$(target_user "${1:-}")
+    systemctl enable --now "aiws-ydotoold@$u.service"
+    ;;
+  hands-input-disable)
+    u=$(target_user "${1:-}")
+    systemctl disable --now "aiws-ydotoold@$u.service"
+    ;;
 
   # ---- default apps (aiws apps) -------------------------------------------------
   repo-add)  # <id>: a vendor repo from repo_row's fixed table, its key checked against the pin
@@ -306,6 +314,6 @@ case "$action" in
     python3 -I "$AIWS_HOME/src/aiws/debrepo.py" remove
     ;;
   *)
-    die "unknown action '$action'. Actions: nopass-enable|nopass-disable|autologin-enable|autologin-disable|status|set-shell|ollama-install|ollama-enable|pkg-install|system-update|repo-add|repo-remove|pkg-remove|pkg-install-local|flatpak-install|flatpak-remove|claude-desktop-install|claude-desktop-remove"
+    die "unknown action '$action'. Actions: nopass-enable|nopass-disable|autologin-enable|autologin-disable|status|set-shell|ollama-install|ollama-enable|pkg-install|system-update|repo-add|repo-remove|pkg-remove|pkg-install-local|flatpak-install|flatpak-remove|claude-desktop-install|claude-desktop-remove|hands-input-enable|hands-input-disable"
     ;;
 esac

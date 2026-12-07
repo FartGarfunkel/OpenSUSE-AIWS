@@ -28,7 +28,9 @@ EXTRA_PKGS="ollama python313-textual python313-pyside6 kitty nvtop btop fastfetc
   xdg-user-dirs glib2-tools pavucontrol NetworkManager-connection-editor
   zed blender godot krita gimp inkscape kdenlive obs-studio audacity tiled pixelorama distrobox gpg2
   discover6 discover6-backend-flatpak discover6-backend-packagekit discover6-notifier PackageKit-backend-zypp
-  flatpak flatpak-remote-flathub myrlyn opi gearlever yast2-packager"
+  flatpak flatpak-remote-flathub myrlyn opi gearlever yast2-packager
+  python313-mcp python313-gobject python313-atspi typelib-1_0-Atspi-2_0 python313-Pillow python313-websockets
+  ydotool tesseract-ocr tesseract-ocr-traineddata-eng spectacle"
 say() { printf '\033[38;2;115;186;37m▸\033[0m %s\n' "$*"; }
 die() { printf '\033[31m✗\033[0m %s\n' "$*" >&2; exit 1; }
 # never starve the desktop: guard + capped scope (iso/guard.sh)

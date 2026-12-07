@@ -98,6 +98,8 @@ def _toml_entry(p: Path, remove: bool = False, extra: str = "") -> str:
             s = ln.strip()
             if s == header or s.startswith(f"[mcp_servers.{NAME}."):
                 skip = True
+                if out and out[-1].startswith("# AIWS Hands"):
+                    out.pop()
                 continue
             if skip and s.startswith("["):
                 skip = False

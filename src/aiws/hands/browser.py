@@ -16,7 +16,6 @@ import base64
 import json
 import os
 import re
-import shlex
 import urllib.parse
 import urllib.request
 from contextlib import contextmanager
@@ -173,7 +172,10 @@ class BiDi:
 
     @contextmanager
     def session(self):
-        ws = _ws(self.url)
+        with _ws(self.url) as ws:
+            yield from self._session(ws)
+
+    def _session(self, ws):
         n = [0]
 
         def cmd(method: str, params: dict | None = None, timeout: float = 30) -> dict:
@@ -197,7 +199,6 @@ class BiDi:
                 cmd("session.end", timeout=3)
             except Exception:  # noqa: BLE001
                 pass
-            ws.close()
 
     def _eval(self, cmd, context: str, code: str, timeout: float = 30) -> object:  # noqa: ANN001
         r = cmd("script.evaluate", {"expression": wrap_js(code), "target": {"context": context},

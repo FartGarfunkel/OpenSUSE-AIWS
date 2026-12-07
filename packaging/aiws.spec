@@ -24,6 +24,7 @@ BuildRequires:  fdupes
 BuildRequires:  python-rpm-macros
 BuildRequires:  %{py}-devel
 BuildRequires:  systemd-rpm-macros
+BuildRequires:  fish
 Requires:       %{py}-psutil
 Requires:       curl
 # aiws apps: vendor keys and Anthropic's signed apt index are checked with gpg
@@ -33,6 +34,8 @@ Requires:       libzypp
 Requires:       polkit
 Requires:       sudo
 Requires(post): shadow
+# fish is the AIWS Shell (default login shell for new users, see %post and firstboot)
+Requires:       fish
 Recommends:     %{name}-tui
 Recommends:     %{name}-control-center
 Recommends:     ollama
@@ -42,6 +45,10 @@ Recommends:     libnotify-tools
 Recommends:     kitty
 Recommends:     jetbrains-mono-fonts
 Recommends:     rsvg-convert
+# AIWS Shell: pickers (aiws ssh, aiws ws), aiws view --term for URLs, PDFs as text
+Recommends:     fzf
+Recommends:     w3m
+Recommends:     poppler-tools
 Requires:       zram-generator
 Requires:       snapper
 Requires:       power-profiles-daemon
@@ -73,6 +80,35 @@ Requires:       %{py}-pyside6
 %description control-center
 Graphical settings for OpenSUSE AIWS: agents, local models, live monitor,
 updates, passwordless mode, desktop hotkeys.
+
+%package hands
+Summary:        AIWS Hands: lets your AI agents see and use the desktop (MCP server)
+Requires:       %{name} = %{version}
+Requires:       %{py}-mcp
+Requires:       %{py}-gobject
+Requires:       %{py}-atspi
+Requires:       typelib-1_0-Atspi-2_0
+Requires:       %{py}-Pillow
+Requires:       %{py}-websockets
+Requires:       ydotool
+Requires:       wl-clipboard
+Requires:       tesseract-ocr
+Requires:       tesseract-ocr-traineddata-eng
+Requires:       glib2-tools
+Requires:       libnotify-tools
+Requires:       xdg-utils
+Requires:       (spectacle if plasma6-workspace)
+Requires:       (grim if hyprland)
+%{?systemd_ordering}
+
+%description hands
+An MCP server (aiws hands serve) that AIWS registers with every installed
+agent (Claude Code, OpenCode incl. local Ollama models, Codex, Gemini, Grok,
+...). It gives the agent screenshots, OCR, the window list, the accessibility
+tree of any app, keyboard/mouse/clipboard, real browser access (DevTools or
+WebDriver BiDi) and commands, as root when passwordless mode allows. Always
+on: a visible "AI is using your desktop" notice, the Meta+Ctrl+Esc kill
+switch (aiws hands stop), an audit log and per-capability switches.
 
 %package hyprland
 Summary:        AIWS Hyprland login session (Omarchy's Hyprland desktop for openSUSE)
@@ -138,6 +174,8 @@ Requires:       %{name}-control-center
 Requires:       %{name}-tui
 # The extra "AIWS Hyprland" login session, whatever desktop was chosen.
 Requires:       %{name}-hyprland
+# AI desktop control for every agent (MCP): screen, input, apps, browser
+Requires:       %{name}-hands
 Requires:       btop
 Requires:       fastfetch
 Requires:       ollama
@@ -212,6 +250,7 @@ install -Dm0755 system/libexec/aiws-privileged %{buildroot}%{_libexecdir}/aiws/a
 install -Dm0755 system/libexec/aiws-firstboot %{buildroot}%{_libexecdir}/aiws/aiws-firstboot
 install -Dm0755 system/libexec/aiws-core %{buildroot}%{_libexecdir}/aiws/aiws-core
 install -Dm0644 -t %{buildroot}%{_unitdir} system/systemd/aiws-core.service system/systemd/aiws-core-boot.service system/systemd/aiws-core-boot-ok.service system/systemd/aiws-inference.slice
+install -Dm0644 system/systemd/aiws-ydotoold@.service %{buildroot}%{_unitdir}/aiws-ydotoold@.service
 install -Dm0644 system/presets/90-aiws.preset %{buildroot}%{_presetdir}/90-aiws.preset
 install -Dm0644 system/presets/90-aiws-user.preset %{buildroot}%{_userpresetdir}/90-aiws-user.preset
 install -Dm0644 system/zram-generator.conf %{buildroot}%{_sysconfdir}/systemd/zram-generator.conf
@@ -235,6 +274,9 @@ install -Dm0644 -t %{buildroot}%{_datadir}/applications data/applications/*.desk
 install -Dm0644 data/autostart/aiws-setup.desktop %{buildroot}%{_sysconfdir}/xdg/autostart/aiws-setup.desktop
 install -Dm0644 data/icons/aiws.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/aiws.svg
 install -Dm0644 data/shell/aiws.fish %{buildroot}%{_datadir}/fish/vendor_conf.d/aiws.fish
+# fish completions, generated from the argparse tree being packaged (never stale)
+install -d %{buildroot}%{_datadir}/fish/vendor_completions.d
+PYTHONPATH=src AIWS_HOME=. python3 -m aiws shell completions > %{buildroot}%{_datadir}/fish/vendor_completions.d/aiws.fish
 install -Dm0644 packaging/agama/aiws.yaml %{buildroot}%{_datadir}/agama/products.d/aiws.yaml
 # AIWS Hyprland session (aiws-hyprland), kept out of the main package's tree
 install -d %{buildroot}%{_datadir}/aiws/hypr
@@ -252,6 +294,8 @@ python3 -m compileall -q -d %{_prefix}/lib/aiws/src %{buildroot}%{_prefix}/lib/a
 PYTHONPATH=src AIWS_HOME=. python3 -m aiws --version
 PYTHONPATH=src AIWS_HOME=. python3 -m aiws apps validate
 bash -n bin/aiws-hypr
+fish -n data/shell/aiws.fish
+fish -n %{buildroot}%{_datadir}/fish/vendor_completions.d/aiws.fish
 bash -n bin/start-aiws-hyprland
 python3 -c 'import json, sys; json.load(open(sys.argv[1]))' data/hypr/user/waybar/config.jsonc
 
@@ -269,6 +313,10 @@ if ! grep -q '^# >>> aiws >>>$' %{_sysconfdir}/bash.bashrc.local 2>/dev/null; th
   printf '# >>> aiws >>>\n[ -r %{_prefix}/lib/aiws/data/shell/aiws.bash ] && . %{_prefix}/lib/aiws/data/shell/aiws.bash\n# <<< aiws <<<\n' \
     >> %{_sysconfdir}/bash.bashrc.local
 fi
+# AIWS Shell: new accounts get fish (first install only; firstboot moves the installer's users)
+if [ "$1" = 1 ] && [ -x %{_bindir}/fish ]; then
+  useradd -D -s %{_bindir}/fish >/dev/null 2>&1 || :
+fi
 
 %preun
 %service_del_preun aiws-firstboot.service aiws-apps-firstboot.service aiws-core.service aiws-core-boot.service aiws-core-boot-ok.service
@@ -280,7 +328,25 @@ fi
 if [ "$1" = 0 ]; then
   sed -i '/^# >>> aiws >>>$/,/^# <<< aiws <<<$/d' %{_sysconfdir}/bash.bashrc.local 2>/dev/null || :
   rm -f %{_sysconfdir}/sudoers.d/50-aiws-nopass %{_sysconfdir}/polkit-1/rules.d/40-aiws-nopass.rules
+  if useradd -D 2>/dev/null | grep -qx 'SHELL=%{_bindir}/fish'; then
+    useradd -D -s /bin/bash >/dev/null 2>&1 || :
+  fi
 fi
+
+%pre hands
+%service_add_pre aiws-ydotoold@.service
+
+%post hands
+%service_add_post aiws-ydotoold@.service
+
+%preun hands
+%service_del_preun aiws-ydotoold@.service
+if [ "$1" = 0 ]; then
+  systemctl disable --now 'aiws-ydotoold@*.service' >/dev/null 2>&1 || :
+fi
+
+%postun hands
+%service_del_postun aiws-ydotoold@.service
 
 %files
 %license LICENSE
@@ -328,6 +394,8 @@ fi
 %dir %{_datadir}/fish
 %dir %{_datadir}/fish/vendor_conf.d
 %{_datadir}/fish/vendor_conf.d/aiws.fish
+%dir %{_datadir}/fish/vendor_completions.d
+%{_datadir}/fish/vendor_completions.d/aiws.fish
 
 %files tui
 %{_prefix}/lib/aiws/src/aiws/tui
@@ -335,6 +403,11 @@ fi
 %files control-center
 %{_prefix}/lib/aiws/src/aiws/gui
 %{_datadir}/applications/aiws-control-center.desktop
+
+%files hands
+%doc docs/HANDS.md
+%{_prefix}/lib/aiws/src/aiws/hands
+%{_unitdir}/aiws-ydotoold@.service
 
 %files hyprland
 %license data/hypr/LICENSE.omarchy
