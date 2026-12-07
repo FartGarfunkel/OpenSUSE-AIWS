@@ -141,6 +141,18 @@ Item {
                 onClicked: root.cyclePower()
             }
             Chip {
+                readonly property bool on: !!full.s && !!full.s.perf && full.s.perf.on
+                text: on ? i18n("AI MAX ON") : i18n("AI MAX")
+                iconName: "speedometer-symbolic"
+                filled: on
+                tint: on ? root.pal.amber : root.pal.dim
+                clickable: true
+                tip: on ? i18n("AI Performance mode is on:\n%1\n\nClick to go back to normal settings.",
+                               (full.s.perf.notes || []).map(n => "• " + n).join("\n"))
+                        : i18n("Click for full speed for local AI: performance power profile, AI gets priority, models stay loaded, background maintenance paused. Memory limits stay on.")
+                onClicked: root.aiws("perf " + (on ? "off" : "on"))
+            }
+            Chip {
                 readonly property bool up: full.s && full.s.models.ollama_up
                 text: up ? i18n("OLLAMA ON") : i18n("OLLAMA OFF")
                 tint: up ? root.pal.teal : root.pal.faint

@@ -1,0 +1,19 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "OpenSUSE AIWS"
+            }
+        ],
+        "Category": "System Information",
+        "Description": "One click: everything at full speed for local AI, and back to normal",
+        "EnabledByDefault": true,
+        "Icon": "speedometer",
+        "Id": "org.opensuse.aiws.perf",
+        "License": "MIT",
+        "Name": "AI Performance",
+        "Version": "1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

@@ -33,9 +33,9 @@ STOCK_ICONS = ("", "start-here", "start-here-kde", "start-here-kde-plasma", "sta
                "distributor-logo", "distributor-logo-opensuse")
 
 SCRIPT = r"""
-var PLUGIN = %(plugin)s, SHORTCUT = %(shortcut)s, ICON = %(icon)s;
+var PLUGIN = %(plugin)s, PERF = %(perf)s, SHORTCUT = %(shortcut)s, ICON = %(icon)s;
 var LAUNCHERS = %(launchers)s, STOCK = %(stock)s;
-var out = {added: 0, panels: 0, icon: 0, shortcut: "", errors: []};
+var out = {added: 0, perf: 0, panels: 0, icon: 0, shortcut: "", errors: []};
 function norm(k) { return String(k || "").toLowerCase().split("+").sort().join("+"); }
 var ps = panels();
 var withTray = ps.filter(function (p) { return p.widgets("org.kde.plasma.systemtray").length > 0; });
@@ -47,6 +47,17 @@ targets.forEach(function (p) {
         var w = p.addWidget(PLUGIN);
         if (!w || !w.type) { out.errors.push("could not create " + PLUGIN); return; }
         out.added++;
+        var tray = p.widgets("org.kde.plasma.systemtray")[0];
+        if (tray && tray.index >= 0) w.index = tray.index;
+    } catch (e) { out.errors.push(String(e)); }
+});
+// the AI Performance toggle, right after the AIWS widget (one per panel)
+targets.forEach(function (p) {
+    try {
+        if (!PERF || p.widgets(PERF).length) return;
+        var w = p.addWidget(PERF);
+        if (!w || !w.type) { out.errors.push("could not create " + PERF); return; }
+        out.perf++;
         var tray = p.widgets("org.kde.plasma.systemtray")[0];
         if (tray && tray.index >= 0) w.index = tray.index;
     } catch (e) { out.errors.push(String(e)); }
@@ -85,9 +96,18 @@ def start_icon() -> str:
 
 def script() -> str:
     return SCRIPT % {
-        "plugin": json.dumps(PLUGIN), "shortcut": json.dumps(SHORTCUT), "icon": json.dumps(start_icon()),
+        "plugin": json.dumps(PLUGIN), "perf": json.dumps(PERF_PLUGIN if perf_installed() else ""),
+        "shortcut": json.dumps(SHORTCUT), "icon": json.dumps(start_icon()),
         "launchers": json.dumps(list(LAUNCHERS)), "stock": json.dumps(list(STOCK_ICONS)),
     }
+
+
+PERF_PLUGIN = "org.opensuse.aiws.perf"
+
+
+def perf_installed() -> bool:
+    return any((Path(d) / "plasma" / "plasmoids" / PERF_PLUGIN / "metadata.json").exists()
+               for d in ("/usr/share", str(Path.home() / ".local" / "share")))
 
 
 def widget_installed() -> bool:
@@ -117,6 +137,8 @@ def ensure_panel() -> list[str]:
     notes = []
     if res.get("added"):
         notes.append(f"AIWS widget added to {res['added']} panel(s)")
+    if res.get("perf"):
+        notes.append("AI Performance toggle added to the panel")
     if res.get("icon"):
         notes.append("start button uses the AIWS icon")
     if res.get("shortcut") == "set":

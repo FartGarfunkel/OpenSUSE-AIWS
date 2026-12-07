@@ -4,6 +4,7 @@
   vm/vmtype.py text 'some command'     type it (no Enter)
   vm/vmtype.py keys alt-spc ret        send key combos
   vm/vmtype.py hmp 'hostfwd_add tcp:127.0.0.1:2223-:22'
+  vm/vmtype.py click 1274 876 [W H]    left-click at screen pixel (screen 1600x900 by default)
 """
 import os
 import socket
@@ -56,5 +57,11 @@ if __name__ == "__main__":
         hmp([f"sendkey {key_for(c)}" for c in " ".join(args)])
     elif mode == "keys":
         hmp([f"sendkey {k}" for k in args])
+    elif mode == "click":
+        # usb-tablet is absolute: HMP mouse_move takes 0..0x7fff on both axes
+        x, y = int(args[0]), int(args[1])
+        w, h = (int(args[2]), int(args[3])) if len(args) >= 4 else (1600, 900)
+        ax, ay = x * 0x7FFF // w, y * 0x7FFF // h
+        hmp([f"mouse_move {ax} {ay}", "mouse_button 1", "mouse_button 0"])
     elif mode == "hmp":
         print(hmp(args))

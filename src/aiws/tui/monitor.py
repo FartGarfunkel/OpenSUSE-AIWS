@@ -2251,7 +2251,8 @@ class CorePane(Pane):
         gov = ex.get("gov") or st.get("power_profile") or "n/a"
         rows.append(T(("PSI ", TEXT), "mem ", (f"{s.psi_mem:.2f}" if s and s.psi_mem is not None else "n/a", VAL),
                       "  cpu ", (f"{s.psi_cpu:.2f}" if s and s.psi_cpu is not None else "n/a", SEC),
-                      "   gov ", (gov, TEXT)))
+                      "   gov ", (gov, TEXT),
+                      ("   AI MAX", WARN, True) if st.get("ai_performance") else ""))
         svc = T(("SVC ", TEXT))
         for name, state in ex.get("svc") or []:
             col = VAL if state == "active" else (HOT if state == "failed" else LBL)

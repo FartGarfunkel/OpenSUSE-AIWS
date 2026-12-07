@@ -2967,6 +2967,21 @@ class AppearancePage(Page):
         l.addLayout(row)
         self.lay.addWidget(c)
 
+        # -- AI Performance mode
+        pc, pl = card("AI Performance mode",
+                      "Everything at full speed for local AI. Switch it off for normal settings. "
+                      "Also in the taskbar (the speedometer) and as `aiws perf on|off`.")
+        self.sw_perf = ToggleSwitch(False)
+        self.sw_perf.toggled.connect(self._perf_toggled)
+        pl.addWidget(setting_row("Full speed for local AI",
+                                 "Performance power profile and turbo, AI gets priority over the desktop, models "
+                                 "stay loaded, background disk maintenance paused. Memory limits stay on, so the "
+                                 "desktop cannot freeze. Stays on after a reboot until you switch it off.",
+                                 self.sw_perf))
+        self.perf_notes = label("", "small", wrap=True)
+        pl.addWidget(self.perf_notes)
+        self.lay.addWidget(pc)
+
         # -- power
         self.power_card, l = card("Power", "power-profiles-daemon decides how hard the CPU and GPU may run.")
         self.power_now = badge("…")
@@ -3012,6 +3027,7 @@ class AppearancePage(Page):
         self._sync_desk_widgets()
         self.win.runner.run(Power.state, done=lambda st: gen == self._gen and self._power_done(st),
                             error=lambda e: self.power_card.hide())
+        self._perf_sync()
 
     def _preview_done(self, res) -> None:
         img, pal = res
@@ -3167,6 +3183,34 @@ class AppearancePage(Page):
             self.desk_note.setText(f"Failed: {e}")
 
         self.win.runner.run(self._desk_work("restart"), done=done, error=err)
+
+    # -- AI Performance mode
+    def _perf_sync(self) -> None:
+        from .. import perfmode
+        st = perfmode.status()
+        self.sw_perf.set_quiet(st["on"])
+        self.perf_notes.setText(("Active: " + " · ".join(st["notes"])) if st["on"] and st["notes"] else "")
+
+    def _perf_toggled(self, on: bool) -> None:
+        self.sw_perf.setEnabled(False)
+
+        def work() -> int:
+            return subprocess.run(aiws_cmd("perf", "on" if on else "off", "--json"),
+                                  capture_output=True, text=True, timeout=180).returncode
+
+        def done(rc: int) -> None:
+            self.sw_perf.setEnabled(True)
+            if rc != 0:
+                self.win.error("Could not switch AI Performance mode", f"aiws perf exited with {rc}")
+            else:
+                self.win.toast("AI Performance mode " + ("on" if on else "off"))
+            self._perf_sync()
+            self.refresh()
+
+        self.win.runner.run(work, done=done,
+                            error=lambda e: (self.sw_perf.setEnabled(True),
+                                             self.win.error("Could not switch AI Performance mode", e),
+                                             self._perf_sync()))
 
     # -- power
     def set_power(self, prof: str) -> None:

@@ -186,8 +186,15 @@ class PerfGovernor:
         self.idle_since = 0.0
 
     def tick(self, c: dict) -> dict:
+        from . import perfmode
+        if perfmode.is_on():
+            # AI Performance mode owns the power settings; (re)apply after boot
+            if not perfmode.SAVED.exists():
+                event("power", "AI Performance mode: " + "; ".join(perfmode.apply()))
+            self.saved, self.idle_since = None, 0.0
+            return {"ai_performance": True}
         if not c["auto_performance"] or not shutil.which("powerprofilesctl"):
-            return {}
+            return {"ai_performance": False}
         rc, cur = sh("powerprofilesctl", "get", timeout=5)
         busy = ollama_busy()
         if busy and on_ac() and cur != "performance" and self.saved is None:
@@ -390,10 +397,17 @@ def main(argv: list[str]) -> int:
         return boot_start(c)
     if cmd == "boot-ok":
         return boot_ok(c)
+    if cmd in ("perf-on", "perf-off"):
+        from . import perfmode
+        notes = perfmode.set_mode(cmd == "perf-on", by=os.environ.get("AIWS_BY", "root"))
+        event("power", ("AI Performance mode ON: " if cmd == "perf-on" else "AI Performance mode OFF: ")
+              + ("; ".join(notes) or "nothing to change"))
+        print(json.dumps({"on": cmd == "perf-on", "notes": notes}))
+        return 0
     if cmd == "health":
         print(json.dumps(Health().tick({**c, "health_every_s": 0}), indent=1))
         return 0
-    print("usage: aiws-core daemon|boot-start|boot-ok|health")
+    print("usage: aiws-core daemon|boot-start|boot-ok|health|perf-on|perf-off")
     return 2
 
 

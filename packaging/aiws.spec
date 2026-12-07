@@ -258,7 +258,7 @@ install -d %{buildroot}%{_datadir}/kwin/scripts
 cp -a data/kwin/aiws-desk %{buildroot}%{_datadir}/kwin/scripts/
 cp -a data/kwin/aiws-keys %{buildroot}%{_datadir}/kwin/scripts/
 install -d %{buildroot}%{_datadir}/plasma/plasmoids
-cp -a data/plasma/plasmoids/org.opensuse.aiws %{buildroot}%{_datadir}/plasma/plasmoids/
+cp -a data/plasma/plasmoids/org.opensuse.aiws data/plasma/plasmoids/org.opensuse.aiws.perf %{buildroot}%{_datadir}/plasma/plasmoids/
 install -Dm0644 data/branding/start-icon-256.png %{buildroot}%{_datadir}/icons/hicolor/256x256/apps/aiws-start.png
 install -d %{buildroot}%{_datadir}/wallpapers
 cp -aL data/wallpapers/AIWS %{buildroot}%{_datadir}/wallpapers/
@@ -380,6 +380,7 @@ fi
 %dir %{_datadir}/plasma
 %dir %{_datadir}/plasma/plasmoids
 %{_datadir}/plasma/plasmoids/org.opensuse.aiws
+%{_datadir}/plasma/plasmoids/org.opensuse.aiws.perf
 %{_datadir}/icons/hicolor/256x256/apps/aiws-start.png
 %dir %{_datadir}/wallpapers
 %{_datadir}/wallpapers/AIWS

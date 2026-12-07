@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import os
 import subprocess
 import sys
@@ -379,6 +380,43 @@ def cmd_power(a) -> int:
     util.die(f"could not set '{a.rest[0]}' (choices: max, balanced, eco)")
 
 
+def cmd_perf(a) -> int:
+    """AI Performance mode: everything at full speed for local AI, or back to normal."""
+    from . import perfmode
+    rest = [x for x in a.rest if x != "--json"]
+    as_json = "--json" in a.rest
+    sub = rest[0] if rest else "status"
+    if sub == "toggle":
+        sub = "off" if perfmode.is_on() else "on"
+    if sub in ("on", "off"):
+        on = sub == "on"
+        graphical = bool(os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY"))
+        if util.privileged("perf-mode", sub, gui=graphical and not sys.stdin.isatty(), check=False) != 0:
+            util.die("could not switch AI Performance mode (see the message above)")
+        # per-user part: the file indexer competes for disk and CPU
+        if shutil.which("balooctl6"):
+            subprocess.call(["balooctl6", "suspend" if on else "resume"],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        st = perfmode.status()
+        if not as_json:
+            util.say("AI Performance mode ON" if on else "AI Performance mode OFF: normal settings")
+            for n in st["notes"]:
+                print(f"  · {n}")
+        util.notify("AI Performance mode " + ("ON" if on else "OFF"),
+                    "Full speed for local AI. Memory limits stay on." if on else "Back to normal settings.",
+                    icon="power-profile-performance-symbolic" if on else "power-profile-balanced-symbolic")
+    elif sub != "status":
+        util.die("aiws perf [on|off|toggle|status] [--json]")
+    st = perfmode.status()
+    if as_json:
+        print(json.dumps(st))
+    elif sub == "status":
+        print(f"AI Performance mode: {'ON' if st['on'] else 'off'}")
+        for n in st["notes"]:
+            print(f"  · {n}")
+    return 0
+
+
 def cmd_apps(a) -> int:
     from . import apps
     rest = [x for x in a.rest if x != "--json"]
@@ -527,6 +565,8 @@ def main(argv: list[str] | None = None) -> int:
     s = sub("desk", cmd_desk, "pinned desktop shell + HUD: start|stop|restart|on|off")
     s.add_argument("rest", nargs=argparse.REMAINDER)
     s = sub("power", cmd_power, "power profile: max|balanced|eco (no arg: list)")
+    s.add_argument("rest", nargs=argparse.REMAINDER)
+    s = sub("perf", cmd_perf, "AI Performance mode: on|off|toggle|status [--json]", "performance")
     s.add_argument("rest", nargs=argparse.REMAINDER)
     sub("banner", lambda a: __import__("aiws.banner", fromlist=["main"]).main(), "the desktop-shell greeting")
     s = sub("setup", cmd_setup, "per-user first-run setup")

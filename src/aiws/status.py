@@ -248,6 +248,7 @@ def collect() -> dict:
         "power": {"profile": prof, "short": POWER_SHORT.get(prof, prof), "available": bool(prof),
                   "choices": [POWER_SHORT.get(x, x) for x in ("performance", "balanced", "power-saver")
                               if x in profs] or ([POWER_SHORT.get(prof, prof)] if prof else [])},
+        "perf": _perf(),
         "core": {
             "running": core_running, "ok": core_ok, "age_s": age,
             "psi_some": psi_some, "psi_full": float(st.get("psi_full", 0) or 0),
@@ -272,3 +273,11 @@ def collect() -> dict:
 def main_json() -> int:
     print(json.dumps(collect(), ensure_ascii=False))
     return 0
+
+
+def _perf() -> dict:
+    try:
+        from . import perfmode
+        return perfmode.status()
+    except Exception:  # noqa: BLE001 - status must always answer
+        return {"on": False, "applied": False, "since": None, "notes": []}
