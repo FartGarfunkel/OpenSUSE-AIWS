@@ -24,7 +24,7 @@ case "${1:-}" in
   --fresh) FRESH=1; shift ;;
 esac
 ISO=${1:-$(ls -t "$REPO"/iso/OpenSUSE-AIWS-*.iso 2>/dev/null | head -1)}
-pgrep -f 'mksquashfs|mksusecd|remaster-(dvd|live)\.sh' >/dev/null &&
+{ pgrep -x 'mksquashfs|mksusecd|rpmbuild' || pgrep -f '^(/usr)?/bin/bash /.*/iso/remaster-(dvd|live)\.sh'; } >/dev/null &&
   die "an ISO build is running. Wait for it to finish: running both at once can freeze this PC."
 avail=$(awk '/^MemAvailable/ {print int($2 / 1048576)}' /proc/meminfo)
 need=$(( ${MEM%G} + 3 ))
