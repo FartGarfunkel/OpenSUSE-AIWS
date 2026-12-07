@@ -77,6 +77,30 @@ polkit.addAdminRule(function (action, subject) {
 });
 EOF
   chmod 0644 "$POLKIT"
+  pam_unlock_rules
+}
+
+# Passwordless mode also covers the LOCAL lock screen and login screen: an
+# aiws-nopass member unlocks with an empty password (Enter). Only these
+# graphical services; sshd, su and sudo keep their own PAM stacks. The vendor
+# file in /usr/lib/pam.d is never touched: a marked override goes in /etc/pam.d
+# (an override someone else wrote is left alone).
+PAM_MARK="# AIWS passwordless mode (aiws-privileged); remove to restore the vendor file"
+pam_unlock_rules() {
+  local svc vendor etc
+  for svc in kde sddm gdm-password; do
+    vendor=/usr/lib/pam.d/$svc; etc=/etc/pam.d/$svc
+    [[ -f $vendor ]] || continue
+    [[ -e $etc ]] && ! grep -qxF "$PAM_MARK" "$etc" && continue
+    awk -v mark="$PAM_MARK" '
+      NR == 1 { print; print mark; next }
+      !done && $1 == "auth" && ($2 == "include" || $2 == "substack") && $3 == "common-auth" {
+        print "auth     sufficient     pam_succeed_if.so quiet user ingroup aiws-nopass"; done = 1 }
+      { print }
+      END { exit !done }' "$vendor" > "$etc.aiws-new" \
+      && chmod 0644 "$etc.aiws-new" && mv -f "$etc.aiws-new" "$etc" \
+      || rm -f "$etc.aiws-new"
+  done
 }
 
 set_sysconfig() {  # key value

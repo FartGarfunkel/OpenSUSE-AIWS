@@ -448,6 +448,11 @@ def cmd_setup(a) -> int:
                 util.say(f"keys: {item}")
         except Exception as e:  # noqa: BLE001 - shortcuts must never block setup
             util.warn(f"keys: {e}")
+    if graphical and security.is_passwordless():
+        # first boot turned passwordless mode on as root; the lock screen is per
+        # user: no automatic locking (Meta+L still locks, unlock is a click)
+        security.set_lockscreen(False)
+        util.say("passwordless: screen does not lock by itself")
     if graphical and settings.get("desktop.desk", True):
         from . import desk
         desk.enable(True)
