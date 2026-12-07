@@ -1,0 +1,455 @@
+"""aiws: one command for the AI side of OpenSUSE AIWS."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+
+from . import __version__, agents, desktop, hw, models, paths, security, settings, update, util
+
+G, T, D, B, R = util.GREEN, util.TEAL, util.DIM, util.BOLD, util.RESET
+
+
+# ---- status -------------------------------------------------------------------
+
+def cmd_status(_a) -> int:
+    print(f"{G}{B}OpenSUSE AIWS{R} {D}{__version__}{R}\n")
+    print(hw.summary())
+    st = security.status()
+    print(f"\n{B}Account{R}  {st['user']}  passwordless={'on' if st['passwordless'] else 'off'}"
+          f"  autologin={'on' if st['autologin'] else 'off'}  desktop={st['desktop']}")
+    d = agents.default_id()
+    inst = [a for a in agents.catalog() if a.installed]
+    print(f"{B}Agents{R}   default={d or '—'}  installed: {', '.join(a.id for a in inst) or 'none'}")
+    if models.ollama_up():
+        inst_m, run_m = models.installed(), models.running()
+        print(f"{B}Models{R}   Ollama {models.ollama_version()}  {len(inst_m)} installed, "
+              f"{len(run_m)} loaded{': ' + ', '.join(run_m) if run_m else ''}")
+    else:
+        print(f"{B}Models{R}   Ollama {'stopped' if models.ollama_installed() else 'not installed'}"
+              f"  (first `aiws models pull` sets it up)")
+    best = models.best_for_machine()
+    if best:
+        print(f"         best fit for this PC: {best.id} ({best.size_gb:.1f} GB)")
+    return 0
+
+
+# ---- agents -------------------------------------------------------------------
+
+AGENT_SUBS = {"list", "ls", "install", "add", "remove", "rm", "update", "default", "run",
+              "instructions", "skills", "local"}
+
+
+def cmd_agent(a) -> int:
+    rest = a.rest
+    if not rest or rest[0] not in AGENT_SUBS:
+        # `aiws agent [--window] [id] [prompt...]` = launch
+        aid = rest[0] if rest else None
+        prompt = " ".join(rest[1:]) or None
+        return agents.launch(aid, prompt, window=a.window)
+    sub, args = rest[0], rest[1:]
+    if sub in ("list", "ls"):
+        cat = agents.catalog()
+        vers = agents.versions(cat)
+        d = agents.default_id()
+        print(f"{B}{'':2}{'ID':14}{'NAME':22}{'VENDOR':15}{'VERSION':14}{R}")
+        for ag in cat:
+            star = f"{G}★{R} " if ag.id == d else "  "
+            v = vers.get(ag.id)
+            ver = f"{G}{v[:13]}{R}" if v else f"{D}not installed{R}"
+            print(f"{star}{ag.id:14}{ag.name:22}{ag.vendor:15}{ver}")
+        print(f"\n{D}aiws agent install <id> · aiws agent default <id> · aiws agent run [id]{R}")
+        return 0
+    if sub in ("install", "add"):
+        return max([agents.install(i) for i in args] or [util.die("which agent? aiws agent list")])
+    if sub in ("remove", "rm"):
+        return max([agents.remove(i) for i in args] or [1])
+    if sub == "update":
+        return agents.update(args or None)
+    if sub == "default":
+        if not args:
+            print(agents.default_id() or "(none)")
+            return 0
+        agents.set_default(args[0])
+        return 0
+    if sub == "run":
+        return agents.launch(args[0] if args else None, " ".join(args[1:]) or None, window=a.window)
+    if sub == "instructions":
+        agents.link_instructions(args or None)
+        if a.edit:
+            return subprocess.call([os.environ.get("EDITOR", "nano"), str(paths.AGENTS_MD)])
+        return 0
+    if sub == "skills":
+        agents.link_skills()
+        return 0
+    if sub == "local":
+        return cmd_agent_local(args, a.window)
+    return 1
+
+
+def cmd_agent_local(args: list[str], window: bool) -> int:
+    """Open a coding agent on a local model: aiws agent local [model] [agent]."""
+    models.ensure_ollama()
+    model = args[0] if args else None
+    if not model:
+        inst = [n for n in models.installed() if "embed" not in n]
+        best = models.best_for_machine()
+        model = (best.id if best and best.id in inst else (inst[0] if inst else None))
+        if not model:
+            util.die("no local model yet. Try: aiws models pull " + (best.id if best else "qwen3:4b"))
+    harness = args[1] if len(args) > 1 else "opencode"
+    models.sync_agents()
+    ol_help = util.capture(["ollama", "--help"])
+    if " launch" in ol_help and harness in ("claude", "codex", "opencode"):
+        argv = ["ollama", "launch", harness, "--model", model]
+    elif harness == "opencode":
+        ag = agents.get("opencode")
+        if not ag.installed:
+            agents.install("opencode")
+        argv = [agents.get("opencode").path, "--model", f"ollama/{model}"]
+    else:
+        util.die(f"{harness} on a local model needs `ollama launch` (Ollama ≥0.15); use opencode")
+    if window:
+        return desktop.open_terminal(argv, title=f"{harness} · {model}", app_id="aiws-agent")
+    os.execvp(argv[0], argv)
+
+
+# ---- models -------------------------------------------------------------------
+
+FIT = {"fits": f"{G}●{R}", "slow": f"{T}◐{R}", "tight": f"{util.YELLOW}●{R}",
+       "too-big": f"{util.RED}●{R}", "needs-gpu": f"{D}○{R}"}
+
+
+def cmd_models(a) -> int:
+    sub = a.rest[0] if a.rest else "list"
+    args = a.rest[1:]
+    if sub in ("list", "ls"):
+        sections, rows = models.rows()
+        only_installed = "--installed" in args
+        mach = hw.machine()
+        print(f"{D}{mach.cpu} · {mach.ram_gib:.0f} GiB RAM · accel={mach.accel} · "
+              f"budget ≈ {mach.model_budget_gib:.1f} GiB   "
+              f"{FIT['fits']} fits {FIT['slow']} fits but slow on CPU {FIT['tight']} tight "
+              f"{FIT['too-big']} too big {FIT['needs-gpu']} needs GPU{R}")
+        for sec in sections:
+            items = [m for m in rows if m.section == sec["id"] and (m.installed or not only_installed)]
+            if not items:
+                continue
+            print(f"\n{T}{B}{sec['title']}{R}")
+            for m in items:
+                state = f"{G}✔ installed{R}" if m.installed else ""
+                if m.running:
+                    state = f"{G}▶ running{R}"
+                rec = f" {G}★{R}" if m.recommended else ""
+                note = f" {D}{m.note}{R}" if m.note else ""
+                print(f"  {FIT.get(m.fit, ' ')} {m.id:40} {m.size_gb:6.1f} GB  {m.kind:7} {state}{rec}{note}")
+        print(f"\n{D}aiws models pull <id> · aiws models ui · any Ollama tag or hf.co/<user>/<repo> works{R}")
+        return 0
+    if sub == "ui":
+        return _tui("models", a.window)
+    if sub == "pull":
+        if not args:
+            util.die("what to pull? e.g. aiws models pull qwen3:4b")
+        for n in args:
+            models.pull(n)
+            if settings.get("desktop.hotkeys", True):
+                desktop.write_model_launcher(n)
+        models.sync_agents()
+        return 0
+    if sub in ("rm", "remove", "delete"):
+        for n in args:
+            models.delete(n)
+            util.say(f"removed {n}")
+        models.sync_agents()
+        return 0
+    if sub == "run":
+        if not args:
+            util.die("which model? aiws models run qwen3:4b")
+        if a.window:
+            return desktop.open_terminal(["ollama", "run", args[0]], title=args[0], app_id="aiws-chat")
+        return models.run_chat(args[0])
+    if sub == "stop":
+        for n in args or list(models.running()):
+            models.stop(n)
+            util.say(f"unloaded {n}")
+        return 0
+    if sub == "ps":
+        for n, info in models.running().items():
+            print(f"{n:40} {util.human_bytes(info.get('size', 0)):>10}  vram {util.human_bytes(info.get('size_vram', 0))}")
+        return 0
+    if sub == "import":
+        if not args:
+            util.die("aiws models import <file.gguf> [name]")
+        name = models.import_gguf(args[0], args[1] if len(args) > 1 else None)
+        util.say(f"imported as {name}")
+        models.sync_agents()
+        return 0
+    if sub == "search":
+        for r in models.hf_search(" ".join(args)):
+            print(f"  {r['id']:60} ↓{r['downloads']:>9,}  aiws models pull {r['pull']}")
+        return 0
+    if sub == "best":
+        b = models.best_for_machine()
+        print(b.id if b else "")
+        return 0
+    if sub == "strata":
+        return models.strata(args or ["launch"])
+    if sub == "sync":
+        models.sync_agents()
+        return 0
+    util.die(f"unknown: aiws models {sub}")
+
+
+# ---- the rest -----------------------------------------------------------------
+
+def _tui(which: str, window: bool) -> int:
+    if window:
+        return desktop.open_terminal([sys.argv[0], "monitor" if which == "monitor" else "models", *(
+            [] if which == "monitor" else ["ui"])], title=f"AIWS {which}", app_id=f"aiws-{which}")
+    try:
+        if which == "monitor":
+            from .tui.monitor import main
+        else:
+            from .tui.models_ui import main
+    except ImportError as e:
+        util.die(f"the {which} UI needs python3-textual ({e}). Install: zypper in python313-textual")
+    return main() or 0
+
+
+def cmd_monitor(a) -> int:
+    if a.hud:
+        os.environ["AIWS_MONITOR_HUD"] = "1"
+    return _tui("monitor", a.window)
+
+
+def cmd_update(a) -> int:
+    if a.window:
+        flags = " ".join(f for f, on in (("--agents-only", a.agents_only), ("--system-only", a.system_only)) if on)
+        return desktop.open_terminal(
+            ["sh", "-c", f"aiws update {flags}; echo; printf 'Press Enter to close'; read _"],
+            title="AIWS Update", app_id="aiws-update")
+    if a.check:
+        return update.check_and_notify()
+    return update.run(do_system=not a.agents_only, do_agents=not a.system_only, yes=a.yes,
+                      triggered=a.triggered)
+
+
+def cmd_security(a) -> int:
+    sub = a.rest[0] if a.rest else "status"
+    if sub == "status":
+        st = security.status()
+        if a.json:
+            print(json.dumps(st))
+        else:
+            for k, v in st.items():
+                print(f"  {k:24} {v}")
+        return 0
+    if sub == "password" and len(a.rest) > 1 and a.rest[1] in ("on", "off"):
+        # "password off" = passwordless mode on
+        security.set_passwordless(a.rest[1] == "off", autologin=not a.keep_login,
+                                  lockscreen=not a.keep_login)
+        return 0
+    util.die("aiws security status | aiws security password on|off [--keep-login]")
+
+
+def cmd_settings(a) -> int:
+    sub = a.rest[0] if a.rest else "list"
+    if sub == "list":
+        print(json.dumps(settings.load(), indent=2))
+    elif sub == "get" and len(a.rest) > 1:
+        v = settings.get(a.rest[1])
+        print(json.dumps(v) if not isinstance(v, str) else v)
+    elif sub == "set" and len(a.rest) > 2:
+        settings.set(a.rest[1], " ".join(a.rest[2:]), raw=True)
+    elif sub == "reset" and len(a.rest) > 1:
+        settings.reset(a.rest[1])
+    elif sub == "edit":
+        paths.CONFIG.mkdir(parents=True, exist_ok=True)
+        if not paths.USER_SETTINGS.exists():
+            settings.save_user({})
+        return subprocess.call([os.environ.get("EDITOR", "nano"), str(paths.USER_SETTINGS)])
+    else:
+        util.die("aiws settings list|get KEY|set KEY VALUE|reset KEY|edit")
+    return 0
+
+
+def cmd_control(_a) -> int:
+    try:
+        from .gui.control_center import main
+    except ImportError as e:
+        util.die(f"Control Center needs python3-PySide6 ({e}). Install: zypper in python313-PySide6")
+    return main()
+
+
+def cmd_console(_a) -> int:
+    """Drop-down style agent console: default agent in its own terminal window."""
+    argv = agents.command_line(None)
+    return desktop.open_terminal(argv, cwd=agents._start_dir(), title="AIWS Console", app_id="aiws-console")
+
+
+def cmd_desktop(a) -> int:
+    sub = a.rest[0] if a.rest else "info"
+    if sub == "hotkeys":
+        for n in desktop.install_hotkeys():
+            util.say(n)
+        util.say(f"hotkeys registered for {desktop.current()}")
+    else:
+        print(f"desktop={desktop.current()} terminal={desktop.terminal()}")
+    return 0
+
+
+def cmd_doctor(a) -> int:
+    from . import doctor
+    if a.agent:
+        return doctor.run("agent", window=a.window)
+    if a.local is not None:
+        return doctor.run("local", model=a.local or None)
+    return doctor.run("print")
+
+
+def cmd_core(a) -> int:
+    from . import doctor
+    sub = a.rest[0] if a.rest else "status"
+    if sub == "status":
+        return doctor.status()
+    if sub == "watch":
+        return doctor.watch()
+    if sub == "events":
+        for e in doctor.core_events(100):
+            print(json.dumps(e))
+        return 0
+    util.die("aiws core status|watch|events")
+
+
+def cmd_theme(a) -> int:
+    from . import theme
+    sub = a.rest[0] if a.rest else "apply"
+    if sub == "apply":
+        for item in theme.apply(a.rest[1:] or None):
+            util.say(item)
+        return 0
+    if sub == "wallpaper":
+        p = theme.make_wallpaper(theme.palette())
+        print(p)
+        return 0
+    util.die("aiws theme apply [wallpaper|desktop|terminals|btop] | aiws theme wallpaper")
+
+
+def cmd_desk(a) -> int:
+    from . import desk
+    sub = a.rest[0] if a.rest else "start"
+    return {"start": desk.start, "stop": desk.stop,
+            "restart": lambda: desk.stop() or desk.start(),
+            "on": lambda: desk.enable(True), "off": lambda: desk.enable(False)}.get(
+        sub, lambda: util.die("aiws desk start|stop|restart|on|off"))()
+
+
+def cmd_power(a) -> int:
+    import shutil as _sh
+    if not _sh.which("powerprofilesctl"):
+        util.die("power-profiles-daemon is not installed")
+    if not a.rest:
+        return subprocess.call(["powerprofilesctl", "list"])
+    prof = {"max": "performance", "perf": "performance", "balanced": "balanced",
+            "eco": "power-saver", "saver": "power-saver"}.get(a.rest[0], a.rest[0])
+    rc = subprocess.call(["powerprofilesctl", "set", prof])
+    if rc == 0:
+        util.say(f"power profile: {prof}")
+    return rc
+
+
+def cmd_setup(a) -> int:
+    """First-run per-user setup (also run by the installer for each user)."""
+    paths.ensure_user_dirs()
+    marker = paths.STATE / "setup-done"
+    if a.once and marker.exists():
+        return 0
+    marker.touch()
+    agents.link_instructions(quiet=True)
+    agents.link_skills(quiet=True)
+    graphical = bool(os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY"))
+    if settings.get("desktop.hotkeys", True) and graphical:
+        for n in desktop.install_hotkeys():
+            util.say(n)
+    if graphical and settings.get("theme.apply_on_setup", True):
+        from . import theme
+        try:
+            for item in theme.apply():
+                util.say(f"theme: {item}")
+        except Exception as e:  # noqa: BLE001 - theming must never block setup
+            util.warn(f"theme: {e}")
+    if graphical and settings.get("desktop.desk", True):
+        from . import desk
+        desk.enable(True)
+    if subprocess.call(["systemctl", "--user", "enable", "--now", "aiws-agents-update.timer",
+                        "aiws-update-check.timer"], stderr=subprocess.DEVNULL) != 0:
+        util.warn("could not enable the AIWS user timers (are the unit files installed?)")
+    util.say("AIWS user setup done. Next: aiws agent list · aiws models list · aiws control")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(prog="aiws", description="OpenSUSE AIWS: agents, local models, updates, security.")
+    p.add_argument("--version", action="version", version=f"aiws {__version__}")
+    sp = p.add_subparsers(dest="cmd")
+
+    def sub(name, fn, help_, *aliases):
+        s = sp.add_parser(name, help=help_, aliases=list(aliases))
+        s.set_defaults(fn=fn)
+        return s
+
+    sub("status", cmd_status, "machine, agents, models, account at a glance", "st")
+    sub("hw", lambda a: print(hw.summary()) or 0, "hardware and what it can run")
+    s = sub("agent", cmd_agent, "coding agents: list|install|remove|update|default|run|instructions|skills|local", "agents")
+    s.add_argument("--window", "-w", action="store_true", help="open in a new terminal window")
+    s.add_argument("--edit", action="store_true", help="with 'instructions': open AGENTS.md in $EDITOR")
+    s.add_argument("rest", nargs=argparse.REMAINDER)
+    s = sub("models", cmd_models, "local models: list|ui|pull|rm|run|stop|ps|import|search|best|strata", "model", "m")
+    s.add_argument("--window", "-w", action="store_true")
+    s.add_argument("rest", nargs=argparse.REMAINDER)
+    s = sub("update", cmd_update, "update Tumbleweed + agents + models (alias: up)", "up")
+    s.add_argument("-y", "--yes", action="store_true", help="non-interactive zypper dup")
+    s.add_argument("--agents-only", action="store_true")
+    s.add_argument("--system-only", action="store_true")
+    s.add_argument("--check", action="store_true", help="count pending system updates and notify")
+    s.add_argument("--window", "-w", action="store_true", help="run in a new terminal window")
+    s.add_argument("--triggered", action="store_true", help=argparse.SUPPRESS)
+    s = sub("security", cmd_security, "passwordless mode: status | password on|off", "account")
+    s.add_argument("--keep-login", action="store_true", help="don't touch autologin / lock screen")
+    s.add_argument("--json", action="store_true")
+    s.add_argument("rest", nargs=argparse.REMAINDER)
+    s = sub("settings", cmd_settings, "list|get|set|reset|edit settings", "config")
+    s.add_argument("rest", nargs=argparse.REMAINDER)
+    s = sub("monitor", cmd_monitor, "live system + AI monitor", "top")
+    s.add_argument("--window", "-w", action="store_true")
+    s.add_argument("--hud", action="store_true", help="narrow sidebar layout (used by the desk)")
+    sub("control", cmd_control, "open the AIWS Control Center (settings app)", "settings-gui", "cc")
+    sub("console", cmd_console, "open the agent console window")
+    s = sub("desktop", cmd_desktop, "desktop integration: info | hotkeys")
+    s.add_argument("rest", nargs=argparse.REMAINDER)
+    s = sub("doctor", cmd_doctor, "diagnose problems: report | --agent | --local [model]")
+    s.add_argument("--agent", action="store_true", help="hand the report to your default agent")
+    s.add_argument("--local", nargs="?", const="", default=None, metavar="MODEL", help="offline summary by a local model")
+    s.add_argument("--window", "-w", action="store_true")
+    s = sub("core", cmd_core, "AIWS Core (self-healing): status | watch | events")
+    s.add_argument("rest", nargs=argparse.REMAINDER)
+    s = sub("theme", cmd_theme, "AIWS Geeko theme: apply [targets] | wallpaper")
+    s.add_argument("rest", nargs=argparse.REMAINDER)
+    s = sub("desk", cmd_desk, "pinned desktop shell + HUD: start|stop|restart|on|off")
+    s.add_argument("rest", nargs=argparse.REMAINDER)
+    s = sub("power", cmd_power, "power profile: max|balanced|eco (no arg: list)")
+    s.add_argument("rest", nargs=argparse.REMAINDER)
+    sub("banner", lambda a: __import__("aiws.banner", fromlist=["main"]).main(), "the desktop-shell greeting")
+    s = sub("setup", cmd_setup, "per-user first-run setup")
+    s.add_argument("--once", action="store_true", help="skip if it already ran for this user")
+
+    a = p.parse_args(argv)
+    if not getattr(a, "fn", None):
+        return cmd_status(a)
+    try:
+        return a.fn(a) or 0
+    except KeyboardInterrupt:
+        print()
+        return 130

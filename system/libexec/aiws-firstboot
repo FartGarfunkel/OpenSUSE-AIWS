@@ -1,0 +1,26 @@
+#!/bin/bash
+# First boot of a fresh AIWS install: apply the default account mode to the
+# user(s) the installer created, before the login screen starts.
+# Policy: /etc/aiws/firstboot.conf (PASSWORDLESS=yes|no, AUTOLOGIN=yes|no).
+set -u
+MARKER=/var/lib/aiws/firstboot-done
+[[ -e $MARKER ]] && exit 0
+PASSWORDLESS=yes
+AUTOLOGIN=yes
+[[ -r /etc/aiws/firstboot.conf ]] && . /etc/aiws/firstboot.conf
+HELPER=/usr/libexec/aiws/aiws-privileged
+
+first=""
+while IFS=: read -r name _ uid _ _ _ shell; do
+  (( uid >= 1000 && uid < 60000 )) || continue
+  [[ $shell == */nologin || $shell == */false ]] && continue
+  [[ -z $first ]] && first=$name
+  if [[ $PASSWORDLESS == yes ]]; then
+    "$HELPER" nopass-enable "$name" || true
+  fi
+done < <(getent passwd | sort -t: -k3 -n)
+
+if [[ $PASSWORDLESS == yes && $AUTOLOGIN == yes && -n $first ]]; then
+  "$HELPER" autologin-enable "$first" || true
+fi
+mkdir -p "$(dirname "$MARKER")" && touch "$MARKER"

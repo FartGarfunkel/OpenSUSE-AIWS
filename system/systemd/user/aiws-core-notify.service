@@ -1,0 +1,12 @@
+[Unit]
+Description=AIWS Core notifications (click to diagnose with your agent)
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/aiws core watch
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=graphical-session.target

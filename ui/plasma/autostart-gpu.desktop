@@ -1,7 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=AIWS GPU HUD
-Exec=kitty --class aiws-gpu --title "[2] GPU COMPUTE (nvidia-smi / nvtop | PL UNLOCKED)" --config /etc/xdg/kitty/hud.conf -e /usr/local/bin/aiws-hud gpu
-X-KDE-autostart-after=panel
-X-KDE-startup-notify=false
-OnlyShowIn=KDE;

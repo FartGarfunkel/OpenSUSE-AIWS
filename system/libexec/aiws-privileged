@@ -1,0 +1,175 @@
+#!/bin/bash
+# aiws-privileged: the ONLY thing in AIWS that runs as root.
+#
+# Called through sudo (passwordless mode) or pkexec (password mode, polkit
+# action org.opensuse.aiws.privileged). Every action is a fixed, whitelisted
+# operation; user-supplied values are validated before use. Keep it small so
+# it can be read in one sitting.
+set -euo pipefail
+umask 022
+
+die() { echo "aiws-privileged: $*" >&2; exit 1; }
+[[ $EUID -eq 0 ]] || die "must run as root"
+
+GROUP=aiws-nopass        # never asked for a password
+ADMIN_GROUP=aiws-admin   # password mode: asked for their OWN password, not root's
+SUDOERS=/etc/sudoers.d/50-aiws-nopass
+POLKIT=/etc/polkit-1/rules.d/40-aiws-nopass.rules
+DMCONF=/etc/sysconfig/displaymanager
+SHELLRC=/etc/bash.bashrc.local
+AIWS_HOME=${AIWS_HOME:-/usr/lib/aiws}
+[[ -d $AIWS_HOME/system ]] || AIWS_HOME=$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)
+
+# The user who asked: sudo sets SUDO_USER, pkexec sets PKEXEC_UID.
+caller() {
+  if [[ -n ${SUDO_USER:-} ]]; then echo "$SUDO_USER"
+  elif [[ -n ${PKEXEC_UID:-} ]]; then id -nu "$PKEXEC_UID"
+  else echo root; fi
+}
+
+valid_user() {
+  [[ $1 =~ ^[a-z_][a-z0-9_.-]{0,31}$ ]] && id "$1" &>/dev/null && (( $(id -u "$1") >= 1000 )) \
+    || die "not a regular user: $1"
+}
+
+# Only the caller may change their own account, unless root is calling.
+target_user() {
+  local u=${1:-$(caller)}
+  valid_user "$u"
+  local c; c=$(caller)
+  [[ $c == root || $c == "$u" ]] || die "$c may not change settings for $u"
+  echo "$u"
+}
+
+install_nopass_files() {
+  getent group "$GROUP" >/dev/null || groupadd -r "$GROUP"
+  getent group "$ADMIN_GROUP" >/dev/null || groupadd -r "$ADMIN_GROUP"
+  local tmp; tmp=$(mktemp)
+  cat >"$tmp" <<'EOF'
+# AIWS admin modes. Toggle per user: `aiws security password on|off` or
+# Control Center > Account. Managed by aiws-privileged; edits are replaced.
+#   aiws-nopass: never asked for a password.
+#   aiws-admin:  asked for their own password (instead of root's, the
+#                Tumbleweed default), so turning passwords back on is safe.
+Defaults:%aiws-nopass, %aiws-admin !targetpw, !rootpw, !runaspw, !lecture
+%aiws-admin  ALL=(ALL:ALL) ALL
+%aiws-nopass ALL=(ALL:ALL) NOPASSWD: ALL
+EOF
+  visudo -cqf "$tmp" || { rm -f "$tmp"; die "sudoers drop-in failed validation"; }
+  install -d -m 0750 /etc/sudoers.d
+  install -m 0440 "$tmp" "$SUDOERS"; rm -f "$tmp"
+
+  install -d -m 0750 /etc/polkit-1/rules.d
+  cat >"$POLKIT" <<'EOF'
+// AIWS passwordless mode: no admin password dialogs for aiws-nopass members
+// sitting at the machine. Remote (SSH) polkit requests keep the distro policy.
+polkit.addRule(function (action, subject) {
+    if (subject.isInGroup("aiws-nopass") && subject.local && subject.active) {
+        return polkit.Result.YES;
+    }
+});
+// Password mode: admin dialogs ask for the user's own password.
+polkit.addAdminRule(function (action, subject) {
+    if (subject.isInGroup("aiws-admin")) {
+        return ["unix-user:" + subject.user];
+    }
+    return null;
+});
+EOF
+  chmod 0644 "$POLKIT"
+}
+
+set_sysconfig() {  # key value
+  local key=$1 val=$2
+  [[ -f $DMCONF ]] || { echo "$key=\"$val\"" >"$DMCONF"; return; }
+  if grep -q "^$key=" "$DMCONF"; then
+    sed -i "s|^$key=.*|$key=\"$val\"|" "$DMCONF"
+  else
+    echo "$key=\"$val\"" >>"$DMCONF"
+  fi
+}
+
+gdm_autologin() {  # user|"" ; GNOME's display manager keeps its own file
+  local f=/etc/gdm/custom.conf
+  [[ -d /etc/gdm ]] || return 0
+  [[ -f $f ]] || printf '[daemon]\n' >"$f"
+  sed -i '/^AutomaticLogin/d' "$f"
+  if [[ -n $1 ]]; then
+    sed -i "/^\[daemon\]/a AutomaticLoginEnable=True\nAutomaticLogin=$1" "$f"
+  fi
+}
+
+shell_hook() {  # install|remove the root-command shims for interactive shells
+  local begin="# >>> aiws >>>" end="# <<< aiws <<<"
+  [[ -f $SHELLRC ]] && sed -i "/^$begin\$/,/^$end\$/d" "$SHELLRC"
+  if [[ $1 == install ]]; then
+    printf '%s\n[ -r %s/data/shell/aiws.bash ] && . %s/data/shell/aiws.bash\n%s\n' \
+      "$begin" "$AIWS_HOME" "$AIWS_HOME" "$end" >>"$SHELLRC"
+  fi
+}
+
+action=${1:-}; shift || true
+case "$action" in
+  nopass-enable)
+    u=$(target_user "${1:-}")
+    install_nopass_files
+    usermod -aG "$GROUP" "$u"
+    gpasswd -d "$u" "$ADMIN_GROUP" &>/dev/null || true
+    shell_hook install
+    echo "passwordless mode ON for $u"
+    ;;
+  nopass-disable)
+    u=$(target_user "${1:-}")
+    # Refuse to lock the user out: they need a usable password of their own.
+    st=$(passwd -S "$u" 2>/dev/null | awk '{print $2}')
+    [[ $st == P || $st == PS ]] || die "$u has no usable password yet. Set one first with: passwd"
+    install_nopass_files
+    usermod -aG "$ADMIN_GROUP" "$u"
+    gpasswd -d "$u" "$GROUP" &>/dev/null || true
+    echo "passwordless mode OFF for $u (sudo and admin dialogs now ask for $u's own password)"
+    ;;
+  autologin-enable)
+    u=$(target_user "${1:-}")
+    set_sysconfig DISPLAYMANAGER_AUTOLOGIN "$u"
+    set_sysconfig DISPLAYMANAGER_PASSWORD_LESS_LOGIN "yes"
+    gdm_autologin "$u"
+    echo "automatic login ON for $u (takes effect next boot)"
+    ;;
+  autologin-disable)
+    set_sysconfig DISPLAYMANAGER_AUTOLOGIN ""
+    set_sysconfig DISPLAYMANAGER_PASSWORD_LESS_LOGIN "no"
+    gdm_autologin ""
+    echo "automatic login OFF (takes effect next boot)"
+    ;;
+  status)
+    u=$(target_user "${1:-}")
+    al=$(sed -n 's/^DISPLAYMANAGER_AUTOLOGIN="\(.*\)"/\1/p' "$DMCONF" 2>/dev/null || true)
+    st=$(passwd -S "$u" 2>/dev/null | awk '{print $2}')
+    printf '{"user":"%s","nopass":%s,"has_password":%s,"sudoers":%s,"polkit":%s,"autologin":"%s"}\n' "$u" \
+      "$(id -nG "$u" | tr ' ' '\n' | grep -qx "$GROUP" && echo true || echo false)" \
+      "$([[ $st == P || $st == PS ]] && echo true || echo false)" \
+      "$([[ -f $SUDOERS ]] && echo true || echo false)" \
+      "$([[ -f $POLKIT ]] && echo true || echo false)" "$al"
+    ;;
+  ollama-install)
+    rpm -q ollama &>/dev/null || zypper -n --quiet install --no-recommends ollama
+    ;;
+  ollama-enable)
+    install -d /etc/systemd/system/ollama.service.d
+    cp "$AIWS_HOME/system/systemd/ollama-aiws.conf" /etc/systemd/system/ollama.service.d/50-aiws.conf
+    systemctl daemon-reload
+    systemctl enable --now ollama.service
+    ;;
+  pkg-install)
+    (( $# )) || die "no packages given"
+    for p in "$@"; do [[ $p =~ ^[A-Za-z0-9][A-Za-z0-9._+-]*$ ]] || die "bad package name: $p"; done
+    zypper -n --quiet install --no-recommends "$@"
+    ;;
+  system-update)
+    zypper -n refresh
+    zypper -n dup --no-allow-vendor-change --auto-agree-with-licenses
+    ;;
+  *)
+    die "unknown action '$action'. Actions: nopass-enable|nopass-disable|autologin-enable|autologin-disable|status|ollama-install|ollama-enable|pkg-install|system-update"
+    ;;
+esac

@@ -1,0 +1,8 @@
+[aiws]
+name=OpenSUSE AIWS
+enabled=1
+autorefresh=1
+baseurl=https://download.opensuse.org/repositories/home:/FartGarfunkel:/AIWS/openSUSE_Tumbleweed/
+type=rpm-md
+gpgcheck=1
+gpgkey=https://download.opensuse.org/repositories/home:/FartGarfunkel:/AIWS/openSUSE_Tumbleweed/repodata/repomd.xml.key

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=AI Agent Console
+GenericName=Agent Console
+Comment=Agent console window (Meta+`)
+Exec=aiws console
+Icon=aiws
+Terminal=false
+Categories=Development;
+Keywords=ai;agent;quake;console;
+StartupWMClass=aiws-console

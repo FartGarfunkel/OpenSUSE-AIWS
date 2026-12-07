@@ -1,0 +1,11 @@
+[Unit]
+Description=AIWS Core: confirm this snapshot boots to a working desktop
+After=graphical.target display-manager.service display-manager-legacy.service
+
+[Service]
+Type=oneshot
+ExecStartPre=/usr/bin/sleep 45
+ExecStart=/usr/libexec/aiws/aiws-core boot-ok
+
+[Install]
+WantedBy=graphical.target

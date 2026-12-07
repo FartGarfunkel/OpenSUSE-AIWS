@@ -1,0 +1,13 @@
+[Unit]
+Description=AIWS first boot: default account mode for installed users
+ConditionPathExists=!/var/lib/aiws/firstboot-done
+After=local-fs.target systemd-sysusers.service
+Before=display-manager.service display-manager-legacy.service systemd-user-sessions.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/aiws/aiws-firstboot
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,17 @@
+[Unit]
+Description=AIWS Core: memory guard, AI-aware performance, self-healing
+Documentation=https://github.com/FartGarfunkel/OpenSUSE-AIWS
+After=local-fs.target network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/libexec/aiws/aiws-core daemon
+Restart=always
+RestartSec=5
+Nice=-5
+# keep the guard alive when memory is tight
+OOMScoreAdjust=-900
+MemoryMax=200M
+
+[Install]
+WantedBy=multi-user.target

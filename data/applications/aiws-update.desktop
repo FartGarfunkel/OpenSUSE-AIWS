@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Update Everything
+GenericName=System Update
+Comment=Update Tumbleweed, coding agents and local models
+Exec=aiws update --window
+Icon=aiws
+Terminal=false
+Categories=System;
+Keywords=update;upgrade;zypper;dup;
+StartupWMClass=aiws-update

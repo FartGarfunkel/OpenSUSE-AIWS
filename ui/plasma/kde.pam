@@ -1,6 +1,0 @@
-#%PAM-1.0
-# Lock screen: honor a password if the user set one (`passwd`). No skip.
-auth     include        common-auth
-account  include        common-account
-password include        common-password
-session  include        common-session

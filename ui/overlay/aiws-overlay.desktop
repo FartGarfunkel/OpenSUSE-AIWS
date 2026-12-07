@@ -1,7 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=AIWS Overlay
-Exec=/usr/local/bin/aiws-overlay-launch
-X-KDE-autostart-after=panel
-X-KDE-startup-notify=false
-OnlyShowIn=KDE;

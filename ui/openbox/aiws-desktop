@@ -1,7 +1,0 @@
-#!/bin/bash
-# AIWS X11 desktop for QEMU VNC: Openbox + xfce4-panel + kitty/btop.
-export GTK_THEME=Greybird-geeko-dark
-export QT_QPA_PLATFORM=xcb
-export XDG_SESSION_TYPE=x11
-export XDG_CURRENT_DESKTOP=XFCE
-exec openbox-session

@@ -1,7 +1,0 @@
-#!/bin/sh
-# Session: wallpaper, left terminal (fish+fastfetch), right btop. Matches the hybrid mock.
-export XDG_SESSION_TYPE=x11
-xrdb -merge ~/.Xresources 2>/dev/null || true
-xsetroot -solid '#0b0e0c'
-[ -f ~/.config/openbox/autostart ] && sh ~/.config/openbox/autostart &
-exec openbox-session

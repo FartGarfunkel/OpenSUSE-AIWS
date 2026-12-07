@@ -1,0 +1,14 @@
+[Unit]
+Description=AIWS Core: boot counter and automatic rollback of a broken update
+DefaultDependencies=no
+After=local-fs.target
+Before=display-manager.service display-manager-legacy.service sysinit.target
+ConditionPathIsReadWrite=/
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/aiws/aiws-core boot-start
+RemainAfterExit=yes
+
+[Install]
+WantedBy=sysinit.target

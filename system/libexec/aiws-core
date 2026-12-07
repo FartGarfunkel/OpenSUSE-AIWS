@@ -1,0 +1,4 @@
+#!/bin/sh
+AIWS_HOME=${AIWS_HOME:-/usr/lib/aiws}
+export PYTHONPATH="$AIWS_HOME/src"
+exec python3 -I -c "import sys; sys.path.insert(0, \"$AIWS_HOME/src\"); from aiws.core import main; sys.exit(main(sys.argv[1:]))" "$@"

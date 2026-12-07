@@ -1,0 +1,7 @@
+[Unit]
+Description=AIWS: notify about pending Tumbleweed updates
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/aiws update --check
+Nice=10

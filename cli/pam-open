@@ -1,8 +1,0 @@
-#%PAM-1.0
-# Passwordless auth for local uid>=1000. Used by su / sudo / pkexec.
-auth     sufficient     pam_succeed_if.so use_uid uid >= 1000 quiet
-auth     sufficient     pam_rootok.so
-auth     include        common-auth
-account  include        common-account
-password include        common-password
-session  include        common-session

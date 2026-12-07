@@ -1,61 +1,10 @@
-# Lab VM — never commit disks or host keys
-vm/*.qcow2
-vm/*.iso
-vm/*.pid
-vm/*.ppm
-vm/ovmf-vars.bin
-vm/qemu.pid
-vm/logs/
-vm/ssh/id_*
-vm/ssh/*.pem
-vm/desktop.png
-assets/desktop-live.png
-
-# KIWI / QEMU output
-out/
-kiwi/root/
-kiwi/cli/
-kiwi/ui/
-kiwi/watchdog/
-kiwi/docs/
-kiwi/scripts/
-kiwi/assets/
-kiwi/vendor/
+__pycache__/
+*.pyc
+iso/build/
 *.iso
 *.qcow2
-*.img
-*.part
-
-# Huge upstream clones (use scripts/clone-repos.sh)
-vendor/kernel/
-vendor/kernel-source/
-vendor/isos/
-vendor/venv-vnc/
-vendor/kiwi-examples/
-vendor/kiwi-descriptions/
-vendor/noVNC/
-vendor/Strata/
-
-# Python
-__pycache__/
-*.py[cod]
-.venv/
-*.egg-info/
-
-# HTML mocks (visual spec, not the OS)
-opensuse-*.html
-ui/desktop.html
-
-# Editor / OS
-.DS_Store
-*~
-*.swp
-.idea/
-.vscode/
-
-# Secrets
-*.key
-.env
-keys.d/
-**/huggingface/token
-**/.cache/huggingface/
+/dist/
+vm/images/
+vm/run/
+vm/.tools/
+vm/ssh/

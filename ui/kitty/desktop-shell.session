@@ -1,6 +1,0 @@
-# Desktop Shell: agent CLI left; Strata Monitor top-right; AIWS Core below it.
-# --hold keeps a pane if fish/monitor exits so closing one side does not collapse the layout.
-layout splits
-launch --cwd current --title "Desktop Shell" --hold /usr/bin/fish
-launch --location=vsplit --cwd current --title "Strata Monitor" --hold /usr/local/bin/aiws-strata-monitor
-launch --location=hsplit --bias=38 --cwd current --title "AIWS Core" --hold /usr/local/bin/aiws-core-monitor

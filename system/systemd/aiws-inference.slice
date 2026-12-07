@@ -1,0 +1,9 @@
+[Unit]
+Description=AIWS: local AI inference (bounded so the desktop always stays responsive)
+Before=slices.target
+
+[Slice]
+MemoryHigh=85%
+MemoryMax=92%
+CPUWeight=40
+IOWeight=40

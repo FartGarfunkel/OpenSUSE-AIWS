@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=AI Agent
+GenericName=Coding Agent
+Comment=Open your default coding agent
+Exec=aiws agent --window
+Icon=aiws
+Terminal=false
+Categories=Development;
+Keywords=ai;agent;claude;codex;opencode;grok;
+StartupWMClass=aiws-agent

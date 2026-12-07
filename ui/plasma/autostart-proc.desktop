@@ -1,7 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=AIWS PROC HUD
-Exec=kitty --class aiws-proc --title "[3] MEM / I/O & TOP PROCESSES (htop | ROOT AI)" --config /etc/xdg/kitty/hud.conf -e /usr/local/bin/aiws-hud proc
-X-KDE-autostart-after=panel
-X-KDE-startup-notify=false
-OnlyShowIn=KDE;

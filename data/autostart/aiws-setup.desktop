@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=AIWS first-login setup
+Comment=Links agent instructions and skills, registers hotkeys, enables update timers
+Exec=aiws setup --once
+Icon=aiws
+NoDisplay=true
+X-GNOME-Autostart-Phase=Applications
+X-KDE-autostart-phase=2
+X-AIWS=true

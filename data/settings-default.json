@@ -1,0 +1,45 @@
+{
+  "agents": {
+    "default": "",
+    "unattended": true,
+    "auto_update": true,
+    "start_dir": "~/Work"
+  },
+  "models": {
+    "ollama_host": "http://127.0.0.1:11434",
+    "gguf_dir": "~/.local/share/aiws/models",
+    "show_uncensored": true,
+    "keep_alive": "10m"
+  },
+  "updates": {
+    "agents_on_zypper": true,
+    "agents_daily": true,
+    "flatpak": true,
+    "ollama_models": false,
+    "system": "notify",
+    "notify": true
+  },
+  "desktop": {
+    "terminal": "auto",
+    "hotkeys": true,
+    "hotkey_agent": "Meta+Ctrl+Shift+A",
+    "hotkey_console": "Meta+`",
+    "hotkey_monitor": "Meta+Ctrl+M",
+    "hotkey_models": "Meta+Ctrl+L",
+    "hotkey_control": "Meta+Ctrl+X",
+    "desk": true,
+    "desk_shell": "shell",
+    "desk_hud": true,
+    "desk_ratio": 0.68,
+    "desk_gap": 12
+  },
+  "theme": {
+    "name": "aiws-geeko",
+    "apply_on_setup": true
+  },
+  "monitor": {
+    "refresh_seconds": 1.0,
+    "history_seconds": 120,
+    "show_ai": true
+  }
+}

@@ -1,0 +1,145 @@
+"""One update for everything: Tumbleweed, Flatpaks, coding agents, Strata,
+local models.
+
+`aiws update` runs it all. A plain `zypper dup` (or YaST/Discover) also
+pulls the AI side along: the libzypp commit plugin starts the per-user
+aiws-agents-update service when a package transaction finishes. A daily user
+timer catches agent releases between Tumbleweed snapshots.
+"""
+from __future__ import annotations
+
+import contextlib
+import fcntl
+import os
+import shutil
+import subprocess
+import sys
+import time
+
+from . import agents, models, paths, settings, util
+
+
+@contextlib.contextmanager
+def _lock():
+    """One AIWS update at a time; the zypper-triggered run skips if one is going."""
+    paths.STATE.mkdir(parents=True, exist_ok=True)
+    fh = open(paths.STATE / "update.lock", "w")
+    try:
+        fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        fh.close()
+        yield False
+        return
+    try:
+        yield True
+    finally:
+        fcntl.flock(fh, fcntl.LOCK_UN)
+        fh.close()
+
+
+def _log(msg: str) -> None:
+    paths.STATE.mkdir(parents=True, exist_ok=True)
+    with open(paths.UPDATE_LOG, "a", encoding="utf-8") as f:
+        f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + msg + "\n")
+
+
+def system(yes: bool = False) -> int:
+    util.say("Tumbleweed: zypper refresh + dist-upgrade (snapper takes a snapshot first)")
+    if yes or not sys.stdin.isatty():
+        return util.privileged("system-update", check=False)
+    util.as_root(["zypper", "refresh"], check=False)
+    return util.as_root(["zypper", "dup"], check=False)
+
+
+def flatpak() -> int:
+    if not shutil.which("flatpak"):
+        return 0
+    util.say("Flatpak apps")
+    rc = util.run(["flatpak", "update", "--user", "-y", "--noninteractive"], check=False, quiet=True)
+    if util.can_sudo_silently():
+        rc |= util.run(["sudo", "-n", "flatpak", "update", "--system", "-y", "--noninteractive"],
+                       check=False, quiet=True)
+    return rc
+
+
+def strata() -> int:
+    b = models.strata_bin()
+    if not b:
+        return 0
+    helptext = util.capture([b, "--help"], timeout=10)
+    if "update" not in helptext:
+        return 0
+    util.say("Strata engine")
+    return util.run([b, "update"], check=False)
+
+
+def local_models() -> int:
+    if not models.ollama_up():
+        return 0
+    names = list(models.installed())
+    if not names:
+        return 0
+    util.say(f"Local models: refreshing {len(names)} (only changed layers download)")
+    rc = 0
+    for n in names:
+        if n.startswith("hf.co/"):
+            continue
+        try:
+            for _ in models.pull_stream(n):
+                pass
+        except Exception as e:  # noqa: BLE001 - keep going for the rest
+            util.warn(f"{n}: {e}")
+            rc = 1
+    models.sync_agents()
+    return rc
+
+
+def run(*, do_system: bool = True, do_agents: bool = True, yes: bool = False,
+        triggered: bool = False) -> int:
+    s = settings.load()["updates"]
+    with _lock() as got:
+        if not got:
+            if not triggered:
+                util.warn("another AIWS update is running")
+            return 0
+        _log(f"update start system={do_system} agents={do_agents} triggered={triggered}")
+        results: dict[str, int] = {}
+        if do_system:
+            results["system"] = system(yes)
+            if s.get("flatpak", True):
+                results["flatpak"] = flatpak()
+        if do_agents and (not triggered or settings.get("agents.auto_update", True)):
+            results["agents"] = agents.update()
+            results["strata"] = strata()
+            if s.get("ollama_models", False):
+                results["models"] = local_models()
+            agents.link_instructions(quiet=True)
+            agents.link_skills(quiet=True)
+        failed = [k for k, v in results.items() if v]
+        _log(f"update end results={results}")
+        if s.get("notify", True) and (failed or not triggered):
+            if failed:
+                util.notify("AIWS update finished with problems", "Failed: " + ", ".join(failed) +
+                            f"\nLog: {paths.UPDATE_LOG}", icon="dialog-warning")
+            else:
+                util.notify("AIWS is up to date", "Tumbleweed, agents and models are current.")
+        if failed:
+            util.warn("problems with: " + ", ".join(failed))
+        else:
+            util.say("Everything is up to date.")
+        return 1 if failed else 0
+
+
+def pending_system_updates() -> int:
+    """Count of package updates per the local metadata cache (no root)."""
+    out = util.capture(["zypper", "--no-refresh", "-q", "list-updates", "--all"], timeout=60)
+    return sum(1 for line in out.splitlines() if line.startswith("v "))
+
+
+def check_and_notify() -> int:
+    n = pending_system_updates()
+    if n and settings.get("updates.system", "notify") == "notify":
+        util.notify(f"{n} Tumbleweed updates available", "Run `aiws update` or click Update in Control Center.",
+                    icon="system-software-update")
+    print(n)
+    return 0

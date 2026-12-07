@@ -1,0 +1,9 @@
+# The polkit action only covers the AIWS root helper (pkexec exec.path);
+# AIWS is not part of openSUSE:Factory, so it is not on the polkit whitelist.
+addFilter("polkit-untracked-privilege")
+addFilter("polkit-unauthorized-privilege")
+# /usr/lib/aiws holds the Python app next to its data, like other self-contained tools
+addFilter("non-standard-dir-in-usr")
+addFilter("python-sitelib-glob-in-files")
+# empty pattern package by design
+addFilter("patterns-aiws.* no-binary")

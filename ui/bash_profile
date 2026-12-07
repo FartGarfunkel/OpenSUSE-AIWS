@@ -1,2 +1,0 @@
-# Graphical sessions must not be replaced by fish (SDDM Xsession is a login shell).
-# Kitty starts fish via ui/kitty/kitty.conf.

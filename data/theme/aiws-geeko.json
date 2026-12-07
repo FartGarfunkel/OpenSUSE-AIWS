@@ -1,0 +1,44 @@
+{
+  "id": "aiws-geeko",
+  "name": "AIWS Geeko",
+  "description": "Dark openSUSE theme: geeko green on near-black, teal secondary accent.",
+  "ui": {
+    "bg0": "#080c0a",
+    "bg1": "#0d1310",
+    "bg2": "#131b16",
+    "bg3": "#1b2620",
+    "line": "#26362c",
+    "fg": "#e2ebe5",
+    "fg_dim": "#94a39a",
+    "fg_faint": "#5c6b62",
+    "accent": "#73ba25",
+    "accent_bright": "#8ce032",
+    "accent_dark": "#3d7a14",
+    "accent2": "#35b9ab",
+    "link": "#58a6ff",
+    "visited": "#bc8cff",
+    "positive": "#8ce032",
+    "neutral": "#e3b341",
+    "negative": "#f85149"
+  },
+  "ansi": {
+    "black": "#0e1511", "bright_black": "#3e4c43",
+    "red": "#f0564d", "bright_red": "#ff7b72",
+    "green": "#73ba25", "bright_green": "#8ce032",
+    "yellow": "#e3b341", "bright_yellow": "#f2cc60",
+    "blue": "#58a6ff", "bright_blue": "#79c0ff",
+    "magenta": "#bc8cff", "bright_magenta": "#d2a8ff",
+    "cyan": "#35b9ab", "bright_cyan": "#56d4c4",
+    "white": "#c9d4cc", "bright_white": "#ffffff"
+  },
+  "terminal": {
+    "background": "#0a0f0c",
+    "foreground": "#e2ebe5",
+    "cursor": "#8ce032",
+    "selection_bg": "#2a4a18",
+    "selection_fg": "#ffffff",
+    "opacity": 0.9,
+    "font": "JetBrains Mono",
+    "font_size": 10.5
+  }
+}

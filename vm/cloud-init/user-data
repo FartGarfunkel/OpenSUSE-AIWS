@@ -1,0 +1,40 @@
+#cloud-config
+# AIWS preview VM: official Tumbleweed cloud image -> KDE Plasma + AIWS.
+# Served by vm/preview.sh; @SSH_KEY@ is replaced with vm/ssh/id_ed25519.pub
+hostname: aiws
+users:
+  - name: geeko
+    gecos: Geeko
+    groups: [wheel, video, audio]
+    shell: /bin/bash
+    lock_passwd: false
+    ssh_authorized_keys: ["@SSH_KEY@"]
+chpasswd:
+  expire: false
+  users:
+    - {name: geeko, password: aiws, type: text}
+ssh_pwauth: false
+growpart: {mode: auto, devices: ["/"]}
+resize_rootfs: true
+timezone: UTC
+output: {all: "| tee -a /var/log/cloud-init-output.log /dev/ttyS0"}
+
+runcmd:
+  - [sh, -c, 'echo "AIWS-PREVIEW: installing KDE Plasma (this is the long part)"']
+  - [zypper, -n, --gpg-auto-import-keys, refresh]
+  - [zypper, -n, install, -t, pattern, kde_plasma]
+  - [zypper, -n, install, --no-recommends, konsole, dolphin, firefox, NetworkManager, xdg-desktop-portal-kde, spice-vdagent]
+  - [sh, -c, 'echo "AIWS-PREVIEW: installing AIWS from this repo"']
+  - [mkdir, -p, /opt/aiws-src]
+  - [sh, -c, 'curl -fsS http://10.0.2.2:8765/aiws.tar.gz | tar -xz -C /opt/aiws-src']
+  - [sh, -c, 'cd /opt/aiws-src && ./install.sh --user geeko > /var/log/aiws-install.log 2>&1; echo "AIWS-PREVIEW: install.sh exit $?"; tail -n 30 /var/log/aiws-install.log']
+  - [sh, -c, 'sed -i "s|^DISPLAYMANAGER=.*|DISPLAYMANAGER=\"sddm\"|; s|^DEFAULT_WM=.*|DEFAULT_WM=\"plasma\"|" /etc/sysconfig/displaymanager /etc/sysconfig/windowmanager 2>/dev/null || true']
+  - [sh, -c, 'mkdir -p /etc/sddm.conf.d && printf "[Autologin]\nUser=geeko\nSession=plasma\n" > /etc/sddm.conf.d/50-aiws-preview.conf']
+  - [systemctl, set-default, graphical.target]
+  - [systemctl, enable, display-manager.service]
+  - [sh, -c, 'echo "AIWS-PREVIEW: done, rebooting into the desktop"']
+power_state:
+  mode: reboot
+  delay: now
+  message: AIWS preview ready
+  condition: true

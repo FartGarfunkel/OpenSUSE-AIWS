@@ -1,7 +1,0 @@
-[Desktop Entry]
-Type=Application
-DesktopNames=KDE
-Name=Plasma
-Comment=KDE Plasma nested on X11 (VNC)
-Exec=/usr/local/bin/aiws-startplasma
-TryExec=/usr/bin/kwin_wayland

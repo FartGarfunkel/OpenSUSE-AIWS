@@ -1,0 +1,108 @@
+#!/usr/bin/python3
+"""libzypp commit plugin: keep the AI stack current whenever packages change.
+
+Installed to /usr/lib/zypp/plugins/commit/aiws. libzypp starts it for every
+package transaction (zypper, YaST, Discover/PackageKit, Myrlyn) and talks a
+STOMP-like protocol on stdin/stdout. On COMMITEND we ask each logged-in
+user's systemd to run aiws-agents-update.service in the background, so
+`zypper dup` returns immediately and agents/models update right after.
+
+Never fails the transaction: every error is swallowed and ACKed.
+"""
+import json
+import os
+import pwd
+import subprocess
+import sys
+
+UNIT = "aiws-agents-update.service"
+
+
+def read_frame():
+    buf = bytearray()
+    while True:
+        ch = sys.stdin.buffer.read(1)
+        if not ch:
+            return None
+        if ch == b"\0":
+            break
+        buf += ch
+    text = buf.decode("utf-8", "replace")
+    head, _, body = text.partition("\n\n")
+    lines = head.lstrip("\n").split("\n")
+    return lines[0].strip(), body
+
+
+def send(cmd="ACK"):
+    sys.stdout.write(f"{cmd}\n\n\0")
+    sys.stdout.flush()
+
+
+def wanted(home: str) -> bool:
+    try:
+        with open(os.path.join(home, ".config/aiws/settings.json"), encoding="utf-8") as f:
+            return json.load(f).get("updates", {}).get("agents_on_zypper", True) is not False
+    except (OSError, ValueError, AttributeError):
+        return True
+
+
+def in_chroot_or_installer() -> bool:
+    if not os.path.isdir("/run/systemd/system"):
+        return True
+    try:
+        return subprocess.call(["systemd-detect-virt", "--chroot", "-q"],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) == 0
+    except OSError:
+        return True
+
+
+def changed(body: str) -> bool:
+    """COMMITEND carries the transaction; skip no-op runs (e.g. zypper ref)."""
+    try:
+        steps = json.loads(body).get("TransactionStepList", [])
+        return any(s.get("stage") == "ok" for s in steps) or not steps
+    except ValueError:
+        return True
+
+
+def trigger():
+    if in_chroot_or_installer():
+        return
+    try:
+        out = subprocess.run(["loginctl", "list-users", "--no-legend"], capture_output=True,
+                             text=True, timeout=5).stdout
+    except (OSError, subprocess.SubprocessError):
+        return
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) < 2 or not parts[0].isdigit() or int(parts[0]) < 1000:
+            continue
+        try:
+            home = pwd.getpwuid(int(parts[0])).pw_dir
+        except KeyError:
+            continue
+        if not wanted(home):
+            continue
+        subprocess.run(["systemctl", "--user", f"--machine={parts[1]}@.host", "start", "--no-block", UNIT],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+
+
+def main():
+    while True:
+        frame = read_frame()
+        if frame is None:
+            return
+        cmd, body = frame
+        if cmd == "COMMITEND":
+            try:
+                if changed(body):
+                    trigger()
+            except Exception:  # noqa: BLE001 - never break a package transaction
+                pass
+        send("ACK")
+        if cmd == "_DISCONNECT":
+            return
+
+
+if __name__ == "__main__":
+    main()

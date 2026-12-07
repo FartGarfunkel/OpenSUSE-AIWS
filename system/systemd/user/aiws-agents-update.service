@@ -1,0 +1,11 @@
+[Unit]
+Description=AIWS: update coding agents, Strata and local models
+Documentation=https://github.com/FartGarfunkel/OpenSUSE-AIWS
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/aiws update --agents-only --triggered
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=30min

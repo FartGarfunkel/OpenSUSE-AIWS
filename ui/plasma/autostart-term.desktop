@@ -1,7 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=AIWS Terminal
-Exec=kitty --class aiws-term --title "Desktop Shell" --config /etc/xdg/kitty/kitty.conf --session /etc/xdg/kitty/desktop-shell.session
-X-KDE-autostart-after=panel
-X-KDE-startup-notify=false
-OnlyShowIn=KDE;

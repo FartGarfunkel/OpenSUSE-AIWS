@@ -1,0 +1,232 @@
+#
+# spec file for package aiws
+#
+# Copyright (c) 2026 OpenSUSE AIWS contributors
+# License: MIT
+#
+# Build on OBS: home:FartGarfunkel:AIWS (see packaging/README.md)
+#
+
+%define pythons python3
+%global py %{primary_python}
+
+Name:           aiws
+Version:        2.0.0
+Release:        0
+Summary:        AI workstation layer for openSUSE Tumbleweed
+License:        MIT
+URL:            https://github.com/FartGarfunkel/OpenSUSE-AIWS
+Source0:        %{name}-%{version}.tar.gz
+Source1:        aiws-rpmlintrc
+BuildArch:      noarch
+BuildRequires:  desktop-file-utils
+BuildRequires:  fdupes
+BuildRequires:  python-rpm-macros
+BuildRequires:  %{py}-devel
+BuildRequires:  systemd-rpm-macros
+Requires:       %{py}-psutil
+Requires:       curl
+Requires:       git-core
+Requires:       libzypp
+Requires:       polkit
+Requires:       sudo
+Requires(post): shadow
+Recommends:     %{name}-tui
+Recommends:     %{name}-control-center
+Recommends:     ollama
+Recommends:     nodejs-default
+Recommends:     npm-default
+Recommends:     libnotify-tools
+Recommends:     kitty
+Recommends:     jetbrains-mono-fonts
+Recommends:     rsvg-convert
+Requires:       zram-generator
+Requires:       snapper
+Requires:       power-profiles-daemon
+%{?systemd_ordering}
+
+%description
+OpenSUSE AIWS adds an AI workstation layer to openSUSE Tumbleweed on any
+desktop: one command (aiws) to install, update and launch coding agents
+(Claude Code, Codex, OpenCode, Grok, Gemini, Copilot, Qwen, Crush, ...),
+shared agent instructions and skills, a local model catalog matched to the
+hardware (Ollama, GGUF, Strata), an optional passwordless account mode, and
+AI updates that ride along with every zypper transaction.
+
+%package tui
+Summary:        Terminal monitor and model manager for AIWS
+Requires:       %{name} = %{version}
+Requires:       %{py}-rich
+Requires:       %{py}-textual
+
+%description tui
+Full-screen system + AI monitor (aiws monitor) and local model manager
+(aiws models ui) for OpenSUSE AIWS.
+
+%package control-center
+Summary:        AIWS Control Center settings app
+Requires:       %{name} = %{version}
+Requires:       %{py}-PySide6
+
+%description control-center
+Graphical settings for OpenSUSE AIWS: agents, local models, live monitor,
+updates, passwordless mode, desktop hotkeys.
+
+%package -n patterns-aiws
+Summary:        OpenSUSE AIWS pattern
+Provides:       pattern() = aiws
+Provides:       pattern-category() = Base Technologies
+Provides:       pattern-icon() = aiws
+Provides:       pattern-order() = 1010
+Provides:       pattern-visible()
+Requires:       %{name}
+Requires:       %{name}-control-center
+Requires:       %{name}-tui
+Requires:       btop
+Requires:       fastfetch
+Requires:       ollama
+Recommends:     nodejs-default
+Recommends:     npm-default
+Recommends:     nvtop
+Recommends:     podman
+Recommends:     git-lfs
+Recommends:     jq
+Recommends:     ripgrep
+Recommends:     fd
+Recommends:     fzf
+
+%description -n patterns-aiws
+The AI workstation: AIWS tools, Ollama for local models, monitors and the
+command-line tools coding agents rely on.
+
+%package -n agama-products-aiws
+Summary:        OpenSUSE AIWS product definition for the Agama installer
+Provides:       agama-products
+Conflicts:      agama-products-opensuse
+
+%description -n agama-products-aiws
+Agama product file that installs stock openSUSE Tumbleweed with the AIWS
+pattern on whichever desktop the user chooses.
+
+%prep
+%autosetup -p1
+
+%build
+
+%install
+install -d %{buildroot}%{_prefix}/lib/aiws
+cp -a bin src data system %{buildroot}%{_prefix}/lib/aiws/
+find %{buildroot}%{_prefix}/lib/aiws -name '__pycache__' -prune -exec rm -rf {} +
+install -d %{buildroot}%{_bindir}
+ln -s %{_prefix}/lib/aiws/bin/aiws %{buildroot}%{_bindir}/aiws
+install -Dm0755 system/libexec/aiws-privileged %{buildroot}%{_libexecdir}/aiws/aiws-privileged
+install -Dm0755 system/libexec/aiws-firstboot %{buildroot}%{_libexecdir}/aiws/aiws-firstboot
+install -Dm0755 system/libexec/aiws-core %{buildroot}%{_libexecdir}/aiws/aiws-core
+install -Dm0644 -t %{buildroot}%{_unitdir} system/systemd/aiws-core.service system/systemd/aiws-core-boot.service system/systemd/aiws-core-boot-ok.service system/systemd/aiws-inference.slice
+install -Dm0644 system/presets/90-aiws.preset %{buildroot}%{_presetdir}/90-aiws.preset
+install -Dm0644 system/presets/90-aiws-user.preset %{buildroot}%{_userpresetdir}/90-aiws-user.preset
+install -Dm0644 system/zram-generator.conf %{buildroot}%{_sysconfdir}/systemd/zram-generator.conf
+install -d %{buildroot}%{_datadir}/kwin/scripts
+cp -a data/kwin/aiws-desk %{buildroot}%{_datadir}/kwin/scripts/
+install -Dm0755 system/zypp/aiws-commit-plugin %{buildroot}%{_prefix}/lib/zypp/plugins/commit/aiws
+install -Dm0644 -t %{buildroot}%{_userunitdir} system/systemd/user/*
+install -Dm0644 system/systemd/aiws-firstboot.service %{buildroot}%{_unitdir}/aiws-firstboot.service
+%{_unitdir}/aiws-core*.service
+%{_unitdir}/aiws-inference.slice
+%{_presetdir}/90-aiws.preset
+%{_userpresetdir}/90-aiws-user.preset
+%config(noreplace) %{_sysconfdir}/systemd/zram-generator.conf
+%dir %{_datadir}/kwin
+%dir %{_datadir}/kwin/scripts
+%{_datadir}/kwin/scripts/aiws-desk
+install -Dm0644 system/polkit/org.opensuse.aiws.policy %{buildroot}%{_datadir}/polkit-1/actions/org.opensuse.aiws.policy
+install -Dm0644 system/firstboot.conf %{buildroot}%{_sysconfdir}/aiws/firstboot.conf
+install -Dm0644 system/zypp/aiws.repo %{buildroot}%{_sysconfdir}/zypp/repos.d/aiws.repo
+install -Dm0644 -t %{buildroot}%{_datadir}/applications data/applications/*.desktop
+install -Dm0644 data/autostart/aiws-setup.desktop %{buildroot}%{_sysconfdir}/xdg/autostart/aiws-setup.desktop
+install -Dm0644 data/icons/aiws.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/aiws.svg
+install -Dm0644 data/shell/aiws.fish %{buildroot}%{_datadir}/fish/vendor_conf.d/aiws.fish
+install -Dm0644 packaging/agama/aiws.yaml %{buildroot}%{_datadir}/agama/products.d/aiws.yaml
+%{py} -m compileall -q -d %{_prefix}/lib/aiws/src %{buildroot}%{_prefix}/lib/aiws/src
+%fdupes %{buildroot}%{_prefix}/lib/aiws
+
+%check
+PYTHONPATH=src AIWS_HOME=. %{py} -m aiws --version
+
+%pre
+getent group aiws-nopass >/dev/null || groupadd -r aiws-nopass
+getent group aiws-admin >/dev/null || groupadd -r aiws-admin
+%service_add_pre aiws-firstboot.service aiws-core.service aiws-core-boot.service aiws-core-boot-ok.service
+
+%post
+%service_add_post aiws-firstboot.service aiws-core.service aiws-core-boot.service aiws-core-boot-ok.service
+%systemd_user_post aiws-agents-update.timer aiws-update-check.timer aiws-core-notify.service
+# bash hook for interactive shells (fish uses vendor_conf.d)
+if ! grep -q '^# >>> aiws >>>$' %{_sysconfdir}/bash.bashrc.local 2>/dev/null; then
+  printf '# >>> aiws >>>\n[ -r %{_prefix}/lib/aiws/data/shell/aiws.bash ] && . %{_prefix}/lib/aiws/data/shell/aiws.bash\n# <<< aiws <<<\n' \
+    >> %{_sysconfdir}/bash.bashrc.local
+fi
+
+%preun
+%service_del_preun aiws-firstboot.service aiws-core.service aiws-core-boot.service aiws-core-boot-ok.service
+%systemd_user_preun aiws-agents-update.timer aiws-update-check.timer aiws-core-notify.service
+
+%postun
+%service_del_postun_without_restart aiws-firstboot.service aiws-core-boot.service aiws-core-boot-ok.service
+%service_del_postun aiws-core.service
+if [ "$1" = 0 ]; then
+  sed -i '/^# >>> aiws >>>$/,/^# <<< aiws <<<$/d' %{_sysconfdir}/bash.bashrc.local 2>/dev/null || :
+  rm -f %{_sysconfdir}/sudoers.d/50-aiws-nopass %{_sysconfdir}/polkit-1/rules.d/40-aiws-nopass.rules
+fi
+
+%files
+%license LICENSE
+%doc README.md
+%{_bindir}/aiws
+%dir %{_prefix}/lib/aiws
+%{_prefix}/lib/aiws/bin
+%{_prefix}/lib/aiws/data
+%{_prefix}/lib/aiws/system
+%dir %{_prefix}/lib/aiws/src
+%dir %{_prefix}/lib/aiws/src/aiws
+%{_prefix}/lib/aiws/src/aiws/*.py
+%{_prefix}/lib/aiws/src/aiws/__pycache__
+%{_libexecdir}/aiws
+%dir %{_prefix}/lib/zypp/plugins
+%dir %{_prefix}/lib/zypp/plugins/commit
+%{_prefix}/lib/zypp/plugins/commit/aiws
+%{_userunitdir}/aiws-*
+%{_unitdir}/aiws-firstboot.service
+%{_unitdir}/aiws-core*.service
+%{_unitdir}/aiws-inference.slice
+%config(noreplace) %{_sysconfdir}/systemd/zram-generator.conf
+%dir %{_datadir}/kwin
+%dir %{_datadir}/kwin/scripts
+%{_datadir}/kwin/scripts/aiws-desk
+%{_datadir}/polkit-1/actions/org.opensuse.aiws.policy
+%dir %{_sysconfdir}/aiws
+%config(noreplace) %{_sysconfdir}/aiws/firstboot.conf
+%config(noreplace) %{_sysconfdir}/zypp/repos.d/aiws.repo
+%config %{_sysconfdir}/xdg/autostart/aiws-setup.desktop
+%{_datadir}/applications/aiws-*.desktop
+%exclude %{_datadir}/applications/aiws-control-center.desktop
+%{_datadir}/icons/hicolor/scalable/apps/aiws.svg
+%dir %{_datadir}/fish
+%dir %{_datadir}/fish/vendor_conf.d
+%{_datadir}/fish/vendor_conf.d/aiws.fish
+
+%files tui
+%{_prefix}/lib/aiws/src/aiws/tui
+
+%files control-center
+%{_prefix}/lib/aiws/src/aiws/gui
+%{_datadir}/applications/aiws-control-center.desktop
+
+%files -n patterns-aiws
+
+%files -n agama-products-aiws
+%dir %{_datadir}/agama
+%dir %{_datadir}/agama/products.d
+%{_datadir}/agama/products.d/aiws.yaml
+
+%changelog

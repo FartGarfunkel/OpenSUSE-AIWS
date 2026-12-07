@@ -1,0 +1,129 @@
+{
+  "_comment": "Coding agents AIWS can install, update and launch. install.type: npm (per-user, prefix ~/.local), script (vendor installer), self = vendor updater command. unattended = flags for 'no permission prompts' mode. instructions = where this agent reads global rules; AIWS links ~/.agents/AGENTS.md there.",
+  "agents": [
+    {
+      "id": "claude", "name": "Claude Code", "vendor": "Anthropic", "command": "claude",
+      "install": {"type": "script", "url": "https://claude.ai/install.sh"},
+      "self_update": ["claude", "update"],
+      "unattended": ["--dangerously-skip-permissions"],
+      "instructions": "~/.claude/CLAUDE.md", "skills": "~/.claude/skills",
+      "local": "ollama-launch", "homepage": "https://code.claude.com",
+      "description": "Anthropic's agentic coder. Claude Pro/Max subscription or API key."
+    },
+    {
+      "id": "codex", "name": "Codex", "vendor": "OpenAI", "command": "codex",
+      "install": {"type": "npm", "package": "@openai/codex"},
+      "unattended": ["--dangerously-bypass-approvals-and-sandbox"],
+      "instructions": "~/.codex/AGENTS.md", "skills": "~/.codex/skills",
+      "local": "ollama-launch", "homepage": "https://github.com/openai/codex",
+      "description": "OpenAI's coding agent. ChatGPT subscription or API key."
+    },
+    {
+      "id": "opencode", "name": "OpenCode", "vendor": "SST", "command": "opencode",
+      "install": {"type": "script", "url": "https://opencode.ai/install"},
+      "self_update": ["opencode", "upgrade"],
+      "unattended": [],
+      "instructions": "~/.config/opencode/AGENTS.md", "skills": "~/.claude/skills",
+      "local": "opencode-config", "homepage": "https://opencode.ai",
+      "description": "Open-source agent for any provider: Zen, OpenRouter, Copilot, local Ollama models."
+    },
+    {
+      "id": "grok", "name": "Grok Build", "vendor": "xAI", "command": "grok",
+      "install": {"type": "script", "url": "https://x.ai/cli/install.sh"},
+      "self_update": ["grok", "update"],
+      "unattended": [],
+      "instructions": "~/.grok/AGENTS.md",
+      "homepage": "https://x.ai/build",
+      "description": "xAI's coding agent. SuperGrok / X Premium subscription."
+    },
+    {
+      "id": "gemini", "name": "Gemini CLI", "vendor": "Google", "command": "gemini",
+      "install": {"type": "npm", "package": "@google/gemini-cli"},
+      "unattended": ["--yolo"],
+      "instructions": "~/.gemini/GEMINI.md",
+      "homepage": "https://github.com/google-gemini/gemini-cli",
+      "description": "Google's agent. Free tier with a Google account."
+    },
+    {
+      "id": "copilot", "name": "GitHub Copilot CLI", "vendor": "GitHub", "command": "copilot",
+      "install": {"type": "npm", "package": "@github/copilot"},
+      "unattended": ["--allow-all-tools"],
+      "instructions": "~/.copilot/copilot-instructions.md",
+      "homepage": "https://github.com/github/copilot-cli",
+      "description": "Copilot's coding agent in the terminal. Copilot subscription."
+    },
+    {
+      "id": "qwen", "name": "Qwen Code", "vendor": "Alibaba", "command": "qwen",
+      "install": {"type": "npm", "package": "@qwen-code/qwen-code"},
+      "unattended": ["--yolo"],
+      "instructions": "~/.qwen/AGENTS.md",
+      "homepage": "https://github.com/QwenLM/qwen-code",
+      "description": "Alibaba's agent. Free Qwen OAuth tier or any OpenAI-compatible endpoint."
+    },
+    {
+      "id": "crush", "name": "Crush", "vendor": "Charm", "command": "crush",
+      "install": {"type": "npm", "package": "@charmland/crush"},
+      "unattended": ["--yolo"],
+      "instructions": "~/.config/AGENTS.md",
+      "homepage": "https://github.com/charmbracelet/crush",
+      "description": "Charm's glamorous TUI agent. Any provider, including local models."
+    },
+    {
+      "id": "amp", "name": "Amp", "vendor": "Amp", "command": "amp",
+      "install": {"type": "npm", "package": "@ampcode/cli"},
+      "unattended": ["--dangerously-allow-all"],
+      "instructions": "~/.config/AGENTS.md",
+      "homepage": "https://ampcode.com",
+      "description": "Frontier agent with a free ad-supported tier."
+    },
+    {
+      "id": "pi", "name": "Pi", "vendor": "Mario Zechner", "command": "pi",
+      "install": {"type": "npm", "package": "@mariozechner/pi-coding-agent"},
+      "unattended": [],
+      "instructions": "~/.pi/agent/AGENTS.md", "skills": "~/.pi/agent/skills",
+      "homepage": "https://github.com/badlogic/pi-mono",
+      "description": "Minimal, fast agent. Omarchy's default harness for local models."
+    },
+    {
+      "id": "kilo", "name": "Kilo", "vendor": "Kilo Code", "command": "kilo",
+      "install": {"type": "npm", "package": "@kilocode/cli"},
+      "unattended": [],
+      "instructions": "~/.config/kilo/AGENTS.md",
+      "homepage": "https://kilo.ai",
+      "description": "OpenCode-based agent with Kilo's model gateway."
+    },
+    {
+      "id": "kimi", "name": "Kimi Code", "vendor": "Moonshot AI", "command": "kimi",
+      "install": {"type": "npm", "package": "@moonshot-ai/kimi-code"},
+      "unattended": [],
+      "instructions": "~/.agents/AGENTS.md",
+      "homepage": "https://www.kimi.com/code",
+      "description": "Moonshot's Kimi coding agent."
+    },
+    {
+      "id": "auggie", "name": "Auggie", "vendor": "Augment Code", "command": "auggie",
+      "install": {"type": "npm", "package": "@augmentcode/auggie"},
+      "unattended": [],
+      "instructions": "~/.augment/AGENTS.md",
+      "homepage": "https://www.augmentcode.com",
+      "description": "Augment's context-engine agent."
+    },
+    {
+      "id": "cursor-agent", "name": "Cursor CLI", "vendor": "Cursor", "command": "cursor-agent",
+      "install": {"type": "script", "url": "https://cursor.com/install"},
+      "self_update": ["cursor-agent", "update"],
+      "unattended": ["--force"],
+      "instructions": "~/.cursor/AGENTS.md",
+      "homepage": "https://cursor.com/cli",
+      "description": "Cursor's agent in the terminal. Cursor subscription."
+    },
+    {
+      "id": "freebuff", "name": "Freebuff", "vendor": "Codebuff", "command": "freebuff",
+      "install": {"type": "npm", "package": "freebuff"},
+      "unattended": [],
+      "instructions": "~/.AGENTS.md",
+      "homepage": "https://freebuff.com",
+      "description": "Codebuff's free, ad-supported coding agent."
+    }
+  ]
+}

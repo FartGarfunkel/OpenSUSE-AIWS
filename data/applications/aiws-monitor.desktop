@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=AIWS Monitor
+GenericName=System Monitor
+Comment=Live CPU, GPU, memory, network and AI model monitor
+Exec=aiws monitor --window
+Icon=aiws
+Terminal=false
+Categories=System;Monitor;
+Keywords=top;btop;htop;gpu;cpu;monitor;
+StartupWMClass=aiws-monitor

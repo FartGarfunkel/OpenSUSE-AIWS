@@ -1,0 +1,14 @@
+{
+    "KPlugin": {
+        "Id": "aiws-desk",
+        "Name": "AIWS Desk",
+        "Description": "Pins the AIWS desktop shell and HUD to the desktop layer, sized to the screen",
+        "Authors": [{ "Name": "OpenSUSE AIWS" }],
+        "License": "MIT",
+        "Version": "1.0",
+        "EnabledByDefault": false
+    },
+    "X-Plasma-API": "javascript",
+    "X-Plasma-MainScript": "code/main.js",
+    "KPackageStructure": "KWin/Script"
+}

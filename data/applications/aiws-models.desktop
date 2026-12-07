@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Local AI Models
+GenericName=Model Manager
+Comment=Browse, download and run local AI models
+Exec=aiws models ui --window
+Icon=aiws
+Terminal=false
+Categories=Development;
+Keywords=ai;llm;ollama;gguf;strata;model;download;
+StartupWMClass=aiws-models

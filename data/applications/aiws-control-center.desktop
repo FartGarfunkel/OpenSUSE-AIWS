@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=AIWS Control Center
+GenericName=AI Settings
+Comment=Agents, local models, updates, passwordless mode and hotkeys
+Exec=aiws control
+Icon=aiws
+Terminal=false
+Categories=Settings;
+Keywords=ai;agent;llm;ollama;settings;password;sudo;
+StartupWMClass=aiws-control-center

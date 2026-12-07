@@ -1,3 +1,0 @@
-#!/bin/sh
-# Talk to the AIWS Core daemon (127.0.0.1:11433).
-exec /usr/local/libexec/aiws-core "$@"

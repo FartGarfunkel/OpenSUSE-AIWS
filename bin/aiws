@@ -1,0 +1,8 @@
+#!/bin/sh
+# Entry point. Works from a git checkout or from /usr/lib/aiws.
+self=$(readlink -f "$0")
+root=$(dirname "$(dirname "$self")")
+[ -d "$root/src/aiws" ] || root=/usr/lib/aiws
+export AIWS_HOME="$root"
+export PYTHONPATH="$root/src${PYTHONPATH:+:$PYTHONPATH}"
+exec "${AIWS_PYTHON:-python3}" -m aiws "$@"

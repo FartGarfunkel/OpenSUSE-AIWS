@@ -1,0 +1,11 @@
+[Unit]
+Description=AIWS: check for Tumbleweed updates every 6 hours
+
+[Timer]
+OnBootSec=30min
+OnUnitActiveSec=6h
+RandomizedDelaySec=20min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
