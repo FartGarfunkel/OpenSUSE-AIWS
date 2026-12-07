@@ -137,14 +137,6 @@ cp -a data/kwin/aiws-desk %{buildroot}%{_datadir}/kwin/scripts/
 install -Dm0755 system/zypp/aiws-commit-plugin %{buildroot}%{_prefix}/lib/zypp/plugins/commit/aiws
 install -Dm0644 -t %{buildroot}%{_userunitdir} system/systemd/user/*
 install -Dm0644 system/systemd/aiws-firstboot.service %{buildroot}%{_unitdir}/aiws-firstboot.service
-%{_unitdir}/aiws-core*.service
-%{_unitdir}/aiws-inference.slice
-%{_presetdir}/90-aiws.preset
-%{_userpresetdir}/90-aiws-user.preset
-%config(noreplace) %{_sysconfdir}/systemd/zram-generator.conf
-%dir %{_datadir}/kwin
-%dir %{_datadir}/kwin/scripts
-%{_datadir}/kwin/scripts/aiws-desk
 install -Dm0644 system/polkit/org.opensuse.aiws.policy %{buildroot}%{_datadir}/polkit-1/actions/org.opensuse.aiws.policy
 install -Dm0644 system/firstboot.conf %{buildroot}%{_sysconfdir}/aiws/firstboot.conf
 install -Dm0644 system/zypp/aiws.repo %{buildroot}%{_sysconfdir}/zypp/repos.d/aiws.repo
@@ -205,6 +197,8 @@ fi
 %{_unitdir}/aiws-firstboot.service
 %{_unitdir}/aiws-core*.service
 %{_unitdir}/aiws-inference.slice
+%{_presetdir}/90-aiws.preset
+%{_userpresetdir}/90-aiws-user.preset
 %config(noreplace) %{_sysconfdir}/systemd/zram-generator.conf
 %dir %{_datadir}/kwin
 %dir %{_datadir}/kwin/scripts

@@ -23,4 +23,9 @@ done < <(getent passwd | sort -t: -k3 -n)
 if [[ $PASSWORDLESS == yes && $AUTOLOGIN == yes && -n $first ]]; then
   "$HELPER" autologin-enable "$first" || true
 fi
+# The installer registers the ISO's AIWS add-on as a media repo (cd:/, hd:/).
+# Disable it so later `zypper dup` never asks for the USB stick/DVD again.
+for alias in $(zypper -n --no-refresh lr -u 2>/dev/null | awk -F'|' '$NF ~ /(cd|dvd|hd|iso):\// {gsub(/ /,"",$2); print $2}'); do
+  zypper -n mr -d "$alias" >/dev/null 2>&1 || true
+done
 mkdir -p "$(dirname "$MARKER")" && touch "$MARKER"

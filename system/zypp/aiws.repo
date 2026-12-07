@@ -1,6 +1,7 @@
 [aiws]
 name=OpenSUSE AIWS
-enabled=1
+# Enable once the OBS project is published: zypper mr -e aiws
+enabled=0
 autorefresh=1
 baseurl=https://download.opensuse.org/repositories/home:/FartGarfunkel:/AIWS/openSUSE_Tumbleweed/
 type=rpm-md
