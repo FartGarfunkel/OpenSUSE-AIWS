@@ -63,7 +63,16 @@ def main():
     dvd_pkgs, dvd_prov = load(sys.argv[1])
     oss_pkgs, oss_prov = load(sys.argv[2])
     dvd_names = {n for n, _ in dvd_pkgs}
-    want = sys.argv[3:]
+    want = []
+    for a in sys.argv[3:]:            # @file = one requirement per line (rich deps allowed)
+        if a.startswith("@"):
+            want += [l.strip() for l in open(a[1:]) if l.strip()]
+        else:
+            want.append(a)
+    # rich deps like "(krohnkite if kwin6)" / "(dolphin or nautilus)": take the
+    # first alternative the DVD or OSS can provide
+    want = [next((x for x in alternatives(w) if x in dvd_names or x in oss_prov), alternatives(w)[0])
+            if w.startswith("(") else w for w in want]
     picked, queue, unresolved, broken = {}, list(want), [], {}
     benign = re.compile(r"^\(kmod\(|if python3\d*-base|this-is-only-for-build-envs")
     while queue:

@@ -85,7 +85,13 @@ for try in 1 2 3 4; do
   echo "  index changed while downloading, retrying ($try)"; sleep $(( try * 15 ))
 done
 # shellcheck disable=SC2086
-python3 -I "$REPO/iso/resolve_deps.py" "$M/dvd-primary.xml" "$M/oss-primary.xml" $EXTRA_PKGS >"$M/extra.tsv" 2>"$M/unresolved.txt"
+# What must ride along = everything our built RPMs Require or Recommend (read
+# from the packages themselves, so it can never drift) + EXTRA_PKGS.
+rpm -qp --requires --recommends "$W"/rpm/RPMS/noarch/*.rpm 2>/dev/null |
+  grep -vE '^(rpmlib\(|/|config\(|aiws|patterns-aiws|agama-products)' | sed -E 's/ (<|>|=|<=|>=) [^ )]+$//' |
+  sort -u >"$M/wanted.txt"
+# shellcheck disable=SC2086
+python3 -I "$REPO/iso/resolve_deps.py" "$M/dvd-primary.xml" "$M/oss-primary.xml" "@$M/wanted.txt" $EXTRA_PKGS >"$M/extra.tsv" 2>"$M/unresolved.txt"
 # Judge each unresolved item on its own. Harmless: kernel-module rich deps,
 # python-version conditionals, build-env markers. Anything else means a package
 # on the medium would be uninstallable (e.g. Tumbleweed mid-rebuild); those
