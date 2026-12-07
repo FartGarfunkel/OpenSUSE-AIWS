@@ -54,9 +54,16 @@ say "resolving packages the DVD does not carry"
 M=$W/meta; [[ -d $M/dvd-repodata ]] && chmod -R u+w "$M/dvd-repodata" && rm -rf "$M/dvd-repodata"; mkdir -p "$M"
 xorriso -osirrox on -indev "$DVD" -extract /repodata "$M/dvd-repodata" >/dev/null 2>&1
 zstd -dqfc "$M"/dvd-repodata/*-primary.xml.zst >"$M/dvd-primary.xml"
-curl -fsSL "$OSS/repodata/repomd.xml" -o "$M/oss-repomd.xml"
-P=$(grep -oE 'repodata/[^"]+-primary\.xml\.zst' "$M/oss-repomd.xml" | head -1)
-curl -fsSL "$OSS/$P" | zstd -dqc >"$M/oss-primary.xml"
+# Tumbleweed republishes often: if the primary file rotates between the two
+# downloads, fetch the index again (up to 4 tries).
+for try in 1 2 3 4; do
+  curl -fsSL "$OSS/repodata/repomd.xml" -o "$M/oss-repomd.xml" &&
+    P=$(grep -oE 'repodata/[^"]+-primary\.xml\.zst' "$M/oss-repomd.xml" | head -1) &&
+    curl -fsSL --retry 2 "$OSS/$P" -o "$M/oss-primary.zst" &&
+    zstd -dqfc "$M/oss-primary.zst" >"$M/oss-primary.xml" && break
+  (( try == 4 )) && die "could not download the openSUSE package index"
+  echo "  index changed while downloading, retrying ($try)"; sleep $(( try * 15 ))
+done
 # shellcheck disable=SC2086
 python3 -I "$REPO/iso/resolve_deps.py" "$M/dvd-primary.xml" "$M/oss-primary.xml" $EXTRA_PKGS >"$M/extra.tsv" 2>"$M/unresolved.txt"
 grep -v 'kmod(' "$M/unresolved.txt" | grep -q UNRESOLVED && die "unresolved: $(cat "$M/unresolved.txt")"
