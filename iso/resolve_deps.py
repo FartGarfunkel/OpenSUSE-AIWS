@@ -64,7 +64,8 @@ def main():
     oss_pkgs, oss_prov = load(sys.argv[2])
     dvd_names = {n for n, _ in dvd_pkgs}
     want = sys.argv[3:]
-    picked, queue, unresolved = {}, list(want), []
+    picked, queue, unresolved, broken = {}, list(want), [], {}
+    benign = re.compile(r"^\(kmod\(|if python3\d*-base|this-is-only-for-build-envs")
     while queue:
         item = queue.pop()
         if item in dvd_names:
@@ -90,11 +91,17 @@ def main():
             chosen = next((a for a in alts if a in oss_prov), None)
             if chosen is None:
                 unresolved.append(dep)
+                if not benign.search(dep):
+                    broken[key] = dep      # this package cannot be installed right now
                 continue
             ks = sorted(oss_prov[chosen], key=lambda k: (k[1] != "x86_64", k[0]))
             queue.append(ks[0][0] if ks[0][0] == chosen else chosen)
     for k, p in sorted(picked.items()):
+        if k in broken:
+            continue
         print(f"{p['name']}\t{p['arch']}\t{p['loc']}")
+    for k, dep in sorted(broken.items()):
+        print(f"BROKEN: {k[0]} needs {dep}", file=sys.stderr)
     if unresolved:
         print("UNRESOLVED: " + ", ".join(sorted(set(unresolved))), file=sys.stderr)
 

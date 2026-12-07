@@ -86,7 +86,16 @@ for try in 1 2 3 4; do
 done
 # shellcheck disable=SC2086
 python3 -I "$REPO/iso/resolve_deps.py" "$M/dvd-primary.xml" "$M/oss-primary.xml" $EXTRA_PKGS >"$M/extra.tsv" 2>"$M/unresolved.txt"
-grep -v 'kmod(' "$M/unresolved.txt" | grep -q UNRESOLVED && die "unresolved: $(cat "$M/unresolved.txt")"
+# Judge each unresolved item on its own. Harmless: kernel-module rich deps,
+# python-version conditionals, build-env markers. Anything else means a package
+# on the medium would be uninstallable (e.g. Tumbleweed mid-rebuild); those
+# packages are dropped from the medium and reported, never shipped broken.
+BAD=$(sed -n 's/^UNRESOLVED: //p' "$M/unresolved.txt" | tr ',' '\n' | sed 's/^ *//' |
+      grep -vE '^\(kmod\(|if python3[0-9]*-base|this-is-only-for-build-envs|^$' || true)
+if [[ -n $BAD ]]; then
+  echo "  warning: not installable from Tumbleweed right now, left off the medium:"
+  echo "$BAD" | sed 's/^/    /'
+fi
 n=0
 while IFS=$'\t' read -r name arch loc; do
   dest="$W/addon/$arch/$(basename "$loc")"
@@ -167,5 +176,27 @@ rm -f "$OUT"
 [[ ${#RUN[@]} -gt 0 ]] && sudo -n chown "$(id -u):$(id -g)" "$W/out.iso"
 mv -f "$W/out.iso" "$OUT"; rm -f "$W/sign.key"
 (cd "$(dirname "$OUT")" && sha256sum "$(basename "$OUT")" >"$(basename "$OUT").sha256")
+# 6. Gate: install KDE + AIWS (and GNOME + AIWS) from this medium alone, as
+#    the offline installer would. If the solver can't, the ISO is not shipped.
+say "verifying an offline install from the new ISO (dry run)"
+GM=$W/gate-mnt GR=$W/gate-root
+sudo -n umount "$GM" 2>/dev/null || true; sudo -n rm -rf "$GR"; mkdir -p "$GM"
+sudo -n mount -o loop,ro "$OUT" "$GM"
+gate_ok=1
+for role in "kde x11 base enhanced_base x11_yast yast2_basis aiws" "gnome base enhanced_base x11_yast yast2_basis aiws"; do
+  sudo -n rm -rf "$GR"; sudo -n mkdir -p "$GR"
+  Z=(sudo -n zypper --root "$GR" -n --gpg-auto-import-keys --no-gpg-checks)
+  "${Z[@]}" ar "dir:$GM" dvd >/dev/null && "${Z[@]}" ar "dir:$GM/addons/aiws" aiws >/dev/null &&
+    "${Z[@]}" ref >/dev/null 2>&1
+  # shellcheck disable=SC2086
+  if ! "${Z[@]}" install --dry-run -t pattern $role >"$W/gate.log" 2>&1; then
+    gate_ok=0; echo "  FAILED for: $role"; grep -A8 'Problem' "$W/gate.log" | head -20
+  else
+    echo "  ok: ${role%% *} + aiws ($(grep -oE '[0-9]+ new packages' "$W/gate.log" | head -1))"
+  fi
+done
+sudo -n umount "$GM"; sudo -n rm -rf "$GR"
+(( gate_ok )) || { mv -f "$OUT" "$OUT.broken"; die "the ISO failed the install check (kept as $OUT.broken)"; }
+
 say "done: $OUT ($(du -h "$OUT" | cut -f1))"
 say "write to USB: sudo dd if=\"$OUT\" of=/dev/sdX bs=4M status=progress conv=fsync"

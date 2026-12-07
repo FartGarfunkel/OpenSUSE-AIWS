@@ -116,33 +116,33 @@ License:        MIT
 Requires:       %{name} = %{version}
 # Every package below was checked against Tumbleweed OSS (docs/HYPRLAND.md).
 Requires:       hyprland
-Requires:       hyprland-guiutils
+Recommends:     hyprland-guiutils
 Requires:       xdg-desktop-portal-hyprland
-Requires:       xdg-desktop-portal-gtk
+Recommends:     xdg-desktop-portal-gtk
 Requires:       uwsm
 Requires:       waybar
-Requires:       mako
-Requires:       libnotify-tools
-Requires:       fuzzel
-Requires:       hyprlock
-Requires:       hypridle
-Requires:       hyprpicker
-Requires:       hyprpolkitagent
-Requires:       swaybg
-Requires:       wl-clipboard
-Requires:       cliphist
-Requires:       grim
-Requires:       slurp
-Requires:       swappy
-Requires:       brightnessctl
-Requires:       playerctl
-Requires:       wireplumber
+Recommends:     mako
+Recommends:     libnotify-tools
+Recommends:     fuzzel
+Recommends:     hyprlock
+Recommends:     hypridle
+Recommends:     hyprpicker
+Recommends:     hyprpolkitagent
+Recommends:     swaybg
+Recommends:     wl-clipboard
+Recommends:     cliphist
+Recommends:     grim
+Recommends:     slurp
+Recommends:     swappy
+Recommends:     brightnessctl
+Recommends:     playerctl
+Recommends:     wireplumber
 Requires:       kitty
-Requires:       jetbrains-mono-fonts
-Requires:       nerdfonts-symbolsonly-fonts
+Recommends:     jetbrains-mono-fonts
+Recommends:     nerdfonts-symbolsonly-fonts
 Requires:       xdg-utils
-Requires:       xdg-user-dirs
-Requires:       glib2-tools
+Recommends:     xdg-user-dirs
+Recommends:     glib2-tools
 # Whatever file manager the chosen desktop brought along.
 Requires:       (dolphin or nautilus or thunar or pcmanfm-qt or nemo)
 Recommends:     pavucontrol
@@ -173,18 +173,18 @@ Requires:       %{name}
 Requires:       %{name}-control-center
 Requires:       %{name}-tui
 # The extra "AIWS Hyprland" login session, whatever desktop was chosen.
-Requires:       %{name}-hyprland
+Recommends:     %{name}-hyprland
 # AI desktop control for every agent (MCP): screen, input, apps, browser
 Requires:       %{name}-hands
-Requires:       btop
-Requires:       fastfetch
+Recommends:     btop
+Recommends:     fastfetch
 Requires:       ollama
 Requires:       kitty
 # Omarchy's keys on Plasma (aiws keys): Hyprland-style auto-tiling + drop-down agent console
-Requires:       (krohnkite if kwin6)
-Requires:       (yakuake if plasma6-workspace)
-Requires:       jetbrains-mono-fonts
-Requires:       rsvg-convert
+Recommends:     (krohnkite if kwin6)
+Recommends:     (yakuake if plasma6-workspace)
+Recommends:     jetbrains-mono-fonts
+Recommends:     rsvg-convert
 Recommends:     nodejs-default
 Recommends:     npm-default
 Recommends:     nvtop
@@ -200,9 +200,9 @@ Recommends:     fzf
 # install from their vendors on first boot (aiws-apps-firstboot.service).
 Requires:       flatpak
 Requires:       flatpak-remote-flathub
-Requires:       myrlyn
-Requires:       opi
-Requires:       gearlever
+Recommends:     myrlyn
+Recommends:     opi
+Recommends:     gearlever
 Requires:       yast2-packager
 Requires:       PackageKit-backend-zypp
 Requires:       (discover6 if plasma6-workspace)
