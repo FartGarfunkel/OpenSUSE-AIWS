@@ -89,7 +89,16 @@ PY
 sed -i "s/menuentry 'Installation'/menuentry 'Install OpenSUSE AIWS (Tumbleweed $SNAP)'/" "$OV/EFI/BOOT/grub.cfg"
 sed -i '/^label linux/{n;s/menu label .*/menu label ^Install OpenSUSE AIWS/}' "$OV/boot/x86_64/loader/isolinux.cfg"
 
-# 4. Build with mksusecd: add-on repo, re-signed CHECKSUMS (key trusted by the
+# 4. Unpack the DVD (mksusecd would need root to mount the ISO) -----------------
+TREE=$W/dvd-tree
+if [[ ! -f $TREE/.from || $(cat "$TREE/.from") != "$(stat -c %s-%Y "$DVD")" ]]; then
+  say "unpacking the DVD (once)"
+  [[ -d $TREE ]] && chmod -R u+w "$TREE" && rm -rf "$TREE"
+  xorriso -osirrox on -indev "$DVD" -extract / "$TREE" >/dev/null 2>&1 || die "could not unpack $DVD"
+  chmod -R u+w "$TREE"; stat -c %s-%Y "$DVD" >"$TREE/.from"
+fi
+
+# 5. Build with mksusecd: add-on repo, re-signed CHECKSUMS (key trusted by the
 #    installer), original BIOS/UEFI/USB layout preserved ------------------------
 command -v mksusecd >/dev/null || die "missing mksusecd (zypper in mksusecd)"
 say "writing $(basename "$OUT") with mksusecd"
@@ -98,7 +107,7 @@ rm -f "$OUT"
 mksusecd --create "$OUT" --addon-name "OpenSUSE AIWS" --addon-alias aiws --addon-prio 90 \
   --addon $(find "$W/addon" -name '*.rpm' | sort) \
   --volume "AIWS-TW-x86_64" --application "OpenSUSE AIWS $VERSION" \
-  "$DVD" "$OV" >"$W/mksusecd.log" 2>&1 || { tail -30 "$W/mksusecd.log"; die "mksusecd failed"; }
+  "$TREE" "$OV" >"$W/mksusecd.log" 2>&1 || { tail -30 "$W/mksusecd.log"; die "mksusecd failed"; }
 (cd "$(dirname "$OUT")" && sha256sum "$(basename "$OUT")" >"$(basename "$OUT").sha256")
 say "done: $OUT ($(du -h "$OUT" | cut -f1))"
 say "write to USB: sudo dd if=\"$OUT\" of=/dev/sdX bs=4M status=progress conv=fsync"
