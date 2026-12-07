@@ -69,9 +69,14 @@ def set_lockscreen(enabled: bool) -> None:
                          "-n", "-t", "bool", "-s", v])
 
 
+def is_passwordless(user: str | None = None) -> bool:
+    """Passwordless mode is on for this user (member of aiws-nopass)."""
+    return _in_group(user or getpass.getuser(), NOPASS_GROUP)
+
+
 def status() -> dict:
     user = getpass.getuser()
-    nopass = _in_group(user, NOPASS_GROUP)
+    nopass = is_passwordless(user)
     return {
         "user": user,
         "passwordless": nopass,

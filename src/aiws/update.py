@@ -116,6 +116,9 @@ def run(*, do_system: bool = True, do_agents: bool = True, yes: bool = False,
             agents.link_instructions(quiet=True)
             agents.link_skills(quiet=True)
         failed = [k for k, v in results.items() if v]
+        if do_system and results.get("system") == 0:
+            from . import status
+            status.write_updates(0)
         _log(f"update end results={results}")
         if s.get("notify", True) and (failed or not triggered):
             if failed:
@@ -138,6 +141,8 @@ def pending_system_updates() -> int:
 
 def check_and_notify() -> int:
     n = pending_system_updates()
+    from . import status
+    status.write_updates(n)  # the Plasma widget reads this; it never runs zypper itself
     if n and settings.get("updates.system", "notify") == "notify":
         util.notify(f"{n} Tumbleweed updates available", "Run `aiws update` or click Update in Control Center.",
                     icon="system-software-update")

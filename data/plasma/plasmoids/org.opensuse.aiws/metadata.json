@@ -1,0 +1,19 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "OpenSUSE AIWS"
+            }
+        ],
+        "Category": "System Information",
+        "Description": "Coding agents, local models and AIWS Core at a glance: the Omarchy agents panel for Plasma",
+        "EnabledByDefault": true,
+        "Icon": "aiws",
+        "Id": "org.opensuse.aiws",
+        "License": "MIT",
+        "Name": "AIWS",
+        "Version": "1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

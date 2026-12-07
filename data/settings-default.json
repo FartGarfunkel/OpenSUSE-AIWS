@@ -30,7 +30,8 @@
     "desk": true,
     "desk_shell": "shell",
     "desk_hud": true,
-    "desk_ratio": 0.68,
+    "desk_ratio": 0.77,
+    "desk_split": 0.5,
     "desk_gap": 12
   },
   "theme": {

@@ -57,12 +57,13 @@ def lines() -> list[str]:
     else:
         mod = f"{D}Ollama off · aiws models pull {getattr(models.best_for_machine(), 'id', 'qwen3:4b')}{R}"
     pp = power_profile()
+    cpu = m.cpu.replace("(R)", "").replace("(TM)", "").replace(" CPU", "")
     kv = [
         ("host", f"{os.environ.get('USER', '')}@{socket.gethostname()}"),
         ("os", f"openSUSE Tumbleweed · AIWS {__version__}"),
         ("kernel", platform.release()),
         ("uptime", _uptime()),
-        ("cpu", f"{m.cpu} ({m.threads} threads)"),
+        ("cpu", f"{cpu} · {m.threads}t"),
         ("gpu", f"{gpu} · accel {m.accel}"),
         ("memory", mem),
         ("account", f"{G}passwordless{R}" if nopass else "password prompts on"),
@@ -70,16 +71,29 @@ def lines() -> list[str]:
         ("agent", d),
         ("models", mod),
     ]
+    import re
+    import shutil as _sh
+    cols = _sh.get_terminal_size((100, 30)).columns
+    show_logo = cols >= 72
+    room = cols - (len(LOGO[0]) + 14 if show_logo else 12)
+
+    def fit(v: str) -> str:
+        plain = re.sub(r"\033\[[0-9;]*m", "", v)
+        if len(plain) <= room:
+            return v
+        return plain[: max(room - 1, 8)] + "…"
+
     out = []
-    for i in range(max(len(LOGO), len(kv))):
-        logo = f"{G}{LOGO[i]}{R}" if i < len(LOGO) else " " * len(LOGO[0])
+    for i in range(max(len(LOGO) if show_logo else 0, len(kv))):
+        logo = (f"{G}{LOGO[i]}{R}" if i < len(LOGO) else " " * len(LOGO[0])) if show_logo else ""
         if i < len(kv):
             k, v = kv[i]
-            out.append(f" {logo}  {T}{B}{k:>8}{R}  {v}")
+            out.append(f" {logo}{'  ' if show_logo else ''}{T}{B}{k:>8}{R}  {fit(v)}")
         else:
             out.append(f" {logo}")
     out.append("")
-    out.append(f" {D}a = agent · aiws models ui · aiws monitor · aiws control · up = update everything{R}")
+    hint = "a agent · Super+K keys · aiws models ui · aiws control · up update"
+    out.append(f" {D}{hint if len(hint) < cols else 'Super+K: keys · aiws --help'}{R}")
     return out
 
 

@@ -14,7 +14,8 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
-VENDORS = {"0x10de": "nvidia", "0x1002": "amd", "0x8086": "intel"}
+VENDORS = {"0x10de": "nvidia", "0x1002": "amd", "0x8086": "intel",
+           "0x1af4": "virtio", "0x1234": "qemu", "0x15ad": "vmware", "0x80ee": "virtualbox"}
 
 
 @dataclass

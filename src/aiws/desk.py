@@ -1,10 +1,16 @@
-"""AIWS Desk: the pinned desktop shell + live HUD layout.
+"""AIWS Desk: the user's pre-divided workstation layout.
 
-KDE: a KWin script pins both to the desktop layer (below windows, no
-borders, all virtual desktops), sized from the real screen.
-Hyprland/Sway: both open tiled on workspace 1. GNOME/others: normal windows.
-The shell runs as YOU (passwordless mode makes sudo silent), never as root,
-so files agents create stay yours.
+  ┌──────────── Desktop Shell (one kitty window, pre-split) ───────┐ ┌ [1] CPU / CORES ┐
+  │                              │  STRATA · local inference (ai)  │ ├ [2] GPU COMPUTE ┤
+  │  shell / default agent       ├─────────────────────────────────┤ ├ [3] MEM / I/O & ┤
+  │                              │  AIWS CORE · system provider    │ │  TOP PROCESSES  │
+  └──────────────────────────────┴─────────────────────────────────┘ └─────────────────┘
+
+KDE: the aiws-desk KWin script pins these windows to the desktop layer
+(below other windows, every virtual desktop) and sizes them from the real
+screen. Hyprland/Sway: they tile on workspace 1. Everything runs as you.
+The panes are ordinary kitty splits: Alt+Return / Alt+Shift+Return split
+more, Alt+Escape closes one, Ctrl+Alt+arrows move between them.
 """
 from __future__ import annotations
 
@@ -16,51 +22,71 @@ from pathlib import Path
 from . import desktop, paths, settings, util
 
 SHELL_CLASS = "aiws-desktop-shell"
-HUD_CLASS = "aiws-hud"
+HUD_CLASS = "aiws-hud"            # legacy single-column HUD (desk_layout = "hud")
+PANELS = [("aiws-hud-cpu", "[1] CPU / CORES", "cpu"),
+          ("aiws-hud-gpu", "[2] GPU COMPUTE", "gpu"),
+          ("aiws-hud-mem", "[3] MEM / I/O & TOP PROCESSES", "mem")]
+ALL_CLASSES = [SHELL_CLASS, HUD_CLASS] + [c for c, _, _ in PANELS]
 KWIN_ID = "aiws-desk"
 AUTOSTART = Path(os.environ.get("XDG_CONFIG_HOME", paths.USER_HOME / ".config")) / "autostart" / "aiws-desk.desktop"
-CLASS_TERMINALS = ("kitty", "foot", "ghostty", "alacritty")   # can set an app id per window
+SESSION = paths.STATE / "desk.kitty-session"
 
 
 def _term() -> str | None:
-    pref = settings.get("desktop.terminal", "auto")
-    if pref in CLASS_TERMINALS and shutil.which(pref):
-        return pref
-    return next((t for t in CLASS_TERMINALS if shutil.which(t)), None)
+    return "kitty" if shutil.which("kitty") else None
 
 
-def _argv(term: str, cls: str, title: str, cmd: list[str], font_size: float | None = None) -> list[str]:
-    if term == "kitty":
-        extra = ["-o", f"font_size={font_size}"] if font_size else []
-        return ["kitty", "--class", cls, "--title", title, *extra, "--directory", str(paths.USER_HOME), *cmd]
-    if term == "foot":
-        extra = ["-o", f"main.font=JetBrains Mono:size={font_size}"] if font_size else []
-        return ["foot", "--app-id", cls, "--title", title, *extra, *cmd]
-    if term == "ghostty":
-        extra = [f"--font-size={font_size}"] if font_size else []
-        return ["ghostty", f"--class={cls}", f"--title={title}", *extra, "-e", *cmd]
-    return ["alacritty", "--class", cls, "--title", title, "-e", *cmd]
+def terminal_available() -> str | None:
+    return _term()
 
 
 def _running(cls: str) -> bool:
-    return subprocess.call(["pgrep", "-u", str(os.getuid()), "-f", f"(--class|--app-id)[ =]{cls}"],
+    return subprocess.call(["pgrep", "-u", str(os.getuid()), "-f", f"kitty .*--class[ =]{cls}( |$)"],
                            stdout=subprocess.DEVNULL) == 0
 
 
-def shell_command() -> list[str]:
-    mode = settings.get("desktop.desk_shell", "shell")
+def running() -> dict:
+    return {"shell": _running(SHELL_CLASS), "panels": {c: _running(c) for c, _, _ in PANELS}}
+
+
+def shell_command() -> str:
     login = os.environ.get("SHELL", "/bin/bash")
-    if mode == "agent" and settings.get("agents.default"):
-        return ["sh", "-c", f"aiws banner; aiws agent run; exec {login} -l"]
-    return ["sh", "-c", f"aiws banner; exec {login} -l"]
+    if settings.get("desktop.desk_shell", "shell") == "agent" and settings.get("agents.default"):
+        return f"sh -c 'aiws banner; aiws agent run; exec {login} -l'"
+    return f"sh -c 'aiws banner; exec {login} -l'"
+
+
+def write_session() -> Path:
+    """kitty session: shell on the left, AI monitor + Core stacked on the right."""
+    SESSION.parent.mkdir(parents=True, exist_ok=True)
+    left = int(round(100 * float(settings.get("desktop.desk_split", 0.5))))
+    SESSION.write_text(
+        "# AIWS Desk: Desktop Shell layout (managed by aiws desk)\n"
+        "layout splits\n"
+        f"cd {paths.USER_HOME}\n"
+        f"launch --title 'Desktop Shell' --var aiws=shell {shell_command()}\n"
+        f"launch --location=vsplit --bias={100 - left} --title 'STRATA · local inference' "
+        "env AIWS_MONITOR_PANEL=ai aiws monitor\n"
+        "launch --location=hsplit --bias=50 --title 'AIWS CORE' env AIWS_MONITOR_PANEL=core aiws monitor\n"
+        "focus_matching_window var:aiws=shell\n"
+    )
+    return SESSION
+
+
+def _kitty(cls: str, title: str, *args: str, font: float | None = None) -> None:
+    opts = ["-o", "background_opacity=1.0", "-o", "confirm_os_window_close=0"]
+    if font:
+        opts += ["-o", f"font_size={font}"]
+    subprocess.Popen(["kitty", "--class", cls, "--title", title, *opts, *args],
+                     cwd=str(paths.USER_HOME), start_new_session=True,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def install_kwin_script() -> bool:
     if desktop.current() != "kde":
         return False
-    system = Path("/usr/share/kwin/scripts") / KWIN_ID
     src = paths.DATA / "kwin" / KWIN_ID
-    if not system.exists() and shutil.which("kpackagetool6"):
+    if shutil.which("kpackagetool6") and not (Path("/usr/share/kwin/scripts") / KWIN_ID).exists():
         if subprocess.call(["kpackagetool6", "--type=KWin/Script", "-u", str(src)],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) != 0:
             subprocess.call(["kpackagetool6", "--type=KWin/Script", "-i", str(src)],
@@ -68,50 +94,43 @@ def install_kwin_script() -> bool:
     w = shutil.which("kwriteconfig6")
     if not w:
         return False
+    grp = ["--file", "kwinrc", "--group", f"Script-{KWIN_ID}"]
     subprocess.call([w, "--file", "kwinrc", "--group", "Plugins", "--key", f"{KWIN_ID}Enabled", "true"])
-    subprocess.call([w, "--file", "kwinrc", "--group", f"Script-{KWIN_ID}", "--key", "shellRatio",
-                     str(settings.get("desktop.desk_ratio", 0.68))])
-    subprocess.call([w, "--file", "kwinrc", "--group", f"Script-{KWIN_ID}", "--key", "gap",
-                     str(settings.get("desktop.desk_gap", 12))])
+    for key, default in (("shellRatio", 0.77), ("gap", 12)):
+        subprocess.call([w, *grp, "--key", key, str(settings.get(f"desktop.desk_{'ratio' if key == 'shellRatio' else 'gap'}", default))])
     q = shutil.which("qdbus6") or shutil.which("qdbus")
     if q:
+        # unload + reload so geometry changes apply immediately
+        subprocess.call([q, "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.unloadScript", KWIN_ID],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         subprocess.call([q, "org.kde.KWin", "/KWin", "reconfigure"], stdout=subprocess.DEVNULL,
                         stderr=subprocess.DEVNULL)
     return True
 
 
 def start() -> int:
-    term = _term()
-    if not term:
-        util.say("The desk needs kitty (it can tag windows for the layout). Installing it…")
+    if not _term():
+        util.say("The desk uses kitty (it can split panes and tag windows). Installing it…")
         util.privileged("pkg-install", "kitty")
-        term = _term() or util.die("kitty did not install")
+        _term() or util.die("kitty did not install")
     install_kwin_script()
     started = []
     if not _running(SHELL_CLASS):
-        subprocess.Popen(_argv(term, SHELL_CLASS, "Desktop Shell", shell_command()),
-                         start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        started.append("shell")
-    if settings.get("desktop.desk_hud", True) and not _running(HUD_CLASS):
-        subprocess.Popen(_argv(term, HUD_CLASS, "AIWS HUD", ["aiws", "monitor", "--hud"], font_size=9),
-                         start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        started.append("HUD")
+        _kitty(SHELL_CLASS, "Desktop Shell", "--session", str(write_session()))
+        started.append("Desktop Shell")
+    if settings.get("desktop.desk_hud", True):
+        for cls, title, panel in PANELS:
+            if not _running(cls):
+                _kitty(cls, title, "env", f"AIWS_MONITOR_PANEL={panel}", "aiws", "monitor", font=9)
+                started.append(title)
     util.say(f"desk: started {', '.join(started)}" if started else "desk: already running")
     return 0
 
 
 def stop() -> int:
-    for cls in (SHELL_CLASS, HUD_CLASS):
-        subprocess.call(["pkill", "-u", str(os.getuid()), "-f", f"(--class|--app-id)[ =]{cls}"])
+    for cls in ALL_CLASSES:
+        subprocess.call(["pkill", "-u", str(os.getuid()), "-f", f"kitty .*--class[ =]{cls}( |$)"])
     return 0
-
-
-def terminal_available() -> str | None:
-    return _term()
-
-
-def running() -> dict:
-    return {"shell": _running(SHELL_CLASS), "hud": _running(HUD_CLASS)}
 
 
 def restart() -> int:
@@ -124,8 +143,8 @@ def enable(on: bool) -> int:
     if on:
         AUTOSTART.parent.mkdir(parents=True, exist_ok=True)
         AUTOSTART.write_text("[Desktop Entry]\nType=Application\nName=AIWS Desk\n"
-                             "Comment=Pinned desktop shell and live HUD\nExec=aiws desk start\n"
-                             "Icon=aiws\nX-GNOME-Autostart-Delay=3\nX-AIWS=true\n")
+                             "Comment=Desktop Shell with AI monitor + Core, and CPU/GPU/MEM panels\n"
+                             "Exec=aiws desk start\nIcon=aiws\nX-GNOME-Autostart-Delay=3\nX-AIWS=true\n")
         return start()
     AUTOSTART.unlink(missing_ok=True)
     w = shutil.which("kwriteconfig6")

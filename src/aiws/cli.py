@@ -15,6 +15,9 @@ G, T, D, B, R = util.GREEN, util.TEAL, util.DIM, util.BOLD, util.RESET
 # ---- status -------------------------------------------------------------------
 
 def cmd_status(_a) -> int:
+    if getattr(_a, "json", False):
+        from . import status
+        return status.main_json()
     print(f"{G}{B}OpenSUSE AIWS{R} {D}{__version__}{R}\n")
     print(hw.summary())
     st = security.status()
@@ -63,6 +66,9 @@ def cmd_agent(a) -> int:
         print(f"\n{D}aiws agent install <id> · aiws agent default <id> · aiws agent run [id]{R}")
         return 0
     if sub in ("install", "add"):
+        if a.window and args:  # e.g. from the Plasma widget: show progress + sign-in in a terminal
+            return desktop.open_terminal(["sh", "-c", 'aiws agent install "$@"; echo; printf "Press Enter to close"; read _',
+                                          "sh", *args], title="AIWS: install agent", app_id="aiws-agent")
         return max([agents.install(i) for i in args] or [util.die("which agent? aiws agent list")])
     if sub in ("remove", "rm"):
         return max([agents.remove(i) for i in args] or [1])
@@ -152,6 +158,9 @@ def cmd_models(a) -> int:
     if sub == "pull":
         if not args:
             util.die("what to pull? e.g. aiws models pull qwen3:4b")
+        if a.window:
+            return desktop.open_terminal(["sh", "-c", 'aiws models pull "$@"; echo; printf "Press Enter to close"; read _',
+                                          "sh", *args], title="AIWS: get model", app_id="aiws-models")
         for n in args:
             models.pull(n)
             if settings.get("desktop.hotkeys", True):
@@ -221,6 +230,8 @@ def _tui(which: str, window: bool) -> int:
 def cmd_monitor(a) -> int:
     if a.hud:
         os.environ["AIWS_MONITOR_HUD"] = "1"
+    if getattr(a, "panel", None):
+        os.environ["AIWS_MONITOR_PANEL"] = a.panel
     return _tui("monitor", a.window)
 
 
@@ -387,6 +398,10 @@ def cmd_setup(a) -> int:
     if subprocess.call(["systemctl", "--user", "enable", "--now", "aiws-agents-update.timer",
                         "aiws-update-check.timer"], stderr=subprocess.DEVNULL) != 0:
         util.warn("could not enable the AIWS user timers (are the unit files installed?)")
+    if graphical and desktop.current() == "kde":
+        from . import plasma
+        for note in plasma.ensure_panel():
+            util.say(f"plasma: {note}")
     util.say("AIWS user setup done. Next: aiws agent list · aiws models list · aiws control")
     return 0
 
@@ -401,7 +416,8 @@ def main(argv: list[str] | None = None) -> int:
         s.set_defaults(fn=fn)
         return s
 
-    sub("status", cmd_status, "machine, agents, models, account at a glance", "st")
+    s = sub("status", cmd_status, "machine, agents, models, account at a glance", "st")
+    s.add_argument("--json", action="store_true", help="one JSON snapshot (used by the Plasma widget)")
     sub("hw", lambda a: print(hw.summary()) or 0, "hardware and what it can run")
     s = sub("agent", cmd_agent, "coding agents: list|install|remove|update|default|run|instructions|skills|local", "agents")
     s.add_argument("--window", "-w", action="store_true", help="open in a new terminal window")
@@ -425,7 +441,8 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("rest", nargs=argparse.REMAINDER)
     s = sub("monitor", cmd_monitor, "live system + AI monitor", "top")
     s.add_argument("--window", "-w", action="store_true")
-    s.add_argument("--hud", action="store_true", help="narrow sidebar layout (used by the desk)")
+    s.add_argument("--hud", action="store_true", help="narrow sidebar layout")
+    s.add_argument("--panel", choices=["cpu", "gpu", "mem", "ai", "core"], help="one desk panel only")
     sub("control", cmd_control, "open the AIWS Control Center (settings app)", "settings-gui", "cc")
     sub("console", cmd_console, "open the agent console window")
     s = sub("desktop", cmd_desktop, "desktop integration: info | hotkeys")

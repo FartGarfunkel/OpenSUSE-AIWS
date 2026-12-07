@@ -177,7 +177,9 @@ def resample(data: Sequence[float | None], n: int, total: int) -> list[float | N
     Upsampling interpolates linearly (smooth curves on wide graphs);
     downsampling takes the bucket maximum so short spikes stay visible."""
     buf = list(data)[-total:]
-    buf = [None] * (total - len(buf)) + buf
+    # pad on the left with the earliest sample so a fresh graph is a flat
+    # line across the full width instead of a cliff
+    buf = [buf[0] if buf else None] * (total - len(buf)) + buf
     if n <= 0:
         return []
     if total <= 1:
@@ -444,6 +446,11 @@ class Snapshot:
     agents: list[AgentUse] = field(default_factory=list)
     ollama_procs: tuple[int, float, int] = (0, 0.0, 0)   # count, cpu, rss
     disks: list[tuple[str, float, int, int]] = field(default_factory=list)
+    core_split: list[tuple[float, float, float]] = field(default_factory=list)  # user, kernel, iowait
+    split: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    psi_mem: float | None = None
+    psi_cpu: float | None = None
+    inf_mem: tuple[int, int] | None = None      # aiws-inference.slice current, limit
 
 
 _INTERPRETERS = {"node", "nodejs", "bun", "deno", "python", "python3", "env", "sh", "bash"}
@@ -452,8 +459,9 @@ _INTERPRETERS = {"node", "nodejs", "bun", "deno", "python", "python3", "env", "s
 class Sampler:
     """Collects one Snapshot per tick and keeps the graph histories."""
 
-    def __init__(self, history: int):
+    def __init__(self, history: int, procs: bool = True):
         self.n = history
+        self.want_procs = procs
         self.cpu = deque(maxlen=history)
         self.cores: list[deque] = []
         self.mem = deque(maxlen=history)
@@ -490,7 +498,7 @@ class Sampler:
         self._ticks: dict[int, tuple[int, int]] = {}
         self._argv: dict[tuple[int, int], list[str]] = {}
         self._proc_t = time.monotonic()
-        psutil.cpu_percent(percpu=True)
+        psutil.cpu_times_percent(percpu=True)
         if self._fast_proc:
             self._scan_proc()
         else:
@@ -507,8 +515,19 @@ class Sampler:
         dt = max(1e-3, now - self._t)
         self._t = now
 
-        s.per_core = psutil.cpu_percent(percpu=True)
-        s.cpu = sum(s.per_core) / max(1, len(s.per_core))
+        # one call gives both the busy % and the user/kernel/iowait split;
+        # like top, iowait counts as idle in the busy figure
+        times = psutil.cpu_times_percent(percpu=True)
+        for t in times:
+            io = getattr(t, "iowait", 0.0)
+            kern = t.system + getattr(t, "irq", 0.0) + getattr(t, "softirq", 0.0) + getattr(t, "steal", 0.0)
+            s.core_split.append((t.user + getattr(t, "nice", 0.0), kern, io))
+            s.per_core.append(max(0.0, min(100.0, 100.0 - t.idle - io)))
+        n_c = max(1, len(times))
+        s.split = tuple(sum(x[i] for x in s.core_split) / n_c for i in range(3))  # type: ignore[assignment]
+        s.cpu = sum(s.per_core) / n_c
+        s.psi_mem, s.psi_cpu = _psi("memory"), _psi("cpu")
+        s.inf_mem = _slice_mem()
         while len(self.cores) < len(s.per_core):
             self.cores.append(deque(maxlen=self.n))
         for d, v in zip(self.cores, s.per_core):
@@ -593,7 +612,8 @@ class Sampler:
             self._disks = disk_usage()
         s.disks = self._disks
 
-        self._processes(s)
+        if self.want_procs:
+            self._processes(s)
         return s
 
     # ---- processes + agents -----------------------------------------------
@@ -789,6 +809,37 @@ class Sampler:
             pid = p.ppid if p else 0
             hops += 1
         return None
+
+
+def _psi(resource: str) -> float | None:
+    """'some' avg10 stall percentage from /proc/pressure, None if unsupported."""
+    try:
+        with open(f"/proc/pressure/{resource}") as f:
+            for line in f:
+                if line.startswith("some"):
+                    return float(line.split("avg10=")[1].split()[0])
+    except (OSError, IndexError, ValueError):
+        pass
+    return None
+
+
+INF_SLICE = "/sys/fs/cgroup/aiws.slice/aiws-inference.slice"
+
+
+def _slice_mem() -> tuple[int, int] | None:
+    """Memory used by AIWS inference work and its limit (RAM if unlimited)."""
+    try:
+        with open(f"{INF_SLICE}/memory.current") as f:
+            cur = int(f.read())
+    except (OSError, ValueError):
+        return None
+    try:
+        with open(f"{INF_SLICE}/memory.max") as f:
+            raw = f.read().strip()
+        lim = int(raw) if raw != "max" else psutil.virtual_memory().total
+    except (OSError, ValueError):
+        lim = psutil.virtual_memory().total
+    return cur, lim
 
 
 def cpu_temp(temps: dict) -> float | None:
