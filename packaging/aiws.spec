@@ -145,11 +145,11 @@ install -Dm0644 data/autostart/aiws-setup.desktop %{buildroot}%{_sysconfdir}/xdg
 install -Dm0644 data/icons/aiws.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/aiws.svg
 install -Dm0644 data/shell/aiws.fish %{buildroot}%{_datadir}/fish/vendor_conf.d/aiws.fish
 install -Dm0644 packaging/agama/aiws.yaml %{buildroot}%{_datadir}/agama/products.d/aiws.yaml
-%{py} -m compileall -q -d %{_prefix}/lib/aiws/src %{buildroot}%{_prefix}/lib/aiws/src
+python3 -m compileall -q -d %{_prefix}/lib/aiws/src %{buildroot}%{_prefix}/lib/aiws/src
 %fdupes %{buildroot}%{_prefix}/lib/aiws
 
 %check
-PYTHONPATH=src AIWS_HOME=. %{py} -m aiws --version
+PYTHONPATH=src AIWS_HOME=. python3 -m aiws --version
 
 %pre
 getent group aiws-nopass >/dev/null || groupadd -r aiws-nopass
