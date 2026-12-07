@@ -109,6 +109,19 @@ PY
 sed -i "s/menuentry 'Installation'/menuentry 'Install OpenSUSE AIWS (Tumbleweed $SNAP)'/" "$OV/EFI/BOOT/grub.cfg"
 sed -i '/^label linux/{n;s/menu label .*/menu label ^Install OpenSUSE AIWS/}' "$OV/boot/x86_64/loader/isolinux.cfg"
 
+# 3b. Dark installer: dark version of YaST's own stylesheet, added to the
+#     installation system (the moon button still offers the other themes)
+say "dark installer theme"
+DK=$W/media/instsys; Q=usr/share/YaST2/theme/current/wizard
+[[ -d $DK ]] && chmod -R u+w "$DK" && rm -rf "$DK"; mkdir -p "$DK/$Q" "$W/media/instsys-src"
+xorriso -osirrox on -indev "$DVD" -extract /boot/x86_64/root "$W/media/instsys-src/root.img" >/dev/null 2>&1
+chmod u+w "$W/media/instsys-src/root.img"
+rm -rf "$W/media/instsys-src/x"
+unsquashfs -q -d "$W/media/instsys-src/x" "$W/media/instsys-src/root.img" "$Q/installation.qss" "$Q/installation_richtext.css" >/dev/null
+python3 -I "$REPO/iso/installer-dark.py" "$W/media/instsys-src/x/$Q/installation.qss" \
+  "$W/media/instsys-src/x/$Q/installation_richtext.css" "$DK/$Q"
+rm -rf "$W/media/instsys-src"
+
 # 4. mksusecd mounts the ISO itself when it has root; otherwise unpack it ------
 # mksusecd cannot handle spaces in paths: stage everything under $W
 ln -sfn "$DVD" "$W/source.iso"
@@ -134,7 +147,7 @@ rm -f "$OUT"
 "${RUN[@]}" mksusecd --create "$W/out.iso" --addon-name "OpenSUSE AIWS" --addon-alias aiws --addon-prio 90 \
   --addon $(find "$W/addon" -name '*.rpm' | sort) \
   --volume "AIWS-TW-x86_64" --application "OpenSUSE AIWS $VERSION" \
-  "$SRC" "$OV" >"$W/mksusecd.log" 2>&1 || { tail -30 "$W/mksusecd.log"; die "mksusecd failed"; }
+  --instsys "$DK" "$SRC" "$OV" >"$W/mksusecd.log" 2>&1 || { tail -30 "$W/mksusecd.log"; die "mksusecd failed"; }
 [[ ${#RUN[@]} -gt 0 ]] && sudo -n chown "$(id -u):$(id -g)" "$W/out.iso"
 mv -f "$W/out.iso" "$OUT"
 (cd "$(dirname "$OUT")" && sha256sum "$(basename "$OUT")" >"$(basename "$OUT").sha256")
