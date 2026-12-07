@@ -112,6 +112,8 @@ complete -c aiws -n __fish_use_subcommand -a power -d 'power profile: max|balanc
 complete -c aiws -n '__aiws_is 1 power; and test (__aiws_npos) -eq 1' -a max -d 'performance'
 complete -c aiws -n '__aiws_is 1 power; and test (__aiws_npos) -eq 1' -a balanced -d ''
 complete -c aiws -n '__aiws_is 1 power; and test (__aiws_npos) -eq 1' -a eco -d 'power saver'
+complete -c aiws -n __fish_use_subcommand -a perf -d 'AI Performance mode: on|off|toggle|status [--json]'
+complete -c aiws -n __fish_use_subcommand -a performance -d 'alias of perf'
 complete -c aiws -n __fish_use_subcommand -a banner -d 'the desktop-shell greeting'
 complete -c aiws -n __fish_use_subcommand -a setup -d 'per-user first-run setup'
 complete -c aiws -n '__aiws_is 1 setup' -l once -d 'skip if it already ran for this user'
