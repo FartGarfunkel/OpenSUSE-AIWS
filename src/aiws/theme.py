@@ -79,6 +79,67 @@ def kde_colors(p: dict) -> str:
     return "\n".join(out)
 
 
+STORE_API = "https://api.kde-look.org/ocs/v1/content/data/{id}"
+
+
+def ensure_store_icons(name: str, store_id: int) -> bool:
+    """Install a KDE Store icon theme for this user, exactly like Plasma's
+    "Get New…" does: newest release via the store API, md5-checked, unpacked
+    into ~/.local/share/icons. Not bundled in the ISO (no licence declared by
+    its author), so it is fetched per user and needs the network once."""
+    import hashlib
+    import re as _re
+    import tarfile
+    import tempfile
+    import urllib.request
+
+    dest = DATA_HOME / "icons"
+    if (dest / name / "index.theme").exists():
+        return True
+    try:
+        req = urllib.request.Request(STORE_API.format(id=store_id), headers={"User-Agent": "aiws-theme"})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            meta = r.read().decode("utf-8", "replace")
+        url = _re.search(r"<downloadlink1>([^<]+)</downloadlink1>", meta)
+        md5 = _re.search(r"<downloadmd5sum1>([0-9a-f]{32})</downloadmd5sum1>", meta)
+        if not url:
+            return False
+        with tempfile.TemporaryDirectory() as tmp:
+            arc = Path(tmp) / "icons.tar"
+            with urllib.request.urlopen(url.group(1).replace("&amp;", "&"), timeout=120) as r, open(arc, "wb") as f:
+                shutil.copyfileobj(r, f)
+            if md5 and hashlib.md5(arc.read_bytes()).hexdigest() != md5.group(1):
+                util.warn(f"{name}: checksum mismatch, not installing")
+                return False
+            with tarfile.open(arc) as t:
+                tops = {m.name.split("/", 1)[0] for m in t.getmembers()}
+                if tops != {name}:
+                    util.warn(f"{name}: unexpected archive layout {sorted(tops)[:3]}")
+                    return False
+                dest.mkdir(parents=True, exist_ok=True)
+
+                def icons_filter(member, path):
+                    # Icon themes may link into the system Breeze set; allow
+                    # exactly that, everything else gets the strict data filter.
+                    if member.issym() and member.linkname.startswith("/usr/share/icons/") \
+                            and ".." not in member.linkname:
+                        return member.replace(uid=None, gid=None, uname=None, gname=None)
+                    return tarfile.data_filter(member, path)
+
+                # extract next to the target, then move into place: never half-installed
+                stage = Path(tempfile.mkdtemp(prefix=".aiws-icons-", dir=dest))
+                try:
+                    t.extractall(stage, filter=icons_filter)
+                    shutil.rmtree(dest / name, ignore_errors=True)
+                    os.replace(stage / name, dest / name)
+                finally:
+                    shutil.rmtree(stage, ignore_errors=True)
+        return (dest / name / "index.theme").exists()
+    except (OSError, ValueError, tarfile.TarError) as e:
+        util.warn(f"{name}: could not fetch from the KDE Store ({e}); using the fallback for now")
+        return False
+
+
 def apply_kde(p: dict, wp: Path | None) -> list[str]:
     done = []
     d = DATA_HOME / "color-schemes"
@@ -95,7 +156,10 @@ def apply_kde(p: dict, wp: Path | None) -> list[str]:
     if scheme and shutil.which("plasma-apply-colorscheme"):
         subprocess.call(["plasma-apply-colorscheme", scheme], stdout=subprocess.DEVNULL)
         done.append(f"KDE colours {scheme}")
-    icons = settings.get("theme.kde_icons", "breeze-dark")
+    icons = settings.get("theme.kde_icons", "Breeze-openSUSE Dark Icons")
+    store_id = settings.get("theme.kde_icons_store_id", 1339434)
+    if icons and store_id and not ensure_store_icons(icons, int(store_id)):
+        icons = settings.get("theme.kde_icons_fallback", "breeze-dark")
     changeicons = next((c for c in ("/usr/libexec/plasma-changeicons", "/usr/lib64/libexec/plasma-changeicons",
                                     "/usr/lib/libexec/plasma-changeicons") if os.path.exists(c)), None)
     if icons:

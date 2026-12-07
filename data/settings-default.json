@@ -39,7 +39,9 @@
     "wallpaper": "aiws",
     "kde_lookandfeel": "org.kde.breezedark.desktop",
     "kde_colors": "BreezeDark",
-    "kde_icons": "breeze-dark",
+    "kde_icons": "Breeze-openSUSE Dark Icons",
+    "kde_icons_store_id": 1339434,
+    "kde_icons_fallback": "breeze-dark",
     "apply_on_setup": true
   },
   "keys": {
