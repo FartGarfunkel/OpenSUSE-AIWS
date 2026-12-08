@@ -177,11 +177,17 @@ def collect() -> dict:
         passwordless = f_pw.result()
 
     default = agents.default_id()
+    try:
+        from . import usage
+        use = usage.collect()
+    except Exception:  # noqa: BLE001 - meters are optional
+        use = {}
     agent_rows = [{
         "id": a.id, "name": a.name, "vendor": a.vendor, "command": a.command,
         "description": a.description, "homepage": a.homepage,
         "installed": a.installed, "version": vers.get(a.id, "") if a.installed else "",
         "default": a.id == default, "running": a.command in running_cmds,
+        "usage": use.get(a.id),
     } for a in cat]
 
     # Models: installed Ollama models with their fit for this PC.

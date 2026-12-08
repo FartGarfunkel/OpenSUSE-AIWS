@@ -61,6 +61,20 @@ Rectangle {
                 QQC2.ToolTip.text: row.agent.description
                 QQC2.ToolTip.visible: hover.hovered && truncated
             }
+            PlasmaComponents.Label {
+                // usage meter from the agent's own local logs (aiws agent usage)
+                readonly property var u: row.agent.usage ? row.agent.usage.today : null
+                visible: !!u && u.tokens > 0
+                function human(n) { return n >= 1e9 ? (n / 1e9).toFixed(1) + "B" : n >= 1e6 ? (n / 1e6).toFixed(1) + "M"
+                                           : n >= 1e3 ? (n / 1e3).toFixed(1) + "k" : String(n) }
+                text: u ? i18n("today %1 tokens", human(u.tokens)) + (u.cost > 0 ? "  ·  $" + u.cost.toFixed(2) : "")
+                          + (row.agent.usage["5h"].tokens > 0 ? "  ·  " + i18n("5 h: %1", human(row.agent.usage["5h"].tokens)) : "")
+                        : ""
+                color: root.pal.teal
+                font.pixelSize: Math.round(Kirigami.Units.gridUnit * 0.58)
+                elide: Text.ElideRight
+                Layout.fillWidth: true
+            }
         }
 
         IconButton {

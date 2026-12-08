@@ -42,7 +42,7 @@ def cmd_status(_a) -> int:
 
 # ---- agents -------------------------------------------------------------------
 
-AGENT_SUBS = {"list", "ls", "install", "add", "remove", "rm", "update", "default", "run",
+AGENT_SUBS = {"usage", "list", "ls", "install", "add", "remove", "rm", "update", "default", "run",
               "instructions", "skills", "local"}
 
 
@@ -54,6 +54,9 @@ def cmd_agent(a) -> int:
         prompt = " ".join(rest[1:]) or None
         return agents.launch(aid, prompt, window=a.window)
     sub, args = rest[0], rest[1:]
+    if sub == "usage":
+        from . import usage
+        return usage.main(args)
     if sub in ("list", "ls"):
         cat = agents.catalog()
         vers = agents.versions(cat)
