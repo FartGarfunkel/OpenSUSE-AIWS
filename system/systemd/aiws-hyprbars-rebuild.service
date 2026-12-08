@@ -1,0 +1,11 @@
+[Unit]
+Description=AIWS: build the Hyprland title bars (hyprbars) for the installed Hyprland
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/aiws/aiws-hyprbars rebuild
+Nice=19
+IOSchedulingClass=idle
+TimeoutStartSec=1h

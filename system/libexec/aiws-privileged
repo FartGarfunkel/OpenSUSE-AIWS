@@ -540,6 +540,11 @@ PY
   trust-key)  # import the AIWS repository key shipped in the package (first boot, updates)
     trust_aiws_key
     ;;
+  hyprbars)  # check|rebuild|status: the Hyprland title bars, matched to Hyprland
+    [[ ${1:-} =~ ^(check|rebuild|status)$ ]] || die "hyprbars check|rebuild|status"
+    [[ -x /usr/libexec/aiws/aiws-hyprbars ]] || die "the AIWS Hyprland desktop is not installed"
+    /usr/libexec/aiws/aiws-hyprbars "$1"
+    ;;
   better-blur)  # check|update|status: keep the frosted-Glass effect matched to KWin
     case ${1:-status} in
       check|update|status) /usr/libexec/aiws/aiws-better-blur "$1" ;;
@@ -570,6 +575,6 @@ PY
     echo "login screen: $dst.$ext"
     ;;
   *)
-    die "unknown action '$action'. Actions: nopass-enable|nopass-disable|autologin-enable|autologin-disable|status|set-shell|ollama-install|ollama-enable|pkg-install|system-update|repo-add|repo-remove|pkg-remove|pkg-install-local|flatpak-install|flatpak-remove|claude-desktop-install|claude-desktop-remove|hands-input-enable|hands-input-disable|login-wallpaper|perf-mode|better-blur|set-password|trust-key|session-next|session-relogin-off|session-activate|desktop2-start"
+    die "unknown action '$action'. Actions: nopass-enable|nopass-disable|autologin-enable|autologin-disable|status|set-shell|ollama-install|ollama-enable|pkg-install|system-update|repo-add|repo-remove|pkg-remove|pkg-install-local|flatpak-install|flatpak-remove|claude-desktop-install|claude-desktop-remove|hands-input-enable|hands-input-disable|login-wallpaper|perf-mode|better-blur|set-password|trust-key|session-next|session-relogin-off|session-activate|desktop2-start|hyprbars"
     ;;
 esac

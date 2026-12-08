@@ -4,3 +4,5 @@ enable aiws-core-boot-ok.service
 enable aiws-firstboot.service
 enable aiws-apps-firstboot.service
 enable aiws-better-blur.service
+# AIWS Hyprland desktop: title bars matched to Hyprland (only acts when aiws-hyprland is installed)
+enable aiws-hyprbars.service

@@ -1,0 +1,12 @@
+[Unit]
+Description=AIWS: keep the Hyprland title bars (hyprbars) matched to Hyprland
+After=local-fs.target
+ConditionPathExists=/usr/libexec/aiws/aiws-hyprbars
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/aiws/aiws-hyprbars check
+TimeoutStartSec=60
+
+[Install]
+WantedBy=multi-user.target

@@ -1,7 +1,8 @@
 // AIWS: switching between the two desktops (aiws session; the button next to AIWS)
 // without a password prompt. A user at the machine (local, active session) may bring
 // their own sessions to the front, which Ctrl+Alt+F1..F12 already allows, and start or
-// stop their own second desktop, aiws-desktop2@<their name>.service. Nothing else.
+// stop their own second desktop, aiws-desktop2@<their name>.service, and ask for the
+// Hyprland title bars to be built (aiws-hyprbars-rebuild.service). Nothing else.
 polkit.addRule(function (action, subject) {
     if (!subject.local || !subject.active) {
         return polkit.Result.NOT_HANDLED;
@@ -12,6 +13,11 @@ polkit.addRule(function (action, subject) {
     if (action.id == "org.freedesktop.systemd1.manage-units" &&
         action.lookup("unit") == "aiws-desktop2@" + subject.user + ".service" &&
         (action.lookup("verb") == "start" || action.lookup("verb") == "stop")) {
+        return polkit.Result.YES;
+    }
+    // the Hyprland desktop's title bars: build them for the installed Hyprland (first use)
+    if (action.id == "org.freedesktop.systemd1.manage-units" &&
+        action.lookup("unit") == "aiws-hyprbars-rebuild.service" && action.lookup("verb") == "start") {
         return polkit.Result.YES;
     }
     return polkit.Result.NOT_HANDLED;

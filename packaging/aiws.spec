@@ -333,6 +333,9 @@ install -Dm0755 bin/aiws-hypr %{buildroot}%{_bindir}/aiws-hypr
 install -Dm0644 data/hypr/session/aiws-hyprland.desktop %{buildroot}%{_datadir}/wayland-sessions/aiws-hyprland.desktop
 # the Hyprland desktop next to Plasma (aiws session switch): its own VT, instant switching
 install -Dm0644 system/systemd/aiws-desktop2@.service %{buildroot}%{_unitdir}/aiws-desktop2@.service
+install -Dm0755 system/libexec/aiws-hyprbars %{buildroot}%{_libexecdir}/aiws/aiws-hyprbars
+install -Dm0644 -t %{buildroot}%{_unitdir} system/systemd/aiws-hyprbars.service system/systemd/aiws-hyprbars-rebuild.service
+install -d %{buildroot}%{_libdir}/aiws/hyprland-plugins
 install -Dm0644 system/polkit/45-aiws-session.rules %{buildroot}%{_datadir}/polkit-1/rules.d/45-aiws-session.rules
 install -Dm0644 data/hypr/session/start_aiws_hyprland.sh %{buildroot}%{_datadir}/uwsm/plugins/start_aiws_hyprland.sh
 rm -rf %{buildroot}%{_prefix}/lib/aiws/data/hypr %{buildroot}%{_prefix}/lib/aiws/bin/aiws-hypr \
@@ -494,6 +497,21 @@ fi
 %{_prefix}/lib/aiws/src/aiws/hands
 %{_unitdir}/aiws-ydotoold@.service
 
+%pre hyprland
+%service_add_pre aiws-hyprbars.service
+
+%post hyprland
+%service_add_post aiws-hyprbars.service
+
+%preun hyprland
+%service_del_preun aiws-hyprbars.service
+
+%postun hyprland
+%service_del_postun_without_restart aiws-hyprbars.service
+if [ "$1" = 0 ]; then
+  rm -rf %{_libdir}/aiws/hyprland-plugins /var/lib/aiws/hyprbars
+fi
+
 %files hyprland
 %license data/hypr/LICENSE.omarchy
 %{_bindir}/start-aiws-hyprland
@@ -503,6 +521,13 @@ fi
 %dir %{_datadir}/wayland-sessions
 %{_datadir}/wayland-sessions/aiws-hyprland.desktop
 %{_unitdir}/aiws-desktop2@.service
+%{_libexecdir}/aiws/aiws-hyprbars
+%{_unitdir}/aiws-hyprbars.service
+%{_unitdir}/aiws-hyprbars-rebuild.service
+%dir %{_libdir}/aiws
+%dir %{_libdir}/aiws/hyprland-plugins
+%ghost %{_libdir}/aiws/hyprland-plugins/hyprbars.so
+%ghost %{_libdir}/aiws/hyprland-plugins/hyprbars.built-for
 %{_datadir}/polkit-1/rules.d/45-aiws-session.rules
 %dir %{_datadir}/uwsm
 %dir %{_datadir}/uwsm/plugins

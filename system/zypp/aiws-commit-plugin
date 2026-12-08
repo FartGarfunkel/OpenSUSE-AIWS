@@ -94,6 +94,10 @@ def blur_check():
         return
     subprocess.run(["systemctl", "start", "--no-block", "aiws-better-blur.service"],
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+    # same for the Hyprland title bars (only with the AIWS Hyprland desktop)
+    if os.path.exists("/usr/libexec/aiws/aiws-hyprbars"):
+        subprocess.run(["systemctl", "start", "--no-block", "aiws-hyprbars.service"],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
 
 
 def main():

@@ -63,12 +63,22 @@ pid_cwd() {
 
 # ---- session -------------------------------------------------------------------
 
-# Title bars on floating windows (default/titlebars.lua) come from Tumbleweed's hyprbars
-# plugin. A plugin only loads into the exact Hyprland build it was compiled against;
-# when Tumbleweed has not rebuilt it yet, Hyprland refuses it ("Version mismatch") and
-# windows just have no bar until the next update brings a matching one.
+# Title bars on floating windows (default/titlebars.lua) come from the hyprbars plugin.
+# A plugin only loads into the exact Hyprland build it was compiled against: AIWS builds
+# its own for the installed Hyprland (aiws-hyprbars, after every update); Tumbleweed's
+# package is the fallback. A mismatched one is refused by Hyprland and only logged.
 titlebars() {
-  local hb=/usr/lib64/hyprland/plugins/hyprbars.so out
+  local hb=/usr/lib64/hyprland/plugins/hyprbars.so out mine=/usr/lib64/aiws/hyprland-plugins
+  # AIWS's own build (aiws-hyprbars) when it is for exactly this Hyprland, else Tumbleweed's
+  if [[ -f $mine/hyprbars.so && $(cat "$mine/hyprbars.built-for" 2>/dev/null) == \
+        "$(rpm -q --qf '%{VERSION}-%{RELEASE}' hyprland 2>/dev/null)" ]]; then
+    hb=$mine/hyprbars.so
+  elif [[ ! -e $D/no-titlebars ]]; then
+    # first use of this desktop (or Hyprland just changed): build it in the background,
+    # title bars from the next start (polkit lets a user at the machine start this)
+    systemctl start --no-block aiws-hyprbars-rebuild.service >/dev/null 2>&1 &&
+      echo "$(date '+%F %T') title bars: building hyprbars for this Hyprland" >>"$STATE/hyprland-session.log"
+  fi
   [[ -f $hb && ! -e $D/no-titlebars ]] || return 0
   out=$(hyprctl plugin load "$hb" 2>&1)
   if [[ $out == *"could not be loaded"* || $out == *rror* ]]; then

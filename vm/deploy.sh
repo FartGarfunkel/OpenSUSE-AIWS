@@ -12,6 +12,8 @@ tar -C "$REPO" --exclude=__pycache__ -cf - bin src data system packaging | "$H/v
   install -m0755 $d/system/libexec/aiws-core /usr/libexec/aiws/aiws-core
   install -m0755 $d/system/libexec/aiws-notifications /usr/libexec/aiws/aiws-notifications
   install -m0755 $d/system/libexec/aiws-better-blur /usr/libexec/aiws/aiws-better-blur
+  install -m0755 $d/system/libexec/aiws-hyprbars /usr/libexec/aiws/aiws-hyprbars
+  install -m0644 $d/system/systemd/aiws-hyprbars*.service /usr/lib/systemd/system/
   install -m0644 $d/system/systemd/user/aiws-* /usr/lib/systemd/user/
   install -m0644 $d/system/systemd/aiws-better-blur*.service /usr/lib/systemd/system/
   cp -a $d/data/kwin/aiws-desk $d/data/kwin/aiws-glass /usr/share/kwin/scripts/ 2>/dev/null || true

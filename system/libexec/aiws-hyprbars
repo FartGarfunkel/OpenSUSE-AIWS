@@ -1,0 +1,121 @@
+#!/bin/bash
+# aiws-hyprbars: title bars for the AIWS Hyprland desktop (minimize / maximize / close,
+# drag to move, double-click to maximize), like Omarchy 4.6's.
+#
+# A Hyprland plugin only loads into the exact Hyprland build it was compiled against,
+# and Tumbleweed's hyprland-plugin-hyprbars can lag behind its Hyprland ("Version
+# mismatch"). So AIWS builds hyprbars itself for the installed Hyprland, the same way
+# aiws-better-blur keeps the Glass blur matched to KWin.
+#
+#   check    (boot; after every zypper transaction) when Hyprland changed, drop the old
+#            build at once (it would be refused anyway) and rebuild in the background.
+#            The first build is asked for by the Hyprland desktop's first start.
+#   rebuild  hyprland-plugins at the commit upstream pins for this Hyprland version
+#            (hyprpm.toml), built as the unprivileged aiws-build user at idle priority
+#   status   one line for humans and `aiws doctor`
+#
+# Runs as root (aiws-hyprbars.service / aiws-privileged hyprbars). Only does anything
+# when the AIWS Hyprland desktop (aiws-hyprland) is installed.
+set -uo pipefail
+UPSTREAM=https://github.com/hyprwm/hyprland-plugins
+RAW=https://raw.githubusercontent.com/hyprwm/hyprland-plugins
+STATE=/var/lib/aiws/hyprbars
+OUT=/usr/lib64/aiws/hyprland-plugins
+LOG=/var/log/aiws-hyprbars.log
+BUILD_DEPS=(gcc-c++ make pkgconf-pkg-config hyprland-devel glslang-devel "pkgconfig(pixman-1)" "pkgconfig(libdrm)"
+  "pkgconfig(libinput)" "pkgconfig(libudev)" "pkgconfig(wayland-server)" "pkgconfig(xkbcommon)")
+
+zyp() {  # zypper, where 106 (a repository was unreachable) and 102 (reboot suggested) are success
+  local rc=0
+  zypper "$@" || rc=$?
+  case $rc in 102|106) return 0 ;; esac
+  return $rc
+}
+log() { printf '%s %s\n' "$(date '+%F %T')" "$*" | tee -a "$LOG" >&2; }
+die() { log "error: $*"; exit 1; }
+[[ $EUID -eq 0 ]] || { echo "aiws-hyprbars: must run as root" >&2; exit 1; }
+mkdir -p "$STATE"
+
+wanted() { rpm -q --qf '%{VERSION}-%{RELEASE}' hyprland 2>/dev/null; }    # exact Hyprland build
+built() { cat "$OUT/hyprbars.built-for" 2>/dev/null; }
+enabled() { rpm -q aiws-hyprland >/dev/null 2>&1 && rpm -q hyprland >/dev/null 2>&1; }
+
+# The plugin commit upstream pins for a Hyprland version ("# 0.57.2" lines in
+# hyprpm.toml); else the release tag of that minor version.
+plugin_ref() {
+  local v=$1 c
+  c=$(curl -fsSL --max-time 30 "$RAW/main/hyprpm.toml" 2>/dev/null |
+      grep -E "#[[:space:]]*${v//./\\.}[[:space:]]*$" | tail -1 | grep -oE '[0-9a-f]{40}' | sed -n 2p)
+  [[ -n $c ]] && { echo "$c"; return; }
+  echo "v${v%.*}.0"
+}
+
+rebuild() {
+  local v w ref top dir user=aiws-build
+  touch "$STATE/used"
+  v=$(rpm -q --qf '%{VERSION}' hyprland 2>/dev/null) || die "hyprland is not installed"
+  w=$(wanted)
+  ref=$(plugin_ref "$v")
+  log "building hyprbars ($ref) for Hyprland $w"
+  ZYPP_LOCK_TIMEOUT=600 zyp -n --quiet install --no-recommends "${BUILD_DEPS[@]}" >>"$LOG" 2>&1 ||
+    die "could not install the build dependencies"
+  getent passwd "$user" >/dev/null ||
+    useradd -r -M -d /var/lib/aiws/better-blur/home -s /usr/sbin/nologin -c "AIWS package builds" "$user" ||
+    die "useradd failed"
+  top=$STATE/build; rm -rf "$top"; mkdir -p "$top/home"
+  curl -fsSL --max-time 300 -o "$top/src.tar.gz" "$UPSTREAM/archive/$ref.tar.gz" || die "download of $ref failed"
+  log "source $ref sha256 $(sha256sum "$top/src.tar.gz" | cut -d' ' -f1)"
+  tar -C "$top" -xzf "$top/src.tar.gz" || die "unpacking failed"
+  dir=$(ls -d "$top"/hyprland-plugins-*/hyprbars 2>/dev/null | head -1)
+  [[ -d $dir ]] || die "no hyprbars in $ref"
+  # Hyprland's headers include its Lua config bindings, so the build needs the headers of
+  # the exact Lua that Hyprland links (lua5.5 today). They come from Tumbleweed's own
+  # lua5X-devel package, unpacked into the build folder only: nothing is installed, so
+  # a different Lua's headers you may have installed are never touched.
+  local lua luapkg luarpm luainc
+  lua=$(rpm -q --requires hyprland | grep -oE 'liblua5\.[0-9]+' | head -1); lua=${lua#lib}
+  [[ -n $lua ]] || lua=lua5.4
+  luapkg=lua${lua#lua}; luapkg=${luapkg/./}-devel
+  mkdir -p "$top/pkgs" "$top/lua"
+  ZYPP_LOCK_TIMEOUT=600 zyp -n --quiet --pkg-cache-dir "$top/pkgs" download "$luapkg" >>"$LOG" 2>&1 ||
+    die "could not download $luapkg"
+  luarpm=$(find "$top/pkgs" -name "$luapkg-[0-9]*.rpm" | head -1)
+  [[ -f $luarpm ]] || die "$luapkg was not downloaded"
+  (cd "$top/lua" && rpm2cpio "$luarpm" | cpio -idm --quiet './usr/include/*') || die "could not unpack $luapkg"
+  luainc=$(dirname "$(find "$top/lua/usr/include" -name lua.h | head -1)")
+  [[ -f $luainc/lua.h ]] || die "no lua.h in $luapkg"
+  chown -R "$user:" "$top"
+  # unprivileged, idle priority, bounded memory, no network: never slows the desktop
+  if ! systemd-run --quiet --wait --pipe --collect -p User="$user" -p Nice=19 -p IOSchedulingClass=idle \
+      -p MemoryMax=2G -p CPUQuota=150% -p ProtectSystem=full -p ProtectHome=yes -p PrivateTmp=yes \
+      -p PrivateNetwork=yes -p NoNewPrivileges=yes -E HOME="$top/home" -E TMPDIR=/tmp \
+      -E CPLUS_INCLUDE_PATH="$luainc" \
+      make -C "$dir" CXX=g++ all >>"$LOG" 2>&1; then
+    die "build failed (upstream may not support this Hyprland yet); windows stay without title bars, will retry"
+  fi
+  [[ -f $dir/hyprbars.so ]] || die "no plugin was built"
+  install -Dm0755 "$dir/hyprbars.so" "$OUT/hyprbars.so.new" && mv -f "$OUT/hyprbars.so.new" "$OUT/hyprbars.so"
+  echo "$w" >"$OUT/hyprbars.built-for"
+  log "hyprbars installed for Hyprland $w (title bars from the next Hyprland start)"
+  rm -rf "$top"
+}
+
+case ${1:-status} in
+  check)
+    enabled || exit 0
+    w=$(wanted) || exit 0
+    # nothing to keep matched until the Hyprland desktop was used once (its first start
+    # asks for the first build), so PCs that never use it get no build tools
+    [[ -e $OUT/hyprbars.built-for || -e $STATE/used ]] || exit 0
+    [[ $(built) == "$w" && -f $OUT/hyprbars.so ]] && exit 0
+    rm -f "$OUT/hyprbars.so"           # Hyprland changed: never offer a mismatched build
+    systemctl start --no-block aiws-hyprbars-rebuild.service 2>/dev/null || true
+    ;;
+  rebuild) rebuild ;;
+  status)
+    if ! enabled; then echo "Title bars: no AIWS Hyprland desktop"
+    elif [[ $(built) == "$(wanted)" && -f $OUT/hyprbars.so ]]; then echo "Title bars: hyprbars built for Hyprland $(wanted)"
+    else echo "Title bars: building for Hyprland $(wanted)"; fi
+    ;;
+  *) echo "usage: aiws-hyprbars check|rebuild|status" >&2; exit 2 ;;
+esac
