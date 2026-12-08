@@ -14,8 +14,11 @@ for part in shell config default themes bin applications version; do
   [[ -e $src/$part ]] && cp -a "$src/$part" "$dest/"
 done
 cp "$src/LICENSE" "$dest/LICENSE.omarchy"
-# Omarchy's Hyprland config: AIWS has its own (data/hypr), ported from it
-rm -rf "$dest/default/hypr"
+# Omarchy's Hyprland config: AIWS has its own (data/hypr), ported from it. Its initramfs
+# hooks and boot-splash scripts are for Arch's mkinitcpio (openSUSE boots its own way) and
+# run under busybox's ash; the splash's QML (the shell's startup cover uses it) stays.
+rm -rf "$dest/default/hypr" "$dest/default/initcpio"
+grep -rlE '^#![[:space:]]*/usr/bin/(env[[:space:]]+)?ash([[:space:]]|$)' "$dest" | xargs -r rm -f
 # Quickshell as Omarchy patches it pins QtQuick through this pragma; Tumbleweed's
 # Quickshell (noctalia-qs) refuses unknown pragmas, and the shell runs without it
 sed -i '1{/^\/\/@ pragma OmarchyLoadPatch$/d}' "$dest/shell/shell.qml"

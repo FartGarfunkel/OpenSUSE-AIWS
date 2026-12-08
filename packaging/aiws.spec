@@ -20,7 +20,7 @@ URL:            https://github.com/FartGarfunkel/OpenSUSE-AIWS
 Source0:        %{name}-%{version}.tar.gz
 # Omarchy's release for aiws-omarchy (packaging/omarchy.lock; packaging/omarchy-fetch.sh)
 %{!?omarchy_tag:%define omarchy_tag v4.6.0}
-Source1:        omarchy-%{omarchy_tag}.tar.gz
+Source2:        omarchy-%{omarchy_tag}.tar.gz
 Source1:        aiws-rpmlintrc
 BuildArch:      noarch
 BuildRequires:  desktop-file-utils
@@ -332,7 +332,7 @@ find %{buildroot}%{_prefix}/lib/aiws -name '__pycache__' -prune -exec rm -rf {} 
 install -d %{buildroot}%{_bindir}
 ln -s %{_prefix}/lib/aiws/bin/aiws %{buildroot}%{_bindir}/aiws
 # Omarchy's pieces (aiws-omarchy): unpacked from the pinned release, AIWS overrides on top
-bash packaging/omarchy-tree.sh %{SOURCE1} %{buildroot}%{_prefix}/lib/aiws/omarchy .
+bash packaging/omarchy-tree.sh %{SOURCE2} %{buildroot}%{_prefix}/lib/aiws/omarchy .
 ln -s %{_prefix}/lib/aiws/bin/aiws-omarchy %{buildroot}%{_bindir}/aiws-omarchy
 # Omarchy's notification command, which Omarchy's apps call (Omasnap)
 ln -s %{_prefix}/lib/aiws/bin/omarchy-notification-send %{buildroot}%{_bindir}/omarchy-notification-send

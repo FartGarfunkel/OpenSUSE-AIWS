@@ -148,6 +148,12 @@ class OmarchyTree(unittest.TestCase):
         subprocess.run(["bash", str(ROOT / "packaging/omarchy-tree.sh"), str(tarball), str(cls.OM), str(ROOT)],
                        check=True)
 
+    def test_spec_sources_unique(self):
+        nums = re.findall(r"(?m)^Source(\d+):", SPEC)
+        self.assertEqual(len(nums), len(set(nums)), nums)
+        n = re.search(r"(?m)^Source(\d+):\s+omarchy-%\{omarchy_tag\}\.tar\.gz", SPEC).group(1)
+        self.assertIn(f"omarchy-tree.sh %{{SOURCE{n}}} ", SPEC)
+
     def test_spec_tag_matches_lock(self):
         tag = re.search(r"^tag=(\S+)", self.LOCK, re.M).group(1)
         self.assertIn(f"%{{!?omarchy_tag:%define omarchy_tag {tag}}}", SPEC)
@@ -159,6 +165,16 @@ class OmarchyTree(unittest.TestCase):
         for f in ("default/games/vibes-server.mjs", "default/games/vibes/three.min.js",
                   "default/agents/skills/omarchy-make-game/SKILL.md", "bin/omarchy-games-vibes-launch"):
             self.assertTrue((self.OM / f).is_file(), f)
+
+    def test_interpreters_installable(self):
+        # every script's interpreter becomes an RPM requirement of aiws-omarchy
+        ok = {"/bin/bash", "/bin/sh", "/usr/bin/bash", "/usr/bin/python3", "/usr/bin/env"}
+        for f in self.OM.rglob("*"):
+            if f.is_file() and not f.is_symlink() and os.access(f, os.X_OK):
+                head = f.read_bytes()[:80]
+                if head.startswith(b"#!"):
+                    interp = head[2:].split(b"\n")[0].split()[0].decode()
+                    self.assertIn(interp, ok, f.relative_to(self.OM))
 
     def test_overrides_win(self):
         for f in (ROOT / "data/omarchy-overrides/bin").iterdir():
