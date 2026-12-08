@@ -6,7 +6,7 @@
 #   iso/publish-repo.sh --dry-run  everything except the push
 #
 # Packages: aiws + subpackages (noarch, from packaging/aiws.spec) and the prebuilt
-# extras that do not depend on the KWin version (aiws-whisper-cpp). The Glass blur
+# extras that do not depend on the KWin version (aiws-whisper-cpp, omarchy-*). The Glass blur
 # effect is NOT published: each PC keeps its own copy matched to its KWin
 # (aiws-better-blur), and a repo copy would fight that on every `zypper dup`.
 #
@@ -40,6 +40,12 @@ nice -n 10 rpmbuild -bb --nodeps --define "_topdir $B" --define "omarchy_tag $(s
 rm -f "$B"/RPMS/noarch/agama-products-aiws-*.rpm
 mkdir -p "$B/RPMS/x86_64"
 for f in "$W"/extra-rpms/aiws-whisper-cpp-*.rpm; do [[ -f $f ]] && cp "$f" "$B/RPMS/x86_64/"; done
+# Omarchy's apps, screensaver and local-model engine (vm/build-omarchy-apps.sh): Qt's public
+# API only, so any newer Tumbleweed Qt runs them; `aiws update` brings new versions
+for f in "$W"/extra-rpms/omarchy-*.rpm; do
+  [[ -f $f ]] || continue
+  a=$(rpm -qp --qf '%{ARCH}' "$f" 2>/dev/null); mkdir -p "$B/RPMS/$a"; cp "$f" "$B/RPMS/$a/"
+done
 
 say "signing with $SIGN_ID"
 rpmsign --addsign --define "_gpg_name $SIGN_ID" --define "_gpg_path $GNUPGHOME" \

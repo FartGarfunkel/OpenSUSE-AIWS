@@ -46,6 +46,11 @@ user picked their desktop at install time: check `echo $XDG_CURRENT_DESKTOP` or 
 | AI Performance mode (full speed for local AI, and back) | `aiws perf on / off / status` |
 | Desk (Desktop Shell + monitors, the desktop of virtual desktop 1) | `aiws desk start / stop / reset / on / off` |
 | Look: Glass (frosted Breeze Dark, on by default), wallpaper, theme | `aiws theme glass on / off`, `aiws theme apply [targets]` |
+| Colour theme (AIWS Geeko + Omarchy's 24, both desktops, terminals, Omarchy's apps, Wave) | `aiws theme list / set <name> / pick` |
+| Plasma: Omarchy style (tiling, top bar, hidden taskbar), the desktops row | `aiws desktop style omarchy / opensuse`, `aiws desktop topbar on / off`, `aiws desktop desktops boxes / dots / numbers / pager` |
+| AIWS Hyprland: workspace layout, minimized windows, bar/dock, screensaver | `aiws-hypr layout [next / tiling / floating / scrolling / default <mode>]`, `aiws-hypr minimized`, `aiws-hypr shell omarchy / waybar`, `aiws-hypr screensaver [toggle]` |
+| Omarchy's pieces (its shell, Game Vibes, scripts) with their environment | `aiws-omarchy <command>` (tree: `/usr/lib/aiws/omarchy`) |
+| Omarchy's apps (Files, Media Viewer, Plain, Omawrite, Signed, Hype, Omacalc, Omacut, Monologue, Omasnap) | packages `omarchy-*`; on Hyprland they are the defaults (`~/.config/hyprland-mimeapps.list`), Plasma keeps its own |
 | Omarchy keys on Plasma | `aiws keys` (list), `aiws keys apply` |
 | Ask AI about a screen area / copy its text (OCR) | `aiws look` (Meta+Shift+A) / `aiws look --ocr` (Meta+Shift+O) |
 | Summarize / explain files (Dolphin: right-click > Ask AI) | `aiws files summarize|explain|agent <file>...` |
@@ -77,7 +82,8 @@ upstream `strata` command. Don't rename or wrap it.
 |---|---|---|
 | KDE Plasma | `kwriteconfig6 --file <rc> --group <g> --key <k> <v>`; shortcuts in `~/.config/kglobalshortcutsrc` | log out/in for shortcuts; `qdbus6 org.kde.KWin /KWin reconfigure` for KWin |
 | GNOME | `gsettings` / `dconf` | immediate |
-| Hyprland | `~/.config/hypr/hyprland.conf`; AIWS binds in `~/.config/hypr/aiws.conf` | `hyprctl reload` |
+| AIWS Hyprland | `~/.config/hypr/hyprland.lua` (Lua) loads `/usr/share/aiws/hypr/default/*.lua`; yours: `~/.config/hypr/aiws/*.lua`; Omarchy's shell: `~/.config/omarchy/shell.json` | `hyprctl reload` (`hyprctl configerrors`) |
+| Hyprland (plain session) | `~/.config/hypr/hyprland.conf`; AIWS binds in `~/.config/hypr/aiws.conf` | `hyprctl reload` |
 | Sway (openSUSEway) | `~/.config/sway/config`, AIWS binds in `~/.config/sway/config.d/50-aiws.conf` | `swaymsg reload` |
 | XFCE | `xfconf-query -c <channel>` | immediate |
 
