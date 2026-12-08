@@ -52,79 +52,34 @@ PlasmoidItem {
                    : active ? PlasmaCore.Types.ActiveStatus : PlasmaCore.Types.PassiveStatus
 
     toolTipMainText: "AIWS"
-    // hover card: a live glance at what clicking opens
-    toolTipItem: Item {
-        implicitWidth: tip.implicitWidth + Kirigami.Units.largeSpacing * 2
-        implicitHeight: tip.implicitHeight + Kirigami.Units.largeSpacing * 2
-        ColumnLayout {
-            id: tip
-            anchors.centerIn: parent
-            width: Kirigami.Units.gridUnit * 17
-            spacing: Kirigami.Units.smallSpacing
-            RowLayout {
-                spacing: Kirigami.Units.smallSpacing
-                Image {
-                    source: Qt.resolvedUrl("../images/aiws-start.png")
-                    sourceSize.width: Kirigami.Units.iconSizes.medium
-                    Layout.preferredWidth: Kirigami.Units.iconSizes.medium
-                    Layout.preferredHeight: Kirigami.Units.iconSizes.medium
-                }
-                ColumnLayout {
-                    spacing: 0
-                    Kirigami.Heading { level: 4; text: "AIWS" + (root.status ? "  " + root.status.version : "") }
-                    Text {
-                        color: Kirigami.Theme.disabledTextColor
-                        font.pointSize: Kirigami.Theme.smallFont.pointSize
-                        text: root.status && root.status.machine
-                              ? root.status.machine.ram_gib + " GiB RAM · " + (root.status.machine.accel === "cpu" ? i18n("CPU only") : root.status.machine.accel)
-                              : ""
-                    }
-                }
-            }
-            GridLayout {
-                columns: 2
-                columnSpacing: Kirigami.Units.largeSpacing
-                rowSpacing: 2
-                Layout.fillWidth: true
-                Repeater {
-                    model: root.tipRows()
-                    delegate: Text {
-                        required property var modelData
-                        required property int index
-                        Layout.fillWidth: index % 2 === 1
-                        wrapMode: Text.Wrap
-                        text: modelData.t
-                        color: modelData.c || (index % 2 === 0 ? Kirigami.Theme.disabledTextColor : Kirigami.Theme.textColor)
-                    }
-                }
-            }
-            Text {
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                color: Kirigami.Theme.disabledTextColor
-                font.pointSize: Kirigami.Theme.smallFont.pointSize
-                text: i18n("Click: the AIWS panel · Middle-click: your agent · Meta+Alt+Space")
-            }
-        }
+    // hover preview like the Task Manager's: what clicking opens, and the desk, live
+    toolTipItem: PreviewToolTip {
+        heading: "AIWS"
+        line1: root.tipLine1()
+        line2: root.tipLine2()
+        winUuid: root.deskUuid
     }
+    // KWin's id of the Desktop Shell window (from `aiws status --json`): its live picture
+    readonly property string deskUuid: status && status.desk_window ? status.desk_window : ""
     function human(n) { return n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? (n / 1e3).toFixed(1) + "k" : String(n) }
-    // [label, value] pairs, flattened for the two-column grid
-    function tipRows() {
-        if (!status) return [{ t: i18n("Status") }, { t: lastError !== "" ? lastError : i18n("Loading…") }]
-        var rows = []
-        function row(k, v, c) { rows.push({ t: k }); rows.push({ t: v, c: c }) }
-        var d = agentsAll.find(a => a.id === defaultAgent)
-        var used = d && d.usage && d.usage.today && d.usage.today.tokens > 0 ? "  ·  " + i18n("today %1 tokens", human(d.usage.today.tokens)) : ""
-        row(i18n("Agent"), d ? d.name + used : i18n("none yet"))
-        var run = status.agents_running || []
-        if (run.length) row(i18n("Running"), run.map(id => (agentsAll.find(a => a.id === id) || { name: id }).name).join(", "), "#73ba25")
-        var loaded = modelsInfo.loaded || []
-        row(i18n("Local AI"), loaded.length ? loaded.join(", ") : (modelsInfo.ollama_up ? i18n("on, no model loaded") : i18n("off")))
-        if (status.perf) row(i18n("Performance"), status.perf.on ? i18n("AI Performance ON") : i18n("normal"), status.perf.on ? "#f2b134" : "")
-        row(i18n("Core"), coreOk ? i18n("all good") : (status.core.problems || []).slice(0, 2).join("; "), coreOk ? "" : "#f2b134")
-        if (pendingUpdates > 0) row(i18n("Updates"), i18np("1 pending", "%1 pending", pendingUpdates))
-        if (status.hands && status.hands.in_control) row(i18n("AI Hands"), i18n("using your desktop now"), "#f2b134")
-        return rows
+    function tipLine1() {
+        if (!status) return lastError !== "" ? lastError : i18n("Loading…")
+        const d = agentsAll.find(a => a.id === defaultAgent)
+        const run = status.agents_running || []
+        let s = d ? d.name : i18n("No default agent yet")
+        if (d && d.usage && d.usage.today && d.usage.today.tokens > 0) s += " · " + i18n("today %1 tokens", human(d.usage.today.tokens))
+        if (run.length) s += " · " + i18np("1 agent running", "%1 agents running", run.length)
+        return s
+    }
+    function tipLine2() {
+        if (!status) return ""
+        const loaded = modelsInfo.loaded || []
+        const bits = [loaded.length ? i18n("Local AI: %1", loaded.join(", ")) : (modelsInfo.ollama_up ? i18n("Local AI on") : i18n("Local AI off"))]
+        if (status.perf && status.perf.on) bits.push(i18n("AI Performance on"))
+        if (!coreOk) bits.push(i18n("Core: needs a look"))
+        if (pendingUpdates > 0) bits.push(i18np("1 update", "%1 updates", pendingUpdates))
+        if (status.hands && status.hands.in_control) bits.push(i18n("AI is using the desktop"))
+        return bits.join(" · ")
     }
 
     preferredRepresentation: compactRepresentation

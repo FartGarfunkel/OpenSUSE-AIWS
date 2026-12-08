@@ -27,53 +27,15 @@ PlasmoidItem {
     Plasmoid.icon: "view-grid"
     Plasmoid.title: i18n("Switch Desktop")
     Plasmoid.status: target === "" ? PlasmaCore.Types.HiddenStatus : PlasmaCore.Types.ActiveStatus
-    // hover preview, like a taskbar thumbnail: the other desktop as you last left it
-    toolTipItem: Item {
-        implicitWidth: card.implicitWidth + Kirigami.Units.largeSpacing * 2
-        implicitHeight: card.implicitHeight + Kirigami.Units.largeSpacing * 2
-        ColumnLayout {
-            id: card
-            anchors.centerIn: parent
-            width: Kirigami.Units.gridUnit * 18
-            spacing: Kirigami.Units.smallSpacing
-            Kirigami.Heading {
-                level: 4
-                text: root.target === "" ? i18n("Switch Desktop") : i18n("Switch to %1", root.label)
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-            }
-            Image {
-                Layout.fillWidth: true
-                Layout.preferredHeight: width * 9 / 16
-                fillMode: Image.PreserveAspectFit
-                asynchronous: true
-                cache: false
-                sourceSize.width: 480
-                source: root.preview !== "" ? "file://" + root.preview + "?" + root.previewT
-                                            : Qt.resolvedUrl("../images/hyprland-sample.png")
-            }
-            Text {
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                color: Kirigami.Theme.disabledTextColor
-                font.pointSize: Kirigami.Theme.smallFont.pointSize
-                text: root.preview !== "" ? i18n("As you left it") : i18n("What it looks like (sample)")
-            }
-            Text {
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                color: Kirigami.Theme.textColor
-                visible: root.apps.length > 0
-                text: i18n("Open there: %1", root.apps.slice(0, 6).join(" · ") + (root.apps.length > 6 ? " …" : ""))
-            }
-            Text {
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                color: root.error !== "" ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
-                text: root.error !== "" ? root.error
-                    : i18n("Instant: both desktops keep running, your apps here stay open. Keyboard-driven tiling like Omarchy: Super + Return terminal, Super + 2…5 workspaces, Super + K every key.")
-            }
-        }
+    // hover preview like the Task Manager's: the other desktop as you last left it
+    // (a desktop in the background draws nothing, so this is the picture taken then)
+    toolTipItem: PreviewToolTip {
+        heading: root.target === "" ? i18n("Switch Desktop") : root.label
+        line1: root.error !== "" ? root.error
+             : root.apps.length ? i18n("Open there: %1", root.apps.slice(0, 4).join(" · ") + (root.apps.length > 4 ? " …" : ""))
+             : i18n("Switches instantly · your apps here stay open")
+        line2: root.preview !== "" ? i18n("As you left it") : i18n("Keyboard-driven tiling like Omarchy · Super + K shows every key")
+        image: root.preview !== "" ? "file://" + root.preview + "?" + root.previewT : Qt.resolvedUrl("../images/hyprland-sample.png")
     }
 
     preferredRepresentation: compactRepresentation

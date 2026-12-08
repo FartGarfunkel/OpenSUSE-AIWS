@@ -136,6 +136,22 @@ def _power() -> tuple[str, list[str]]:
     return power.get(), power.profiles()
 
 
+def _desk_window() -> str:
+    """KWin's id of the Desktop Shell window (Plasma), for the AIWS button's live
+    preview: KWin's window search (the KRunner windows runner) knows every window."""
+    if not os.environ.get("WAYLAND_DISPLAY") or "KDE" not in os.environ.get("XDG_CURRENT_DESKTOP", ""):
+        return ""
+    try:
+        r = subprocess.run(["busctl", "--user", "call", "org.kde.KWin", "/WindowsRunner", "org.kde.krunner1",
+                            "Match", "s", "Desktop Shell", "--json=short"], capture_output=True, text=True, timeout=2)
+        for m in json.loads(r.stdout or "{}").get("data", [[]])[0]:
+            if m[1] == "Desktop Shell" and "{" in m[0]:
+                return m[0][m[0].index("{"):]
+    except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+        pass
+    return ""
+
+
 def _hands() -> dict:
     """AIWS Hands chip for the widget: in_control = an agent is using the screen/input right now."""
     try:
@@ -272,6 +288,7 @@ def collect() -> dict:
         },
         "updates": upd,
         "hands": _hands(),
+        "desk_window": _desk_window(),
         "elapsed_ms": int((time.monotonic() - t0) * 1000),
     }
 
