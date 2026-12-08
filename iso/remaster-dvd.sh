@@ -238,6 +238,15 @@ for role in "kde x11 base enhanced_base x11_yast yast2_basis aiws" "gnome base e
     gate_ok=0; echo "  FAILED for: $role"; grep -A8 'Problem' "$W/gate.log" | head -20
   else
     echo "  ok: ${role%% *} + aiws ($(grep -oE '[0-9]+ new packages' "$W/gate.log" | head -1))"
+    # Recommended apps the solver would quietly leave out (a dependency the medium lacks:
+    # Lutris once needed GnomeDesktop 3.0 next to the DVD's 4.0). Named, so they get fixed.
+    if [[ $role == kde* ]]; then
+      new=" $(sed -n '/NEW packages\? \(is\|are\) going to be installed/,/^$/p' "$W/gate.log" | tr '\n' ' ') "
+      skipped=$(rpm -qp --recommends "$W"/rpm/RPMS/noarch/*.rpm 2>/dev/null | grep -v '^(' | sed 's/ .*//' | sort -u |
+        grep -vx 'hyprlock' |      # known: Tumbleweed's hyprlock lags its library (swaylock stands in)
+        while read -r n; do [[ $new == *" $n "* ]] || echo "$n"; done | tr '\n' ' ')
+      [[ -n ${skipped// } ]] && echo "  warning: recommended but left out by the offline installer: $skipped"
+    fi
   fi
 done
 sudo -n umount "$GM"; sudo -n rm -rf "$GR"

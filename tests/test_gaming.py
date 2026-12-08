@@ -146,12 +146,18 @@ class IsoResolver(unittest.TestCase):
 
     @staticmethod
     def primary(pkgs) -> str:
+        """pkgs: (name, requires[, provides]); a requirement/provide may be (cap, ver) = exact version."""
+        def entry(x):
+            if isinstance(x, tuple):
+                return f'<rpm:entry name="{x[0]}" flags="EQ" epoch="0" ver="{x[1]}"/>'
+            return f'<rpm:entry name="{x}"/>'
         body = []
-        for name, req in pkgs:
-            reqs = "".join(f'<rpm:entry name="{r}"/>' for r in req)
+        for name, req, *prov in pkgs:
+            reqs = "".join(entry(r) for r in req)
+            provs = "".join(entry(p) for p in (prov[0] if prov else []))
             body.append(f'<package type="rpm"><name>{name}</name><arch>x86_64</arch>'
                         f'<version epoch="0" ver="1" rel="1"/><location href="x86_64/{name}-1-1.x86_64.rpm"/>'
-                        f'<format><rpm:provides><rpm:entry name="{name}"/></rpm:provides>'
+                        f'<format><rpm:provides><rpm:entry name="{name}"/>{provs}</rpm:provides>'
                         f'<rpm:requires>{reqs}</rpm:requires></format></package>')
         return ('<?xml version="1.0"?><metadata xmlns="http://linux.duke.edu/metadata/common" '
                 'xmlns:rpm="http://linux.duke.edu/metadata/rpm">' + "".join(body) + "</metadata>")
@@ -170,6 +176,34 @@ class IsoResolver(unittest.TestCase):
             self.assertIn(["steam", "x86_64", "https://example.org/non-oss/x86_64/steam-1-1.x86_64.rpm"], rows)
             self.assertIn(["libvulkan1-32bit", "x86_64", "x86_64/libvulkan1-32bit-1-1.x86_64.rpm"], rows)
             self.assertNotIn("BROKEN", r.stderr)
+
+    def test_exact_version_not_met_by_dvd(self):
+        """Lutris needs typelib(GnomeDesktop) = 3.0; the DVD's GnomeDesktop 4.0 must not count."""
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t)
+            (d / "dvd.xml").write_text(self.primary([
+                ("typelib-1_0-GnomeDesktop-4_0", [], [("typelib(GnomeDesktop)", "4.0")])]))
+            (d / "oss.xml").write_text(self.primary([
+                ("lutris", [("typelib(GnomeDesktop)", "3.0"), "typelib(Gtk)"]),
+                ("typelib-1_0-GnomeDesktop-3_0", [], [("typelib(GnomeDesktop)", "3.0")]),
+                ("typelib-1_0-Gtk-3_0", [], ["typelib(Gtk)"])]))
+            r = subprocess.run([sys.executable, "-I", str(ROOT / "iso" / "resolve_deps.py"), str(d / "dvd.xml"),
+                                str(d / "oss.xml"), "lutris"], capture_output=True, text=True, check=True)
+            names = {line.split("\t")[0] for line in r.stdout.splitlines()}
+            self.assertEqual(names, {"lutris", "typelib-1_0-GnomeDesktop-3_0", "typelib-1_0-Gtk-3_0"})
+            self.assertNotIn("BROKEN", r.stderr)
+
+    def test_conditional_switched_on_by_an_addition(self):
+        """kinfocenter6 (DVD): (clinfo if libOpenCL1); wine pulls libOpenCL1 -> clinfo rides along."""
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t)
+            (d / "dvd.xml").write_text(self.primary([("kinfocenter6", ["(clinfo if libOpenCL1)"])]))
+            (d / "oss.xml").write_text(self.primary([
+                ("wine", ["libOpenCL1"]), ("libOpenCL1", []), ("clinfo", ["libOpenCL1"]), ("unrelated", [])]))
+            r = subprocess.run([sys.executable, "-I", str(ROOT / "iso" / "resolve_deps.py"), str(d / "dvd.xml"),
+                                str(d / "oss.xml"), "wine"], capture_output=True, text=True, check=True)
+            names = {line.split("\t")[0] for line in r.stdout.splitlines()}
+            self.assertEqual(names, {"wine", "libOpenCL1", "clinfo"})
 
 
 if __name__ == "__main__":
