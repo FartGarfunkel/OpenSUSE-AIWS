@@ -50,7 +50,8 @@ Recommends:     kitty
 # aiws look: select a screen area, read its text, ask AI about it
 Recommends:     tesseract-ocr
 Recommends:     tesseract-ocr-traineddata-eng
-Recommends:     spectacle
+# KDE's screenshot tool (aiws look on Plasma); unconditional it pulled Plasma into GNOME installs
+Recommends:     (spectacle if plasma6-workspace)
 # aiws dictate: offline speech-to-text (AIWS add-on repo) + PipeWire recorder
 Recommends:     aiws-whisper-cpp
 Recommends:     pipewire-tools
