@@ -93,6 +93,8 @@ function placeAll() {
 // panel registers its strut later, so placing once would run the desk under
 // the taskbar and off the screen. Re-place whenever a panel comes, goes or
 // moves, and when something other than the user resizes a desk window.
+// whether the desk desktop's icons are hidden now (null: not known yet); see syncIcons
+let iconsHidden = null;
 function watch(w) {
     if (!w) return;
     if (w.dock) {
@@ -126,7 +128,6 @@ function iconsScript(hide) {
                 " d.writeConfig('filterMode', 0); d.writeConfig('filterPattern', '');") +
         " d.reloadConfig(); });";
 }
-let iconsHidden = null;
 function syncIcons() {
     const home = workspace.desktops[Math.max(0, Number(readConfig("desktop", 1)) - 1)] || workspace.desktops[0];
     const hide = readConfig("hideIcons", true) !== false && String(readConfig("hideIcons", "true")) !== "false"

@@ -20,6 +20,9 @@ ColumnLayout {
     property string winUuid: ""       // live thumbnail of this window
     property url image: ""            // or this picture
     readonly property int inset: Kirigami.Units.smallSpacing * 2
+    // the tooltip is on screen: only then stream the window's live picture (an always-on
+    // screencast cost CPU and flooded the journal with "Window not available")
+    readonly property bool shown: card.Window.window !== null && card.Window.window.visible
     readonly property bool liveReady: liveLoader.item !== null && liveLoader.item.ready === true
     readonly property bool hasThumb: liveReady || (card.image.toString() !== "" && still.status === Image.Ready)
 
@@ -75,7 +78,7 @@ ColumnLayout {
             id: liveLoader
             anchors.fill: parent
             anchors.margins: card.inset
-            active: card.winUuid !== ""
+            active: card.winUuid !== "" && card.shown
             asynchronous: true
             source: "LiveThumbnail.qml"
             onLoaded: item.uuid = Qt.binding(() => card.winUuid)
