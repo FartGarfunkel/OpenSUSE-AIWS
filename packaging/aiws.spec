@@ -213,7 +213,6 @@ Recommends:     git-lfs
 Recommends:     jq
 Recommends:     ripgrep
 Recommends:     fd
-Recommends:     fzf
 # Default apps from Tumbleweed OSS (data/catalog/apps.json, source zypper). On the
 # AIWS ISO, so they install offline. Stores are required; apps are recommended
 # (installed by default, removable). Proprietary apps are never listed here: they

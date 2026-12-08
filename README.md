@@ -20,7 +20,7 @@ rebuilt for openSUSE: no Arch, no pacman, and no lock-in to one desktop.
 | **Ollama + GGUF + Strata** | Ollama from the Tumbleweed repo serves GGUF on CPU, CUDA and ROCm. Strata packs are offered when the GPU can run them. Search and pull any Hugging Face GGUF |
 | **Agents on local models** | `aiws agent local` opens OpenCode, Claude Code or Codex on a local model |
 | **AI that can use your desktop** | AIWS Hands, an MCP server registered with every agent: screenshots, OCR, windows, any app's accessibility tree, keyboard/mouse, your real browser (Zen, Vivaldi…), commands and root. A visible "AI is using your desktop" notice, a `Meta+Ctrl+Esc` kill switch and an audit log are always on. See [docs/HANDS.md](docs/HANDS.md) |
-| **AI-aware monitor** | `aiws monitor` (`Meta+Ctrl+M`): CPU, GPU, RAM, disk, network, temps and processes, plus loaded models and running agents, with smooth history graphs |
+| **AI-aware monitor** | `aiws monitor` (`Meta+Shift+T`): CPU, GPU, RAM, disk, network, temps and processes, plus loaded models and running agents, with smooth history graphs |
 | **Control Center** | `aiws control` (`Meta+Ctrl+X`): every setting in one place (agents, models, live graphs, updates, account mode, hotkeys) |
 | **Updates ride along with zypper** | Any `zypper dup` / YaST / Discover transaction also updates the agents, Strata and (optionally) models. `aiws update` does everything at once. A daily timer catches agent releases between Tumbleweed snapshots |
 | **No passwords (optional)** | Passwordless mode: sudo and admin dialogs never ask, automatic login, no lock-screen password, and `zypper`/`systemctl`/`snapper` work without typing `sudo`. Switch it off any time: sudo then asks for **your own** password, never root's |

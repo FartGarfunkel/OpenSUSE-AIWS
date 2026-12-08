@@ -10,6 +10,7 @@ agent with instructions to diagnose and ask before changing anything;
 from __future__ import annotations
 
 import json
+import re
 import os
 import shutil
 import subprocess
@@ -42,7 +43,7 @@ def core_events(n: int = 20) -> list[dict]:
         return []
 
 
-def report() -> str:
+def report(crash: str | None = None) -> str:
     m = hw.machine()
     st = core_state()
     try:
@@ -85,6 +86,10 @@ def report() -> str:
         f"{'up ' + models.ollama_version() if models.ollama_up() else 'not running'}; loaded: "
         f"{', '.join(models.running()) or 'none'}",
     ]
+    if crash:   # one specific crash first: what the user clicked "Diagnose" on
+        sec[1:1] = ["", f"## The crash to diagnose ({crash})",
+                    _cmd(["coredumpctl", "info", "--no-pager", crash], root=True, timeout=60)[-6000:]
+                    or "details unavailable", ""]
     return "\n".join(sec) + "\n"
 
 
@@ -97,22 +102,30 @@ Read the report in {path}. Then:
 Use the aiws skill for how this OS works."""
 
 
-def save_report() -> Path:
+CRASH_PROMPT = """A program just crashed on this openSUSE Tumbleweed (AIWS) machine. Read the report in {path};
+the section "The crash to diagnose" has its backtrace and log. Explain in plain words what crashed and the
+most likely cause, check whether a pending update or a known bug fixes it (zypper, snapper, journalctl),
+and propose fixes. Ask me before changing anything; take a snapper snapshot first. Use the aiws skill."""
+
+
+def save_report(crash: str | None = None) -> Path:
     out = paths.STATE / "doctor" / time.strftime("report-%Y%m%d-%H%M%S.md")
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(report())
+    out.write_text(report(crash))
     return out
 
 
-def run(mode: str = "print", model: str | None = None, window: bool = False) -> int:
+def run(mode: str = "print", model: str | None = None, window: bool = False, crash: str | None = None) -> int:
+    if crash is not None and not re.fullmatch(r"[0-9]{1,10}|[A-Za-z0-9_.+/-]{1,200}", crash):
+        util.die("--crash takes a PID or a program name/path")
     if mode == "print":
-        print(report())
+        print(report(crash))
         return 0
-    path = save_report()
+    path = save_report(crash)
     if mode == "agent":
         if not agents.default_id():
             util.die(f"report saved to {path}. Pick a default agent to diagnose it: aiws agent default <name>")
-        argv = agents.command_line(None, PROMPT.format(path=path))
+        argv = agents.command_line(None, (CRASH_PROMPT if crash else PROMPT).format(path=path))
         if window:
             return desktop.open_terminal(argv, cwd=str(path.parent), title="AIWS Doctor", app_id="aiws-doctor")
         os.chdir(path.parent)
@@ -177,6 +190,18 @@ def watch() -> int:
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 continue
             urgency = "critical" if e["level"] == "error" else "normal"
+            if e.get("kind") == "crash":
+                if e.get("uid") not in (None, os.getuid()) and int(e.get("uid") or 0) >= 1000:
+                    continue                     # another user's program: their session reports it
+                target = str(e.get("pid") or e.get("exe") or "")
+                subprocess.Popen(["sh", "-c",
+                                  'r=$(notify-send -a "AIWS Core" -i tools-report-bug -u normal '
+                                  '-A diagnose="Diagnose with AI" "$1" "$2"); '
+                                  '[ "$r" = diagnose ] && aiws doctor --agent --window --crash "$3"',
+                                  "sh", f"AIWS · {e['msg']}",
+                                  "Your agent can read the crash report and suggest a fix.", target],
+                                 start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                continue
             # notify-send --action blocks until clicked/closed, so run it detached
             subprocess.Popen(["sh", "-c",
                               'r=$(notify-send -a "AIWS Core" -i aiws -u "$1" -A diagnose="Diagnose with AI" '

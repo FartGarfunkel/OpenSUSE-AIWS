@@ -48,6 +48,7 @@ DEFAULTS = {
                      "upower.service", "firewalld.service", "snapper-timeline.service"],
     "disk_min_free_pct": 10.0,
     "auto_rollback": True,
+    "crash_notify": True,
     "boot_ok_grace_s": 90,
     "max_failed_boots": 2,
     "interval_s": 10,
@@ -215,6 +216,56 @@ class PerfGovernor:
 
 # ---- health ---------------------------------------------------------------------------
 
+def _prune_coredumps(days: int) -> None:
+    """Crash dumps can be hundreds of MB each; keep only the recent ones."""
+    cutoff = time.time() - days * 86400
+    for f in Path("/var/lib/systemd/coredump").glob("core.*"):
+        try:
+            if f.stat().st_mtime < cutoff:
+                f.unlink()
+        except OSError:
+            pass
+
+
+class CrashWatch:
+    """New crash dumps (systemd-coredump) become events; the user session turns
+    them into a notification with "Diagnose with AI" for that very crash."""
+
+    QUIET_S = 600            # the same program is reported at most every 10 min
+
+    def __init__(self):
+        self.since = time.time()          # only crashes from now on
+        self.last_seen: dict[str, float] = {}
+
+    def tick(self, c: dict) -> dict:
+        if not c.get("crash_notify", True) or not shutil.which("coredumpctl"):
+            return {}
+        rc, out = sh("coredumpctl", "--json=short", "--no-pager", f"--since=@{int(self.since)}", timeout=15)
+        if rc != 0 or not out.lstrip().startswith("["):
+            return {}
+        try:
+            dumps = json.loads(out)
+        except ValueError:
+            return {}
+        newest = self.since
+        for d in dumps:
+            t = float(d.get("time", 0)) / 1e6
+            if t <= self.since:
+                continue
+            newest = max(newest, t)
+            exe = str(d.get("exe") or "?")
+            name = os.path.basename(exe)
+            if time.time() - self.last_seen.get(exe, 0) < self.QUIET_S:
+                continue
+            self.last_seen[exe] = time.time()
+            sig = d.get("sig")
+            signame = {6: "abort", 11: "segmentation fault", 7: "bus error", 8: "arithmetic error",
+                       4: "illegal instruction", 5: "trap"}.get(int(sig or 0), f"signal {sig}")
+            event("crash", f"{name} crashed ({signame})", "warn", exe=exe, pid=d.get("pid"), uid=d.get("uid"))
+        self.since = newest
+        return {}
+
+
 class Health:
     def __init__(self):
         self.restarted: dict[str, float] = {}
@@ -245,7 +296,7 @@ class Health:
             sh("snapper", "--no-dbus", "cleanup", "number", timeout=600)
             sh("zypper", "-n", "clean", "--all", timeout=300)
             sh("journalctl", "--vacuum-size=300M", timeout=120)
-            sh("coredumpctl", "--quiet", "list", timeout=10)  # (systemd-tmpfiles ages cores)
+            _prune_coredumps(days=3)
             sh("btrfs", "balance", "start", "-dusage=10", "/", timeout=1800)
             st = os.statvfs("/")
             free_pct = 100.0 * st.f_bavail / st.f_blocks
@@ -369,12 +420,12 @@ def boot_ok(c: dict) -> int:
 # ---- daemon ---------------------------------------------------------------------------
 
 def run_daemon() -> int:
-    mem, perf, health = MemoryGuard(), PerfGovernor(), Health()
+    mem, perf, health, crashes = MemoryGuard(), PerfGovernor(), Health(), CrashWatch()
     event("core", "AIWS Core started")
     while True:
         c = cfg()
         st = {"t": int(time.time()), "version": 1}
-        for name, part in (("memory", mem), ("perf", perf), ("health", health)):
+        for name, part in (("memory", mem), ("perf", perf), ("health", health), ("crash", crashes)):
             try:
                 st.update(part.tick(c))
             except Exception as e:  # noqa: BLE001 - one bad check must not stop the guard

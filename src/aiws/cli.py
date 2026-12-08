@@ -319,13 +319,14 @@ def cmd_desktop(a) -> int:
 
 def cmd_doctor(a) -> int:
     from . import doctor
+    crash = getattr(a, "crash", None)
     if a.agent:
-        return doctor.run("agent", window=a.window)
+        return doctor.run("agent", window=a.window, crash=crash)
     if a.local is not None:
-        return doctor.run("local", model=a.local or None)
+        return doctor.run("local", model=a.local or None, crash=crash)
     if a.window:  # the report in a terminal (Plasma widget's Doctor button)
         return desktop.open_terminal(["sh", "-c", "aiws doctor | less -R"], title="AIWS Doctor", app_id="aiws-doctor")
-    return doctor.run("print")
+    return doctor.run("print", crash=crash)
 
 
 def cmd_core(a) -> int:
@@ -601,6 +602,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--agent", action="store_true", help="hand the report to your default agent")
     s.add_argument("--local", nargs="?", const="", default=None, metavar="MODEL", help="offline summary by a local model")
     s.add_argument("--window", "-w", action="store_true")
+    s.add_argument("--crash", metavar="PID|PROGRAM", help="diagnose one crash (from a crash notification)")
     s = sub("core", cmd_core, "AIWS Core (self-healing): status | watch | events")
     s.add_argument("rest", nargs=argparse.REMAINDER)
     s = sub("theme", cmd_theme, "AIWS Geeko theme: apply [targets] | wallpaper | glass on|off")
