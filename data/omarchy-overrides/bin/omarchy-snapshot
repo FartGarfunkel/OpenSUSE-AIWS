@@ -1,0 +1,10 @@
+#!/bin/bash
+# AIWS stand-in: openSUSE's Snapper (the same tool Omarchy uses) takes the snapshots; going
+# back is done from the boot menu ("Start bootloader from a read-only snapshot", then
+# `sudo snapper rollback`), as openSUSE does it.
+case ${1:-list} in
+  create) exec sudo -n snapper -c root create --cleanup-algorithm number --description "${2:-AIWS (Omarchy menu)}" ;;
+  list) exec snapper -c root list ;;
+  *) msg="Restore a snapshot from the boot menu: Start bootloader from a read-only snapshot, then sudo snapper rollback."
+     echo "$msg" >&2; notify-send -a AIWS "Snapshots" "$msg" 2>/dev/null; exit 1 ;;
+esac

@@ -1,0 +1,18 @@
+#!/bin/bash
+# AIWS stand-in for Omarchy's omarchy-launch-webapp: open a page as an app window of a
+# Chromium-based browser (your default one if it is), else in the default browser.
+url=${1:?usage: omarchy-launch-webapp URL}
+def=$(xdg-settings get default-web-browser 2>/dev/null)
+cands=()
+case $def in
+  *vivaldi*) cands+=(vivaldi-stable vivaldi) ;;
+  *chromium*) cands+=(chromium chromium-browser) ;;
+  *google-chrome*) cands+=(google-chrome-stable google-chrome) ;;
+  *brave*) cands+=(brave-browser brave) ;;
+  *microsoft-edge*) cands+=(microsoft-edge-stable) ;;
+esac
+cands+=(vivaldi-stable chromium google-chrome-stable brave-browser microsoft-edge-stable)
+for b in "${cands[@]}"; do
+  command -v "$b" >/dev/null 2>&1 && exec setsid "$b" --app="$url" </dev/null >/dev/null 2>&1
+done
+exec xdg-open "$url"

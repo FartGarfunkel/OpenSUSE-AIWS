@@ -548,6 +548,10 @@ def _login_tasks() -> None:
             if theme._waybar_session_button() | theme._waybar_minimized():
                 subprocess.call(["pkill", "-SIGUSR2", "-u", str(os.getuid()), "-x", "waybar"],
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if theme._hypridle_screensaver() and subprocess.call(
+                    ["pkill", "-u", str(os.getuid()), "-x", "hypridle"], stdout=subprocess.DEVNULL) == 0:
+                subprocess.Popen(["hypridle", "-c", str(theme.HYPR_AIWS / "hypridle.conf")],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     except Exception as e:  # noqa: BLE001
         util.warn(f"theme: {e}")
     from . import apps

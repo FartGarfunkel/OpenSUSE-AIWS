@@ -1,0 +1,10 @@
+#!/bin/bash
+# AIWS stand-in for Omarchy's omarchy-default-agent: the AIWS default agent (`aiws agent
+# default`; the same ids as Omarchy's).
+case ${1:-} in
+  "") id=$(aiws settings get agents.default 2>/dev/null | tr -d '"[:space:]'); [[ -n $id ]] && echo "$id"; exit 0 ;;
+  --installed) command -v "${2:-}" >/dev/null ;;
+  --install) exec aiws agent install --window "${2:-}" ;;
+  --select) exec aiws agent default "${2:-}" ;;
+  *) exit 1 ;;
+esac

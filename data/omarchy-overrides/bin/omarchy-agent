@@ -1,0 +1,14 @@
+#!/bin/bash
+# AIWS stand-in: Omarchy's agent launcher is `aiws agent` here (the same agent ids).
+agent="" inline=0
+while (( $# )); do
+  case $1 in
+    --agent) agent=${2:-}; shift 2 ;;
+    --agent=*) agent=${1#*=}; shift ;;
+    --inline) inline=1; shift ;;
+    --local-model|--provider|--session|--app-id) shift 2 ;;
+    *) shift ;;
+  esac
+done
+if (( inline )); then exec aiws agent ${agent:+"$agent"}; fi
+exec aiws agent --window ${agent:+"$agent"}

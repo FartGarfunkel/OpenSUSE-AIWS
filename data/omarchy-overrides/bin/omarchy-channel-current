@@ -1,0 +1,3 @@
+#!/bin/bash
+# AIWS stand-in: AIWS follows openSUSE Tumbleweed and its own stable repo.
+echo stable

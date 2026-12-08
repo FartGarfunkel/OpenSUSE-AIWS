@@ -1,0 +1,4 @@
+#!/bin/bash
+# AIWS stand-in: openSUSE manages the boot loader itself (no Omarchy boot images), so
+# Omarchy's boot menu entries stay hidden.
+echo none

@@ -1,0 +1,6 @@
+#!/bin/bash
+# AIWS stand-in: true when AIWS knows of pending updates (`aiws update --check`, which a timer
+# runs), for the update button in Omarchy's bar.
+f=${XDG_CACHE_HOME:-$HOME/.cache}/aiws/updates.json
+n=$(python3 -I -c 'import json,sys; print(int(json.load(open(sys.argv[1])).get("pending", 0)))' "$f" 2>/dev/null)
+(( ${n:-0} > 0 ))

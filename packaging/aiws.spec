@@ -18,6 +18,9 @@ Summary:        AI workstation layer for openSUSE Tumbleweed
 License:        MIT
 URL:            https://github.com/FartGarfunkel/OpenSUSE-AIWS
 Source0:        %{name}-%{version}.tar.gz
+# Omarchy's release for aiws-omarchy (packaging/omarchy.lock; packaging/omarchy-fetch.sh)
+%{!?omarchy_tag:%define omarchy_tag v4.6.0}
+Source1:        omarchy-%{omarchy_tag}.tar.gz
 Source1:        aiws-rpmlintrc
 BuildArch:      noarch
 BuildRequires:  desktop-file-utils
@@ -59,7 +62,10 @@ Recommends:     rsvg-convert
 Recommends:     fzf
 Recommends:     w3m
 Recommends:     poppler-tools
+# Game Vibes (data/omarchy): its launcher reads JSON with jq
+Recommends:     jq
 Recommends:     %{name}-omarchy-apps
+Recommends:     %{name}-omarchy
 Requires:       zram-generator
 Requires:       snapper
 Requires:       power-profiles-daemon
@@ -195,6 +201,24 @@ Control Center hotkeys, the AIWS Desk on workspace 1, Geeko colours and
 wallpaper, and an AIWS waybar module. Configs are copied to ~/.config/hypr/aiws
 on first login and never overwritten.
 
+%package omarchy
+Summary:        Pieces of Omarchy for AIWS: its shell (bar, menu, dock) and Game Vibes
+License:        MIT
+Requires:       %{name} = %{version}
+# Omarchy's shell runs on Quickshell: Tumbleweed's build of it (rebuilt there with Qt)
+Recommends:     noctalia-qs
+Recommends:     inotify-tools
+# Game Vibes: a local Node server behind a browser app window
+Recommends:     nodejs-default
+Recommends:     jq
+
+%description omarchy
+Omarchy's own files, unchanged, from the release in packaging/omarchy.lock (MIT,
+(c) David Heinemeier Hansson), in /usr/lib/aiws/omarchy: Game Vibes (small games, and a
+studio where a coding agent makes one) and Omarchy's shell (bar, menu, dock,
+notifications), which the AIWS Hyprland desktop can use instead of Waybar. AIWS's
+replacements stand in for the commands that only work on Arch.
+
 %package omarchy-apps
 Summary:        Omarchy's own apps for AIWS: Files, Media Viewer, Plain, Omawrite and more
 License:        MIT
@@ -211,6 +235,7 @@ Recommends:     omarchy-omacalc
 Recommends:     omarchy-omacut
 Recommends:     omarchy-monologue
 Recommends:     omarchy-omasnap
+Recommends:     omarchy-screensaver
 
 %description omarchy-apps
 The apps Omarchy 4.x ships, built for openSUSE: Files (Folio, the file manager),
@@ -306,6 +331,9 @@ cp -a bin src data system %{buildroot}%{_prefix}/lib/aiws/
 find %{buildroot}%{_prefix}/lib/aiws -name '__pycache__' -prune -exec rm -rf {} +
 install -d %{buildroot}%{_bindir}
 ln -s %{_prefix}/lib/aiws/bin/aiws %{buildroot}%{_bindir}/aiws
+# Omarchy's pieces (aiws-omarchy): unpacked from the pinned release, AIWS overrides on top
+bash packaging/omarchy-tree.sh %{SOURCE1} %{buildroot}%{_prefix}/lib/aiws/omarchy .
+ln -s %{_prefix}/lib/aiws/bin/aiws-omarchy %{buildroot}%{_bindir}/aiws-omarchy
 # Omarchy's notification command, which Omarchy's apps call (Omasnap)
 ln -s %{_prefix}/lib/aiws/bin/omarchy-notification-send %{buildroot}%{_bindir}/omarchy-notification-send
 install -Dm0755 system/libexec/aiws-privileged %{buildroot}%{_libexecdir}/aiws/aiws-privileged
@@ -543,6 +571,11 @@ fi
 if [ "$1" = 0 ]; then
   rm -rf %{_libdir}/aiws/hyprland-plugins /var/lib/aiws/hyprbars
 fi
+
+%files omarchy
+%{_bindir}/aiws-omarchy
+%{_prefix}/lib/aiws/omarchy
+%{_datadir}/applications/omarchy-game-vibes.desktop
 
 %files omarchy-apps
 

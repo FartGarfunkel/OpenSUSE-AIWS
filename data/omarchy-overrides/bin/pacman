@@ -1,0 +1,28 @@
+#!/bin/bash
+# AIWS stand-in for pacman, first on PATH only for Omarchy's pieces (aiws-omarchy): Omarchy's
+# shell and scripts ask pacman what is installed, to show only the menu entries that apply.
+# Answers come from rpm and the installed commands; installing or removing is openSUSE's
+# job (zypper, Discover, Myrlyn), so those requests are declined with a notice.
+#   -Q [names]  -Qq  -Qi (no Provides lines)  everything else: declined
+cache=${XDG_RUNTIME_DIR:-/tmp}/aiws-pacman-names
+db=/usr/lib/sysimage/rpm/rpmdb.sqlite; [[ -e $db ]] || db=/var/lib/rpm/rpmdb.sqlite
+names() {   # rpm names + commands on PATH, cached until the rpm database changes
+  local stamp; stamp=$(stat -c %Y "$db" 2>/dev/null)
+  if [[ -f $cache && $(head -1 "$cache") == "$stamp" ]]; then tail -n +2 "$cache"; return; fi
+  { echo "$stamp"; { rpm -qa --qf '%{NAME}\n'; compgen -c; } 2>/dev/null | LC_ALL=C sort -u; } >"$cache.$$" &&
+    mv -f "$cache.$$" "$cache"
+  tail -n +2 "$cache"
+}
+has() { grep -qxF -- "${1%%[<>=]*}" < <(names); }
+case ${1:-} in
+  -Qq) names; exit 0 ;;
+  -Qi) exit 0 ;;
+  -Q|-Qs|-Qn)
+    shift; [[ ${1:-} == -- ]] && shift
+    (( $# )) || { names; exit 0; }
+    for p in "$@"; do has "$p" || exit 1; done; exit 0 ;;
+esac
+msg="Packages on openSUSE AIWS come from zypper (Discover, Myrlyn, or: sudo zypper in NAME)."
+echo "pacman: $msg" >&2
+command -v notify-send >/dev/null && notify-send -a AIWS "Not on openSUSE" "$msg" 2>/dev/null
+exit 1

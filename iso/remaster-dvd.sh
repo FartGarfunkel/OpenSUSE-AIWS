@@ -47,8 +47,9 @@ mkdir -p "$W/rpm/SOURCES" "$W/rpm/SPECS"
 git -C "$REPO" archive --format=tar.gz --prefix="aiws-$VERSION/" -o "$W/rpm/SOURCES/aiws-$VERSION.tar.gz" HEAD
 [[ -z $(git -C "$REPO" status --porcelain -- src data system packaging bin) ]] ||
   echo "  note: uncommitted changes are NOT included (git HEAD is packaged)"
+"$REPO/packaging/omarchy-fetch.sh" "$W/rpm/SOURCES" >/dev/null || die "could not fetch Omarchy (packaging/omarchy.lock)"
 cp "$REPO/packaging/aiws-rpmlintrc" "$W/rpm/SOURCES/"; cp "$REPO/packaging/aiws.spec" "$W/rpm/SPECS/"
-rpmbuild -bb --nodeps --define "_topdir $W/rpm" --define "aiws_release $(git -C "$REPO" rev-list --count HEAD)" "$W/rpm/SPECS/aiws.spec" >"$W/rpm/build.log" 2>&1 ||
+rpmbuild -bb --nodeps --define "_topdir $W/rpm" --define "omarchy_tag $(sed -n 's/^tag=//p' "$REPO/packaging/omarchy.lock")" --define "aiws_release $(git -C "$REPO" rev-list --count HEAD)" "$W/rpm/SPECS/aiws.spec" >"$W/rpm/build.log" 2>&1 ||
   { tail -20 "$W/rpm/build.log"; die "rpmbuild failed"; }
 # Sign our RPMs (the installer rejects unsigned packages: "integrity check
 # failed"). A persistent AIWS build key lives outside the repo; mksusecd signs

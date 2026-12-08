@@ -1,0 +1,10 @@
+#!/bin/bash
+# AIWS stand-in: hides an app from the launcher (your own copy with NoDisplay=true);
+# uninstalling is openSUSE's job (Discover, Myrlyn, zypper).
+id=${1:?usage: omarchy-remove-launcher-entry <desktop-id> <name>}; id=${id%.desktop}
+dst=${XDG_DATA_HOME:-$HOME/.local/share}/applications/$id.desktop
+src=$(for d in ${XDG_DATA_HOME:-$HOME/.local/share} ${XDG_DATA_DIRS//:/ }; do [[ -f $d/applications/$id.desktop ]] && echo "$d/applications/$id.desktop" && break; done)
+[[ -n $src ]] || exit 1
+mkdir -p "${dst%/*}"; [[ $src == "$dst" ]] || cp "$src" "$dst"
+grep -q '^NoDisplay=true' "$dst" || sed -i '0,/^\[Desktop Entry\]/s//[Desktop Entry]\nNoDisplay=true/' "$dst"
+notify-send -a AIWS "${2:-$id} hidden" "Uninstall it from Discover or Myrlyn if you no longer need it." 2>/dev/null

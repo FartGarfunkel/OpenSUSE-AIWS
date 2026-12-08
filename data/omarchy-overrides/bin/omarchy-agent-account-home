@@ -1,0 +1,4 @@
+#!/bin/bash
+# AIWS stand-in for Omarchy's omarchy-agent-account-home: AIWS keeps one account per agent,
+# in its usual place, so there is no other home to name.
+exit 0

@@ -1,0 +1,3 @@
+#!/bin/bash
+# AIWS stand-in: Omarchy warms a local model up ahead of time; AIWS starts it on first use.
+exit 0

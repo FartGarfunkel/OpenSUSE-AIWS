@@ -91,6 +91,9 @@
     "context_chars": 12000,
     "timeout": 300
   },
+  "hyprland": {
+    "shell": "waybar"
+  },
   "plasma": {
     "top_bar": false,
     "taskbar_autohide": false,

@@ -1,0 +1,17 @@
+#!/bin/bash
+# Run one of the Omarchy pieces AIWS ships (/usr/lib/aiws/omarchy, package aiws-omarchy)
+# with the environment Omarchy's scripts expect: OMARCHY_PATH, and its commands - with
+# AIWS's stand-ins for the Arch-only ones - first on PATH.
+#   aiws-omarchy shell [args]              Omarchy's shell (bar, menu, dock, notifications)
+#   aiws-omarchy COMMAND [args]            e.g. omarchy-games-vibes-launch (Game Vibes)
+export OMARCHY_PATH=${OMARCHY_PATH:-/usr/lib/aiws/omarchy}
+if [[ ! -d $OMARCHY_PATH/bin ]]; then
+  echo "aiws-omarchy: $OMARCHY_PATH is missing (install the aiws-omarchy package)" >&2
+  exit 1
+fi
+export PATH="$OMARCHY_PATH/bin:$PATH"
+case ${1:-} in
+  shell) shift; exec qs -n -p "$OMARCHY_PATH/shell" "$@" ;;
+  ""|-h|--help) sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) exec "$@" ;;
+esac

@@ -1,0 +1,3 @@
+#!/bin/bash
+# AIWS stand-in: openSUSE keeps its boot entries current itself.
+exit 0

@@ -1,0 +1,6 @@
+# The Omarchy release AIWS ships pieces of (its shell, Game Vibes, the scripts they call):
+# fetched by packaging/omarchy-fetch.sh, unpacked by packaging/omarchy-tree.sh into
+# /usr/lib/aiws/omarchy (the aiws-omarchy package). Bump after checking a new release
+# (packaging/omarchy-watch.py reports them); the checksum must match.
+tag=v4.6.0
+sha256=41ba6ae324763b6b2444b82bd7b8f7aac788721e8bbfbb6093d7a59c2dc77bbd

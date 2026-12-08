@@ -1,0 +1,9 @@
+#!/bin/bash
+# AIWS stand-in: fingerprints are enrolled with fprintd on openSUSE.
+if command -v fprintd-enroll >/dev/null && [[ ${1:-} != --* ]]; then
+  command -v kitty >/dev/null && exec kitty --class aiws-fingerprint -e fprintd-enroll
+  exec fprintd-enroll
+fi
+[[ ${1:-} == --active ]] && { fprintd-list "$USER" 2>/dev/null | grep -q "#"; exit; }
+notify-send -a AIWS "Fingerprint" "Install fprintd (sudo zypper in fprintd) to use a fingerprint reader." 2>/dev/null
+exit 1

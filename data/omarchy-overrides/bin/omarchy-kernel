@@ -1,0 +1,8 @@
+#!/bin/bash
+# AIWS stand-in: openSUSE boots the newest installed kernel; older ones stay in the boot menu.
+case ${1:-get} in
+  get) uname -r ;;
+  list) rpm -q --qf '%{NAME}-%{VERSION}-%{RELEASE}\n' kernel-default 2>/dev/null ;;
+  *) msg="openSUSE boots the newest kernel; earlier ones are under Advanced options in the boot menu."
+     echo "$msg" >&2; notify-send -a AIWS "Kernel" "$msg" 2>/dev/null; exit 1 ;;
+esac

@@ -1,0 +1,3 @@
+#!/bin/bash
+# AIWS stand-in: there is no pacman database (see ./pacman), so Omarchy's menu does not cache one.
+exit 1

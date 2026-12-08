@@ -583,12 +583,27 @@ def omarchy_colors(p: dict) -> dict[str, str]:
     }
 
 
-def apply_omarchy_apps(p: dict) -> list[str]:
-    """Omarchy's theme file, for Omarchy's apps (they reload it live). Rewritten only when
-    the colours change; an Omarchy installation's own theme link is left alone."""
+def apply_omarchy_apps(p: dict, wp: Path | None = None) -> list[str]:
+    """Omarchy's current theme, for Omarchy's apps and shell (they follow it live): the
+    colours, the theme's name, and the background the shell draws (the AIWS wallpaper).
+    Rewritten only on change; an Omarchy installation's own theme link is left alone."""
     d = OMARCHY_THEME
     if d.is_symlink():
         return []
+    try:
+        wp = wp or make_wallpaper(p)
+        link = d.parent / "background"
+        if wp and wp.is_file() and (not link.is_symlink() or os.readlink(link) != str(wp)):
+            d.parent.mkdir(parents=True, exist_ok=True)
+            tmp = d.parent / ".background.aiws"
+            tmp.unlink(missing_ok=True)
+            tmp.symlink_to(wp)
+            tmp.replace(link)
+        name = d.parent / "theme.name"
+        if not name.is_file() or name.read_text(encoding="utf-8").strip() != p.get("id", "aiws-geeko"):
+            name.write_text(p.get("id", "aiws-geeko") + "\n", encoding="utf-8")
+    except OSError:
+        pass
     body = "# Written by AIWS (aiws theme): the current AIWS colour theme, for Omarchy's apps\n" + "".join(
         f'{k} = "{v}"\n' for k, v in omarchy_colors(p).items())
     f = d / "colors.toml"
@@ -737,6 +752,35 @@ def hyprland_session_files(p: dict) -> dict[str, str]:
             f"selection-match={h(u['accent_bright'])}ff\ncounter={h(u['fg_dim'])}ff\n"
             f"border={h(u['accent'])}ff\n"),
     }
+
+
+_IDLE_DIM_OLD = """# Dim after 2.5 minutes.
+listener {
+    timeout = 150
+    on-timeout = brightnessctl -s set 10%
+    on-resume = brightnessctl -r
+}"""
+_IDLE_DIM_NEW = """# After 2.5 minutes: Omarchy's screensaver ("openSUSE AIWS"), or dimming without it
+# (`aiws-hypr screensaver toggle` switches between the two).
+listener {
+    timeout = 150
+    on-timeout = aiws-hypr idle-start
+    on-resume = aiws-hypr idle-resume
+}"""
+
+
+def _hypridle_screensaver() -> bool:
+    """Once, in your own hypridle.conf copy: the 2.5-minute step becomes `aiws-hypr
+    idle-start` (screensaver or dim), if that block is still as AIWS wrote it."""
+    f = HYPR_AIWS / "hypridle.conf"
+    try:
+        text = f.read_text(encoding="utf-8")
+    except OSError:
+        return False
+    if _IDLE_DIM_OLD not in text:
+        return False
+    f.write_text(text.replace(_IDLE_DIM_OLD, _IDLE_DIM_NEW, 1), encoding="utf-8")
+    return True
 
 
 def _waybar_minimized() -> bool:
@@ -919,6 +963,6 @@ def apply(targets: list[str] | None = None) -> list[str]:
     if "agents" in want:
         done += apply_agents(p)
     settings.set("theme.applied", p["id"])
-    if want & {"desktop", "terminals"}:
-        done += apply_omarchy_apps(p)
+    if want & {"desktop", "terminals", "wallpaper"}:
+        done += apply_omarchy_apps(p, wp)
     return done

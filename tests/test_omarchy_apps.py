@@ -47,6 +47,9 @@ class Specs(unittest.TestCase):
             if a.get("template") == "engine":
                 self.assertIn("BuildArch:      noarch", text)
                 continue
+            if a.get("template") == "cargo":
+                self.assertIn("cargo build --frozen", text)
+                continue
             self.assertIn("Qt_6_PRIVATE_API", text, name)          # the check is there
             self.assertIn(f"--target {name}", text)                # no test binaries
             self.assertRegex(a["sha256"], r"^[0-9a-f]{64}$")
@@ -127,6 +130,59 @@ class ThemeFile(unittest.TestCase):
             self.assertTrue(theme.apply_omarchy_apps(theme.palette("aiws-geeko")))
             self.assertIn('accent = "#73ba25"', (d / "colors.toml").read_text())
             self.assertEqual(theme.apply_omarchy_apps(theme.palette("aiws-geeko")), [])
+
+
+class OmarchyTree(unittest.TestCase):
+    """aiws-omarchy: the pinned Omarchy release + data/omarchy-overrides (built from the
+    cached tarball; skipped when it has not been downloaded)."""
+    LOCK = (ROOT / "packaging/omarchy.lock").read_text()
+
+    @classmethod
+    def setUpClass(cls):
+        tag = re.search(r"^tag=(\S+)", cls.LOCK, re.M).group(1)
+        tarball = pathlib.Path(os.environ.get("AIWS_SRC_CACHE", pathlib.Path.home() / ".cache/aiws-build/omarchy-src"),
+                               f"omarchy-{tag}.tar.gz")
+        if not tarball.is_file():
+            raise unittest.SkipTest(f"{tarball} not downloaded (packaging/omarchy-fetch.sh)")
+        cls.OM = pathlib.Path(tempfile.mkdtemp()) / "omarchy"
+        subprocess.run(["bash", str(ROOT / "packaging/omarchy-tree.sh"), str(tarball), str(cls.OM), str(ROOT)],
+                       check=True)
+
+    def test_spec_tag_matches_lock(self):
+        tag = re.search(r"^tag=(\S+)", self.LOCK, re.M).group(1)
+        self.assertIn(f"%{{!?omarchy_tag:%define omarchy_tag {tag}}}", SPEC)
+
+    def test_tree(self):
+        self.assertTrue((self.OM / "LICENSE.omarchy").is_file())
+        self.assertFalse((self.OM / "default/hypr").exists())               # AIWS has its own
+        self.assertNotIn("OmarchyLoadPatch", (self.OM / "shell/shell.qml").read_text().splitlines()[0])
+        for f in ("default/games/vibes-server.mjs", "default/games/vibes/three.min.js",
+                  "default/agents/skills/omarchy-make-game/SKILL.md", "bin/omarchy-games-vibes-launch"):
+            self.assertTrue((self.OM / f).is_file(), f)
+
+    def test_overrides_win(self):
+        for f in (ROOT / "data/omarchy-overrides/bin").iterdir():
+            self.assertEqual((self.OM / "bin" / f.name).read_text(), f.read_text(), f.name)
+            self.assertTrue(os.access(self.OM / "bin" / f.name, os.X_OK))
+
+    def test_game_vibes_helpers_exist(self):
+        server = (self.OM / "default/games/vibes-server.mjs").read_text()
+        called = set(re.findall(r"runOmarchy\('([a-z-]+)'", server))
+        called |= set(re.findall(r"path\.join\(OMARCHY_BIN, '([a-z-]+)'\)", server))
+        launch = (self.OM / "bin/omarchy-games-vibes-launch").read_text()
+        # (omarchy-game-vibes*: names of its runtime files, not commands)
+        called |= set(re.findall(r"\b(omarchy-[a-z-]+)\b", launch)) - {"omarchy-game-vibes",
+                                                                        "omarchy-game-vibes-ready"}
+        for c in called:
+            f = self.OM / "bin" / c
+            self.assertTrue(f.is_file() and os.access(f, os.X_OK), f"missing: {c}")
+
+    def test_menu_entry(self):
+        entry = (ROOT / "data/applications/omarchy-game-vibes.desktop").read_text()
+        self.assertRegex(entry, r"(?m)^Exec=aiws-omarchy omarchy-games-vibes-launch$")
+        icon = re.search(r"(?m)^Icon=/usr/lib/aiws/omarchy/(\S+)$", entry).group(1)
+        self.assertTrue((self.OM / icon).is_file(), icon)
+        self.assertIn("%{_datadir}/applications/omarchy-game-vibes.desktop", SPEC)
 
 
 def _shim():

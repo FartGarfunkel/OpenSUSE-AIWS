@@ -1,0 +1,8 @@
+#!/bin/bash
+# AIWS stand-in: agents are installed by `aiws agent install` (the same ids).
+case ${1:-} in
+  --check) command -v "${2:-}" >/dev/null ;;
+  --package) echo "${2:-}" ;;
+  "") echo "usage: omarchy-install-ai-cli [--check|--package] <agent>" >&2; exit 2 ;;
+  *) exec aiws agent install --window "$1" ;;
+esac

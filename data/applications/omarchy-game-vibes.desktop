@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Game Vibes
+GenericName=Games
+Comment=Play small games, or make your own with a coding agent (Omarchy's Game Vibes Studio)
+Exec=aiws-omarchy omarchy-games-vibes-launch
+Icon=/usr/lib/aiws/omarchy/applications/icons/omarchy-game-vibes.png
+Terminal=false
+Categories=Game;
+Keywords=games;game vibes;make a game;omarchy;
+X-AIWS=true

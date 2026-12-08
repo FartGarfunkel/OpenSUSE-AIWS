@@ -1,0 +1,5 @@
+#!/bin/bash
+# AIWS stand-in: each agent signs in on its first start, so this opens the agent.
+args=(); for a in "$@"; do [[ $a == --* ]] || args+=("$a"); done
+[[ " $* " == *" --check "* ]] && exit 0
+exec aiws agent --window ${args[0]:+"${args[0]}"}

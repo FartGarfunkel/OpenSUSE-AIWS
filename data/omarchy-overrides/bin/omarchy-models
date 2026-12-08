@@ -1,0 +1,5 @@
+#!/bin/bash
+# AIWS: Omarchy's local models (package omarchy-local-ai), when installed.
+[[ -x /usr/bin/omarchy-models ]] && exec /usr/bin/omarchy-models "$@"
+echo "Local models need the omarchy-local-ai package" >&2
+exit 1

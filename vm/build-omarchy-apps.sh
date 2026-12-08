@@ -46,18 +46,23 @@ for row in "${ROWS[@]}"; do
 done
 
 # 3. build dependencies (from the VM's current package lists, so nothing installed gets
-#    half-upgraded; the AIWS repo is paused while it isn't published), then 4. one build
-#    after another
+#    half-upgraded; the AIWS repo is paused while it isn't published). A conflicting
+#    development package may be swapped (libjpeg62-devel -> libjpeg8-devel); anything
+#    else the solver would remove stops the build. 4. One build after another.
 for row in "${ROWS[@]}"; do
   read -r n v _ <<<"$row"
   spec=$TOP/SPECS/omarchy-$n.spec
   echo "=== omarchy-$n $v"
-  "$VM" "caps=\$(rpmspec -q --buildrequires $spec 2>/dev/null | sed 's/ >= .*//'); \
+  # (ZYPP_LOCK_TIMEOUT: wait for PackageKit or an update check instead of failing)
+  "$VM" "export ZYPP_LOCK_TIMEOUT=300; caps=\$(rpmspec -q --buildrequires $spec 2>/dev/null | sed 's/ >= .*//'); \
     missing=\$(for c in \$caps; do rpm -q --whatprovides \"\$c\" >/dev/null 2>&1 || echo \"\$c\"; done); \
     [ -z \"\$missing\" ] && exit 0; \
     paused=\$(zypper -q --no-refresh lr -E 2>/dev/null | awk -F'|' 'NR>2 {gsub(/ /,\"\",\$2); print \$2}' | grep -x aiws || true); \
     [ -n \"\$paused\" ] && zypper -q mr -d aiws >/dev/null; \
-    zypper --non-interactive --no-refresh in --no-recommends \$missing >/dev/null; rc=\$?; \
+    plan=\$(zypper --non-interactive --no-refresh in --no-recommends --force-resolution --dry-run \$missing 2>&1); \
+    gone=\$(printf '%s\\n' \"\$plan\" | sed -n '/going to be REMOVED/,/^\$/p' | tail -n +2 | tr ' ' '\\n' | grep -v '^\$' | grep -v -- '-devel\$'); \
+    if [ -n \"\$gone\" ]; then echo \"refusing: the build packages would remove \$gone\" >&2; rc=1; \
+    else zypper --non-interactive --no-refresh in --no-recommends --force-resolution \$missing >/dev/null; rc=\$?; fi; \
     [ -n \"\$paused\" ] && zypper -q mr -e aiws >/dev/null; exit \$rc"
   "$VM" -u admin "cd $TOP && nice -n 19 ionice -c3 rpmbuild -bb --define '_topdir $TOP' --define '_smp_mflags -j1' \
     SPECS/omarchy-$n.spec > $TOP/omarchy-$n.log 2>&1; rc=\$?; tail -3 $TOP/omarchy-$n.log; exit \$rc" \

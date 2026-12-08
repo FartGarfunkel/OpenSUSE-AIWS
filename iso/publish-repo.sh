@@ -33,8 +33,9 @@ SIGN_ID=$(gpg --batch --with-colons --list-secret-keys "OpenSUSE AIWS Build <aiw
 say "building AIWS $VERSION-$REL from $(git -C "$REPO" rev-parse --short HEAD)"
 B=$W/publish; rm -rf "$B"; mkdir -p "$B/SOURCES" "$B/SPECS"
 git -C "$REPO" archive --format=tar.gz --prefix="aiws-$VERSION/" -o "$B/SOURCES/aiws-$VERSION.tar.gz" HEAD
+"$REPO/packaging/omarchy-fetch.sh" "$B/SOURCES" >/dev/null || die "could not fetch Omarchy (packaging/omarchy.lock)"
 cp "$REPO/packaging/aiws-rpmlintrc" "$B/SOURCES/"; cp "$REPO/packaging/aiws.spec" "$B/SPECS/"
-nice -n 10 rpmbuild -bb --nodeps --define "_topdir $B" --define "aiws_release $REL" "$B/SPECS/aiws.spec" >"$B/build.log" 2>&1 ||
+nice -n 10 rpmbuild -bb --nodeps --define "_topdir $B" --define "omarchy_tag $(sed -n 's/^tag=//p' "$REPO/packaging/omarchy.lock")" --define "aiws_release $REL" "$B/SPECS/aiws.spec" >"$B/build.log" 2>&1 ||
   { tail -20 "$B/build.log"; die "rpmbuild failed"; }
 rm -f "$B"/RPMS/noarch/agama-products-aiws-*.rpm
 mkdir -p "$B/RPMS/x86_64"

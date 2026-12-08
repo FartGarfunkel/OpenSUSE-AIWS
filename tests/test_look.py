@@ -63,6 +63,10 @@ class WindowIcons(unittest.TestCase):
         shipped = {"aiws", "aiws-terminal"}
         for f in (ROOT / "data/applications").glob("*.desktop"):
             icon = re.search(r"^Icon=(.+)$", f.read_text(), re.M).group(1)
+            if f.name.startswith("omarchy-"):
+                # Omarchy's pieces keep Omarchy's own icons (aiws-omarchy: applications/icons)
+                self.assertTrue(icon.startswith("/usr/lib/aiws/omarchy/applications/icons/"), f.name)
+                continue
             self.assertIn(icon, shipped, f.name)
 
 

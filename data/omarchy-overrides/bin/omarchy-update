@@ -1,0 +1,3 @@
+#!/bin/bash
+# AIWS stand-in: Omarchy's update is `aiws update` here (Tumbleweed, AIWS, agents and apps).
+exec aiws update "$@"

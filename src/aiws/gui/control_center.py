@@ -2504,6 +2504,26 @@ class DesktopPage(Page):
         l.addWidget(setting_row("Terminal", "Used for agents, chats, installs and updates.", self.term_combo))
         self.lay.addWidget(c)
 
+        # -- the AIWS Hyprland desktop's bar: Waybar, or Omarchy's own shell
+        if shutil.which("start-aiws-hyprland"):
+            hc, hl = card("AIWS Hyprland desktop", "The Omarchy-style desktop next to Plasma (Switch Desktop).")
+            self.hypr_shell = QComboBox()
+            self.hypr_shell.addItem("Waybar (AIWS)", "waybar")
+            omarchy_ok = bool(shutil.which("qs")) and Path("/usr/lib/aiws/omarchy/shell/shell.qml").is_file()
+            self.hypr_shell.addItem("Omarchy's shell (preview)" if omarchy_ok else
+                                    "Omarchy's shell (install aiws-omarchy, noctalia-qs)", "omarchy")
+            if not omarchy_ok:
+                self.hypr_shell.model().item(1).setEnabled(False)
+            self.hypr_shell.setCurrentIndex(max(0, self.hypr_shell.findData(str(cfg.get("hyprland.shell", "waybar")))))
+            self.hypr_shell.setMinimumWidth(240)
+            self.hypr_shell.activated.connect(self._hypr_shell_changed)
+            hl.addWidget(setting_row(
+                "Bar, dock and notifications",
+                "Waybar: AIWS's bar with its agent status. Omarchy's shell: Omarchy 4.x's own bar, menu "
+                "(Super + Space), dock and notifications, with the same keys and the AIWS wallpaper. "
+                "If it ever fails to start, Waybar takes over.", self.hypr_shell))
+            self.lay.addWidget(hc)
+
         c, l = card("Global hotkeys", "Shortcuts that work anywhere on the desktop. Click a field and press "
                                       "the new key combination; Meta is the Super/Windows key.")
         self.sw_hot = ToggleSwitch(bool(cfg.get("desktop.hotkeys", True)))
@@ -2567,6 +2587,13 @@ class DesktopPage(Page):
             cb.blockSignals(False)
 
         self.win.runner.run(work, done=done)
+
+    def _hypr_shell_changed(self, _i: int) -> None:
+        choice = self.hypr_shell.currentData()
+        self.win.runner.run(lambda: _hypr_shell_switch(choice),
+                            done=lambda r: self.win.toast("Hyprland: " + self.hypr_shell.currentText()
+                                                          + (" (from its next start)" if r == "next" else "")),
+                            error=lambda e: self.win.error("Could not switch the Hyprland bar", e))
 
     def _save_term(self, _i: int) -> None:
         v = self.term_combo.currentData()
@@ -2828,6 +2855,14 @@ class DeskSchematic(QWidget):
             self._pill(p, hud, "no HUD")
         p.restore()
         p.end()
+
+
+def _hypr_shell_switch(choice: str) -> str:
+    cfg.set("hyprland.shell", choice)
+    if desktop.current() == "hyprland" and shutil.which("aiws-hypr"):
+        subprocess.call(["aiws-hypr", "shell", choice], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return "now"
+    return "next"
 
 
 class AppearancePage(Page):

@@ -39,6 +39,20 @@ tar -C "$REPO" --exclude=__pycache__ -cf - bin src data system packaging | "$H/v
   [ -d $d/data/plasma ] && { mkdir -p /usr/share/plasma/plasmoids; for p in $d/data/plasma/plasmoids/*/; do [ -d "$p" ] && cp -a "$p" /usr/share/plasma/plasmoids/; done; } || true
   systemctl daemon-reload
   echo deployed'
+# Omarchy's pieces (aiws-omarchy): the pinned release + data/omarchy-overrides, sent only
+# when either changed (a stamp in the tree)
+stamp=$({ cat "$REPO/packaging/omarchy.lock" "$REPO/packaging/omarchy-tree.sh"
+          find "$REPO/data/omarchy-overrides" -type f -print0 | sort -z | xargs -0 cat; } | sha256sum | cut -c1-16)
+if [[ $("$H/vmssh.sh" "cat /usr/lib/aiws/omarchy/.aiws-stamp 2>/dev/null") != "$stamp" ]]; then
+  t=$(mktemp -d); "$REPO/packaging/omarchy-tree.sh" "$("$REPO/packaging/omarchy-fetch.sh")" "$t/omarchy" "$REPO"
+  echo "$stamp" >"$t/omarchy/.aiws-stamp"
+  tar -C "$t" -cf - omarchy | "$H/vmssh.sh" 'set -e; st=/var/tmp/aiws-omarchy; rm -rf $st; mkdir -p $st; tar -C $st -xf -
+    rsync -rlc --delete --delay-updates $st/omarchy/ /usr/lib/aiws/omarchy/; rm -rf $st
+    ln -sf /usr/lib/aiws/bin/aiws-omarchy /usr/bin/aiws-omarchy
+    ln -sf /usr/lib/aiws/bin/omarchy-notification-send /usr/bin/omarchy-notification-send
+    echo "omarchy tree updated"'
+  rm -rf "$t"
+fi
 if [[ ${1:-} == --session ]]; then
   "$H/vmssh.sh" -u "${VM_USER:-admin}" 'export XDG_RUNTIME_DIR=/run/user/$(id -u) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus WAYLAND_DISPLAY=wayland-0 XDG_CURRENT_DESKTOP=KDE; aiws setup' 2>&1 | tail -15
 fi

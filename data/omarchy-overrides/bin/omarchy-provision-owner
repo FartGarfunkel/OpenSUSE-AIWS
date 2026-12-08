@@ -1,0 +1,3 @@
+#!/bin/bash
+# AIWS stand-in: accounts come from the openSUSE installer; there is nothing to provision.
+exit 0

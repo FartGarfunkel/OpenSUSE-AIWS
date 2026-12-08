@@ -52,6 +52,9 @@ follows the AIWS colour theme (AIWS writes Omarchy's theme file for it).
 sed -i 's/^\(\s*\)NO_PLUGIN$/\1NO_PLUGIN\n\1NO_CACHEGEN/' CMakeLists.txt
 grep -q NO_CACHEGEN CMakeLists.txt
 sed -i 's/^find_package(Qt6 QUIET OPTIONAL_COMPONENTS GuiPrivate)/# &/' CMakeLists.txt
+# (it pulls the compiled QML cache in by name; without one, nothing to pull)
+sed -i '/Q_INIT_RESOURCE(qmlcache_folio_core);/d' src/previewer.cpp src/windows.cpp
+! grep -rq qmlcache_folio_core src
 
 %build
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=%{_prefix} \
