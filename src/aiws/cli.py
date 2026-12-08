@@ -384,7 +384,7 @@ def cmd_theme(a) -> int:
         print(f"glass: {'on' if glass.enabled() else 'off'} (title bars {glass.frame_opacity():.0%}, "
               f"terminals {glass.terminal_opacity():.0%})")
         return 0
-    util.die("aiws theme apply [wallpaper|desktop|terminals|btop|hyprland] | wallpaper | glass on|off|toggle")
+    util.die("aiws theme apply [wallpaper|desktop|terminals|btop|editors|agents|hyprland] | wallpaper | glass on|off|toggle")
 
 
 def cmd_desk(a) -> int:

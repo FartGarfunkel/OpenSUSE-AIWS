@@ -133,8 +133,18 @@ def install(agent_id: str, *, force: bool = False) -> int:
         from . import desktop
         desktop.write_agent_launcher(a)
         _register_hands(a.id)
+        _theme_agents()
         util.say(f"{a.name} installed. Sign in by running: {a.command}")
     return rc
+
+
+def _theme_agents() -> None:
+    """Agent TUIs on the terminal canvas (Glass shows through), unless the user picked a theme."""
+    try:
+        from . import theme
+        theme.apply_agents(theme.palette())
+    except Exception as e:  # noqa: BLE001 - looks only; never fail an install over it
+        util.warn(f"agent theme: {e}")
 
 
 def _register_hands(agent_id: str) -> None:
@@ -195,6 +205,7 @@ def update(agent_ids: list[str] | None = None) -> int:
         util.say(f"Updating {a.name}")
         if update_one(a) != 0:
             failed.append(a.name)
+    _theme_agents()        # an update can bring a new config format (OpenCode 2's cli.json)
     if failed:
         util.warn("failed: " + ", ".join(failed))
     return 1 if failed else 0

@@ -390,6 +390,92 @@ def apply_editors(p: dict) -> list[str]:
     return done
 
 
+_MISSING = object()
+
+
+def _toml_set(path: Path, section: str, key: str, value, owner_key: str) -> bool | None:
+    """[section] key = value in a TOML config, without overriding the user: only when
+    the key is absent or still holds what AIWS wrote. Line edits only (comments and
+    layout stay), and the result must parse with the new value or nothing is written.
+    True = written, False = left alone (user's choice / already set), None = unreadable."""
+    import json as _json
+    import re
+    import tomllib
+    try:
+        text = path.read_text(encoding="utf-8") if path.exists() else ""
+        data = tomllib.loads(text)
+    except (OSError, tomllib.TOMLDecodeError):
+        return None
+    sec = data.get(section, {})
+    if not isinstance(sec, dict):
+        return None
+    owned = settings.get(owner_key) or {}
+    tag = f"{section}.{key}"
+    cur = sec.get(key, _MISSING)
+    if cur is not _MISSING and not (tag in owned and cur == owned[tag]):
+        return False                                   # the user's own choice
+    owned[tag] = value
+    settings.set(owner_key, owned)
+    if cur == value:
+        return False
+    line = f"{key} = {_json.dumps(value)}"              # str / bool: same syntax in TOML
+    lines = text.splitlines()
+    head = next((i for i, ln in enumerate(lines) if ln.strip() == f"[{section}]"), None)
+    if head is None:
+        new = text.rstrip("\n") + ("\n\n" if text.strip() else "") + f"[{section}]\n{line}\n"
+    else:
+        end = next((i for i in range(head + 1, len(lines)) if lines[i].lstrip().startswith("[")), len(lines))
+        at = next((i for i in range(head + 1, end) if re.match(rf"\s*{re.escape(key)}\s*=", lines[i])), None)
+        if at is None:
+            lines.insert(head + 1, line)
+        else:
+            lines[at] = line
+        new = "\n".join(lines) + "\n"
+    try:
+        if tomllib.loads(new).get(section, {}).get(key) != value:
+            return None
+    except tomllib.TOMLDecodeError:
+        return None
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".aiws-tmp")
+    tmp.write_text(new, encoding="utf-8")
+    os.replace(tmp, path)
+    return True
+
+
+def apply_agents(p: dict) -> list[str]:
+    """Coding-agent TUIs on the terminal's own canvas: Glass (translucency + blur) shows
+    through them and they take the AIWS terminal colours. Claude Code and Codex already
+    draw that way; Grok Build and OpenCode get their terminal themes. Never over a theme
+    the user picked (see _toml_set / _merge_owned)."""
+    import json as _json
+    done = []
+    home = paths.USER_HOME
+    grok = Path(os.environ.get("GROK_HOME", home / ".grok"))
+    if grok.is_dir():
+        cfg = grok / "config.toml"
+        a = _toml_set(cfg, "ui", "theme", "terminal", "theme.agent_owned.grok")
+        # the terminal theme is still rolling out; this enables it locally
+        b = _toml_set(cfg, "features", "terminal_theme", True, "theme.agent_owned.grok")
+        if a or b:
+            done.append("Grok Build (terminal theme: see-through)")
+    oc = CFG / "opencode"
+    if oc.is_dir() or shutil.which("opencode") or (home / ".opencode" / "bin" / "opencode").exists():
+        kv = paths.USER_HOME / ".local" / "state" / "opencode" / "kv.json"
+        try:
+            picked = bool(_json.loads(kv.read_text()).get("theme"))     # chosen in OpenCode 1's /theme
+        except (OSError, ValueError, AttributeError):
+            picked = False
+        if not picked:
+            # OpenCode 1 reads tui.json; OpenCode 2 migrates it into cli.json on its first start
+            ok = _merge_owned(oc / "tui.json", {"theme": "system"}, "theme.agent_owned.opencode1")
+            if (oc / "cli.json").exists():
+                ok = _merge_owned(oc / "cli.json", {"theme": {"name": "system"}}, "theme.agent_owned.opencode") or ok
+            if ok:
+                done.append("OpenCode (system theme: see-through, terminal colours)")
+    return done
+
+
 def apply_btop(p: dict) -> list[str]:
     u, a = p["ui"], p["ansi"]
     d = CFG / "btop" / "themes"
@@ -586,7 +672,7 @@ def make_wallpaper(p: dict) -> Path:
 def apply(targets: list[str] | None = None) -> list[str]:
     p = palette()
     de = desktop.current()
-    want = set(targets or ["wallpaper", "desktop", "terminals", "btop", "editors"])
+    want = set(targets or ["wallpaper", "desktop", "terminals", "btop", "editors", "agents"])
     done: list[str] = []
     wp = make_wallpaper(p) if "wallpaper" in want else None
     if wp:
@@ -607,5 +693,7 @@ def apply(targets: list[str] | None = None) -> list[str]:
         done += apply_btop(p)
     if "editors" in want:
         done += apply_editors(p)
+    if "agents" in want:
+        done += apply_agents(p)
     settings.set("theme.applied", p["id"])
     return done
