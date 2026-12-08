@@ -1,0 +1,14 @@
+{
+    "KPlugin": {
+        "Id": "aiws-glass",
+        "Name": "AIWS Glass",
+        "Description": "See-through windows for the AIWS Glass look (solid when fullscreen, for media and creative apps, and for the desk)",
+        "Authors": [{ "Name": "OpenSUSE AIWS" }],
+        "License": "MIT",
+        "Version": "1.0",
+        "EnabledByDefault": false
+    },
+    "X-Plasma-API": "javascript",
+    "X-Plasma-MainScript": "code/main.js",
+    "KPackageStructure": "KWin/Script"
+}

@@ -43,6 +43,8 @@ Recommends:     nodejs-default
 Recommends:     npm-default
 Recommends:     libnotify-tools
 Recommends:     kitty
+# frosted windows for AIWS Glass (off until Glass is switched on)
+Recommends:     kwin6-effect-better-blur-dx
 Recommends:     jetbrains-mono-fonts
 Recommends:     rsvg-convert
 # AIWS Shell: pickers (aiws ssh, aiws ws), aiws view --term for URLs, PDFs as text
@@ -278,6 +280,7 @@ install -Dm0644 system/zram-generator.conf %{buildroot}%{_sysconfdir}/systemd/zr
 install -d %{buildroot}%{_datadir}/kwin/scripts
 cp -a data/kwin/aiws-desk %{buildroot}%{_datadir}/kwin/scripts/
 cp -a data/kwin/aiws-keys %{buildroot}%{_datadir}/kwin/scripts/
+cp -a data/kwin/aiws-glass %{buildroot}%{_datadir}/kwin/scripts/
 install -d %{buildroot}%{_datadir}/plasma/plasmoids
 # ArtCraft folder in the application menu (data/menus)
 install -Dm0644 data/menus/aiws-artcraft.menu %{buildroot}%{_sysconfdir}/xdg/menus/applications-merged/aiws-artcraft.menu
@@ -406,6 +409,7 @@ fi
 %dir %{_datadir}/kwin/scripts
 %{_datadir}/kwin/scripts/aiws-desk
 %{_datadir}/kwin/scripts/aiws-keys
+%{_datadir}/kwin/scripts/aiws-glass
 %dir %{_datadir}/plasma
 %dir %{_datadir}/plasma/plasmoids
 %{_datadir}/plasma/plasmoids/org.opensuse.aiws

@@ -75,7 +75,16 @@ def lines() -> list[str]:
     import shutil as _sh
     cols = _sh.get_terminal_size((100, 30)).columns
     show_logo = cols >= 72
-    room = cols - (len(LOGO[0]) + 14 if show_logo else 12)
+    # the start-menu chameleon in 24-bit colour when the terminal can show it
+    from . import termlogo
+    art = termlogo.logo(cols - 50) if show_logo else None
+    if art:
+        logo_lines, logo_w = art
+    else:
+        logo_lines, logo_w = [f"{G}{x}{R}" for x in LOGO], len(LOGO[0])
+    if not show_logo:
+        logo_lines, logo_w = [], 0
+    room = cols - (logo_w + 14 if show_logo else 12)
 
     def fit(v: str) -> str:
         plain = re.sub(r"\033\[[0-9;]*m", "", v)
@@ -84,10 +93,13 @@ def lines() -> list[str]:
         return plain[: max(room - 1, 8)] + "…"
 
     out = []
-    for i in range(max(len(LOGO) if show_logo else 0, len(kv))):
-        logo = (f"{G}{LOGO[i]}{R}" if i < len(LOGO) else " " * len(LOGO[0])) if show_logo else ""
-        if i < len(kv):
-            k, v = kv[i]
+    # facts sit beside the middle of a tall emblem
+    off = max(0, (len(logo_lines) - len(kv)) // 2)
+    for i in range(max(len(logo_lines), len(kv) + off)):
+        logo = (logo_lines[i] if i < len(logo_lines) else " " * logo_w) if show_logo else ""
+        j = i - off
+        if 0 <= j < len(kv):
+            k, v = kv[j]
             out.append(f" {logo}{'  ' if show_logo else ''}{T}{B}{k:>8}{R}  {fit(v)}")
         else:
             out.append(f" {logo}")

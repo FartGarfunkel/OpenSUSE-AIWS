@@ -2879,10 +2879,11 @@ class AppearancePage(Page):
         l.addWidget(sep())
         self.sw_glass = ToggleSwitch(bool(cfg.get("theme.glass", False)))
         self.sw_glass.toggled.connect(self._glass_toggled)
-        l.addWidget(setting_row("Glass (Vista / 7 Aero look)",
-                                "See-through window title bars, translucent blurred menus, taskbar, terminals and "
-                                "desk. Window contents stay solid. Off puts everything back. `aiws theme glass on|off`",
-                                self.sw_glass))
+        l.addWidget(setting_row("Glass",
+                                "Your Breeze Dark look in frosted glass: see-through windows (90% the one you use, "
+                                "80% the others) with the desktop blurred behind them, glass title bars, menus and "
+                                "taskbar. Fullscreen games and video, media apps and the desk stay solid. Off puts "
+                                "everything back. `aiws theme glass on|off`", self.sw_glass))
         self.lay.addWidget(c)
 
         # -- desk

@@ -1,19 +1,25 @@
-"""Glass: the Windows Vista / 7 "Aero" look for KDE Plasma, on or off.
+"""Glass: your original openSUSE look (Breeze, Breeze Dark), made of frosted glass.
 
-Like Aero, the window frame is glass and the content stays solid (readable):
+Nothing is restyled: same Breeze window frames, same Breeze application style,
+same file manager. Only the material changes:
 
-  title bars   see-through + blurred: an "AIWS Glass" colour scheme made from
-               the current one (Breeze Dark), with translucent Header / title
-               bar colours, which Breeze's own window decoration draws as glass
-  menus        translucent + blurred (Breeze application style)
+  windows      see-through (90 % the window you use, 80 % the others) by the
+               aiws-glass KWin script; fully solid when fullscreen (games,
+               video) and for media / creative / 3D apps and the AIWS desk
+  frost        Better Blur DX (package kwin6-effect-better-blur-dx from the AIWS
+               repo) blurs what is behind every window, title bar, menu and the
+               taskbar, so text stays readable; without it KWin's own blur does
+               menus, the taskbar and terminals and windows are see-through only
+  title bars   an "AIWS Glass" copy of the colour scheme (Breeze Dark) with
+               translucent title bar / header colours
+  menus        translucent (Breeze application style menu opacity)
   taskbar      translucent panels
-  blur         KWin's blur effect on (it stays off by itself on weak or
-               software graphics)
-  terminals    kitty, Konsole and the AIWS desk see-through with blur
+  terminals    kitty, Konsole, foot... see-through (the desk stays solid)
 
-Settings: theme.glass (off by default), theme.glass_opacity (title bars,
-0.35-0.95), theme.glass_terminal_opacity. Everything it changes is recorded
-in settings theme.glass_saved first, and `off` puts exactly that back.
+Settings: theme.glass (off by default), theme.glass_active / theme.glass_inactive
+(window opacity, percent), theme.glass_blur (blur strength), theme.glass_opacity
+(title bars), theme.glass_terminal_opacity. Everything it changes is recorded in
+settings theme.glass_saved first, and `off` puts exactly that back.
 """
 from __future__ import annotations
 
@@ -21,6 +27,7 @@ import json
 import re
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 from . import paths, settings
@@ -28,6 +35,10 @@ from . import paths, settings
 SCHEME = "AIWSGlass"
 UNSET = "__aiws_unset__"
 SCHEME_DIRS = (paths.USER_HOME / ".local" / "share" / "color-schemes", Path("/usr/share/color-schemes"))
+GLASS_SCRIPT = "aiws-glass"
+BETTER_BLUR = "better_blur_dx"
+DECO_GROUP = ["org.kde.kdecoration2"]
+DECO_KEYS = ("library", "theme", "BorderSize", "BorderSizeAuto")
 
 
 def enabled() -> bool:
@@ -35,7 +46,7 @@ def enabled() -> bool:
 
 
 def frame_opacity() -> float:
-    return min(0.95, max(0.35, float(settings.get("theme.glass_opacity", 0.75) or 0.75)))
+    return min(0.95, max(0.35, float(settings.get("theme.glass_opacity", 0.80) or 0.80)))
 
 
 def terminal_opacity() -> float:
@@ -45,6 +56,17 @@ def terminal_opacity() -> float:
 def terminal_opacity_or(default: float) -> float:
     """What terminals should use: the glass value while glass is on."""
     return min(float(default), terminal_opacity()) if enabled() else float(default)
+
+
+def window_opacity() -> tuple[int, int]:
+    a = int(settings.get("theme.glass_active", 90) or 90)
+    i = int(settings.get("theme.glass_inactive", 80) or 80)
+    return min(100, max(30, a)), min(100, max(30, i))
+
+
+def better_blur_installed() -> bool:
+    return any(Path(d, "qt6/plugins/kwin/effects/plugins", BETTER_BLUR + ".so").exists()
+               for d in ("/usr/lib64", "/usr/lib"))
 
 
 # ---- colour scheme -------------------------------------------------------------
@@ -112,42 +134,28 @@ def _write(file: str, group: list[str], key: str, value: str | None) -> None:
         subprocess.call(args + ["--key", key, value])
 
 
-DECO_GROUP = ["org.kde.kdecoration2"]
-DECO_KEYS = ("library", "theme", "BorderSize", "BorderSizeAuto")
+def _qdbus() -> str | None:
+    return shutil.which("qdbus6") or shutil.which("qdbus")
 
 
-def tint() -> str:
-    """Glass colour (Win7's "colour" setting): theme.glass_color, default the AIWS teal-green."""
-    c = str(settings.get("theme.glass_color", "") or "")
-    return c if re.fullmatch(r"#[0-9a-fA-F]{6}", c) else "#1f5c4a"
+def _kwin_run(js: str) -> None:
+    """Run a one-off KWin script in the live session."""
+    q = _qdbus()
+    if not q:
+        return
+    with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as f:
+        f.write(js)
+        path = f.name
+    name = "aiws-oneshot"
+    for args in (["unloadScript", name], ["loadScript", path, name], ["start"]):
+        subprocess.call([q, "org.kde.KWin", "/Scripting", f"org.kde.kwin.Scripting.{args[0]}", *args[1:]],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    import time
+    time.sleep(0.5)
+    subprocess.call([q, "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.unloadScript", name],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    Path(path).unlink(missing_ok=True)
 
-
-def frame_alpha() -> float:
-    """Frame glass opacity: Win7's "colour intensity". Lower = clearer glass."""
-    return min(0.85, max(0.15, float(settings.get("theme.glass_frame_alpha", 0.30) or 0.30)))
-
-
-def install_frames() -> str | None:
-    """Write the AIWS Glass Aurorae theme (window frames) for this user; returns the
-    decoration library to use, or None when Aurorae is not installed."""
-    libs = ("org.kde.kwin.aurorae.v2", "org.kde.kwin.aurorae")
-    found = [lib for lib in libs if any(Path(d, "qt6/plugins/org.kde.kdecoration3", lib + ".so").exists()
-                                        for d in ("/usr/lib64", "/usr/lib"))]
-    if not found:
-        return None
-    from . import aero
-    aero.write_theme(paths.USER_HOME / ".local" / "share" / "aurorae" / "themes", tint(), frame_alpha())
-    return found[0]
-
-
-# (file, group, key, glass value)
-KDE_KEYS = [
-    ("kwinrc", ["Plugins"], "blurEnabled", "true"),
-    ("kwinrc", ["Plugins"], "contrastEnabled", "true"),
-    ("kwinrc", ["Effect-blur"], "BlurStrength", "3"),     # gentle, like Aero: shapes stay recognisable
-    ("kwinrc", ["Effect-blur"], "NoiseStrength", "0"),
-    ("breezerc", ["Style"], "MenuOpacity", "72"),
-]
 
 PANEL_SCRIPT = r"""
 var want = %s, out = {};
@@ -162,7 +170,7 @@ print(JSON.stringify(out));
 
 
 def _panels(want) -> dict:
-    q = shutil.which("qdbus6") or shutil.which("qdbus")
+    q = _qdbus()
     if not q:
         return {}
     r = subprocess.run([q, "org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell.evaluateScript",
@@ -174,13 +182,17 @@ def _panels(want) -> dict:
         return {}
 
 
-def _kwin_reconfigure() -> None:
-    q = shutil.which("qdbus6") or shutil.which("qdbus")
-    if q:
-        subprocess.call([q, "org.kde.KWin", "/KWin", "reconfigure"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        for eff in ("blur", "contrast"):
-            subprocess.call([q, "org.kde.KWin", "/Effects", "org.kde.kwin.Effects.loadEffect", eff],
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+def _kwin_reconfigure(load: tuple[str, ...] = (), unload: tuple[str, ...] = ()) -> None:
+    q = _qdbus()
+    if not q:
+        return
+    for eff in unload:
+        subprocess.call([q, "org.kde.KWin", "/Effects", "org.kde.kwin.Effects.unloadEffect", eff],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.call([q, "org.kde.KWin", "/KWin", "reconfigure"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for eff in load:
+        subprocess.call([q, "org.kde.KWin", "/Effects", "org.kde.kwin.Effects.loadEffect", eff],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def _base_scheme() -> str:
@@ -188,28 +200,65 @@ def _base_scheme() -> str:
     return "BreezeDark" if s == SCHEME else s
 
 
+def _install_glass_script() -> None:
+    src = paths.DATA / "kwin" / GLASS_SCRIPT
+    if (Path("/usr/share/kwin/scripts") / GLASS_SCRIPT).exists() or not shutil.which("kpackagetool6"):
+        return
+    if subprocess.call(["kpackagetool6", "--type=KWin/Script", "-u", str(src)],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) != 0:
+        subprocess.call(["kpackagetool6", "--type=KWin/Script", "-i", str(src)],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+# (file, group, key, glass value): recorded before the first switch-on, restored by off
+def kde_keys(frost: bool) -> list[tuple[str, list[str], str, str]]:
+    a, i = window_opacity()
+    blur = str(min(15, max(1, int(settings.get("theme.glass_blur", 6) or 6))))
+    keys = [
+        ("kwinrc", ["Plugins"], "contrastEnabled", "true"),
+        ("kwinrc", ["Plugins"], f"{GLASS_SCRIPT}Enabled", "true"),
+        ("kwinrc", [f"Script-{GLASS_SCRIPT}"], "activeOpacity", str(a)),
+        ("kwinrc", [f"Script-{GLASS_SCRIPT}"], "inactiveOpacity", str(i)),
+        ("breezerc", ["Style"], "MenuOpacity", "72"),
+    ]
+    if frost:
+        g = ["Effect-better-blur-dx"]
+        keys += [
+            ("kwinrc", ["Plugins"], "blurEnabled", "false"),          # Better Blur replaces it
+            ("kwinrc", ["Plugins"], f"{BETTER_BLUR}Enabled", "true"),
+            ("kwinrc", g, "BlurMatching", "false"),
+            ("kwinrc", g, "BlurNonMatching", "true"),                  # every window ...
+            ("kwinrc", g, "WindowClasses", "aiws-desktop-shell\naiws-hud"),   # ... but the desk
+            ("kwinrc", g, "BlurDecorations", "true"),
+            ("kwinrc", g, "BlurMenus", "true"),
+            ("kwinrc", g, "BlurDocks", "true"),
+            ("kwinrc", g, "BlurStrength", blur),
+            ("kwinrc", g, "NoiseStrength", "0"),
+        ]
+    else:
+        keys += [("kwinrc", ["Plugins"], "blurEnabled", "true"),
+                 ("kwinrc", ["Effect-blur"], "BlurStrength", blur),
+                 ("kwinrc", ["Effect-blur"], "NoiseStrength", "0")]
+    return keys
+
+
+def _key_id(f: str, g: list[str], k: str) -> str:
+    return f"{f}|{'/'.join(g)}|{k}"
+
+
 def apply_kde(on: bool) -> list[str]:
     done: list[str] = []
     saved = settings.get("theme.glass_saved") or {}
+    frost = better_blur_installed()
     if on:
-        if not saved:   # record what was there before the first switch-on
-            saved = {"keys": {f"{f}|{'/'.join(g)}|{k}": _read(f, g, k) for f, g, k, _ in KDE_KEYS},
-                     "panels": _panels(None),
-                     "deco": {k: _read("kwinrc", DECO_GROUP, k) for k in DECO_KEYS}}
-            settings.set("theme.glass_saved", saved)
-        if "deco" not in saved:   # glass turned on by an older AIWS: record the frames now
-            cur = {k: _read("kwinrc", DECO_GROUP, k) for k in DECO_KEYS}
-            if cur.get("theme") != "__aurorae__svg__AIWSGlass":
-                saved["deco"] = cur
-                settings.set("theme.glass_saved", saved)
-        lib = install_frames()
-        if lib:
-            _write("kwinrc", DECO_GROUP, "library", lib)
-            _write("kwinrc", DECO_GROUP, "theme", "__aurorae__svg__AIWSGlass")
-            # Aurorae caps borders by the user's border size: Large = Aero's thick glass frame
-            _write("kwinrc", DECO_GROUP, "BorderSize", "Large")
-            _write("kwinrc", DECO_GROUP, "BorderSizeAuto", "false")
-            done.append("glass window frames (frosted, glossy, AIWS Glass)")
+        keys = kde_keys(frost)
+        rec = saved.setdefault("keys", {})
+        for f, g, k, _ in keys:          # record anything not recorded yet (also after upgrades)
+            rec.setdefault(_key_id(f, g, k), _read(f, g, k))
+        if "panels" not in saved:
+            saved["panels"] = _panels(None)
+        settings.set("theme.glass_saved", saved)
+        _undo_older_glass(saved, done)
         base = _find_scheme(_base_scheme())
         if base and shutil.which("plasma-apply-colorscheme"):
             d = SCHEME_DIRS[0]
@@ -218,47 +267,68 @@ def apply_kde(on: bool) -> list[str]:
             # plasma-apply-colorscheme ignores re-applying the current name: bounce
             subprocess.call(["plasma-apply-colorscheme", _base_scheme()], stdout=subprocess.DEVNULL)
             subprocess.call(["plasma-apply-colorscheme", SCHEME], stdout=subprocess.DEVNULL)
-            done.append("glass title bars (AIWS Glass colours)")
-        for f, g, k, v in KDE_KEYS:
+            done.append("see-through title bars (Breeze Dark, AIWS Glass colours)")
+        _install_glass_script()
+        for f, g, k, v in keys:
             _write(f, g, k, v)
-        done.append("blur on, translucent menus")
+        a, i = window_opacity()
+        done.append(f"see-through windows ({a}% active, {i}% others; solid when fullscreen and for media apps)")
+        done.append("frosted blur behind windows, title bars, menus and the taskbar" if frost else
+                    "blur on menus and the taskbar (frosted windows need kwin6-effect-better-blur-dx)")
         _panels("translucent")
-        done.append("translucent taskbar")
+        done.append("translucent menus and taskbar")
+        q = _qdbus()
+        if q:   # (re)start the glass script so new opacities apply now
+            subprocess.call([q, "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.unloadScript", GLASS_SCRIPT],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        _kwin_reconfigure(load=(BETTER_BLUR,) if frost else ("blur", "contrast"), unload=("blur",) if frost else ())
     else:
         if shutil.which("plasma-apply-colorscheme"):
             subprocess.call(["plasma-apply-colorscheme", _base_scheme()], stdout=subprocess.DEVNULL)
             done.append(f"solid title bars ({_base_scheme()})")
-        keys = saved.get("keys", {})
-        for f, g, k, _ in KDE_KEYS:
-            _write(f, g, k, keys.get(f"{f}|{'/'.join(g)}|{k}"))
+        rec = saved.get("keys", {})
+        for f, g, k, _ in kde_keys(True) + kde_keys(False):
+            if _key_id(f, g, k) in rec:
+                _write(f, g, k, rec[_key_id(f, g, k)])
         if saved.get("panels"):
             _panels(saved["panels"])
-        if "deco" in saved:
-            for k in DECO_KEYS:   # a key that was unset before is removed again
-                _write("kwinrc", DECO_GROUP, k, saved["deco"].get(k))
-            done.append("window frames as before")
-        done.append("menus, blur and taskbar as before")
+        _undo_older_glass(saved, done)
+        _kwin_reconfigure(load=("blur",) if (rec.get(_key_id("kwinrc", ["Plugins"], "blurEnabled")) or "true")
+                          != "false" else (), unload=(BETTER_BLUR,))
+        _kwin_run("workspace.windowList().forEach(function (w) { if (w.opacity < 1) w.opacity = 1.0; });")
+        done.append("windows, menus, blur and taskbar as before")
         settings.set("theme.glass_saved", {})
-    _kwin_reconfigure()
     return done
 
 
+def _undo_older_glass(saved: dict, done: list[str]) -> None:
+    """Earlier AIWS builds tried other window frames / app styles for glass:
+    put the user's own back (once)."""
+    deco = saved.pop("deco", None)
+    if deco is not None and _read("kwinrc", DECO_GROUP, "theme") == "__aurorae__svg__AIWSGlass":
+        for k in DECO_KEYS:
+            _write("kwinrc", DECO_GROUP, k, deco.get(k))
+        done.append("original Breeze window frames")
+    if "style" in saved:
+        style, kv = saved.pop("style"), saved.pop("kvantum", None)
+        if _read("kdeglobals", ["KDE"], "widgetStyle") in ("kvantum", "kvantum-dark"):
+            _write("kdeglobals", ["KDE"], "widgetStyle", style)
+            f = paths.USER_HOME / ".config" / "Kvantum" / "kvantum.kvconfig"
+            if f.exists():
+                text = re.sub(r"^theme=AIWSGlass\n?", f"theme={kv}\n" if kv else "", f.read_text(), flags=re.M)
+                f.write_text(text)
+            done.append("original Breeze application style")
+    settings.set("theme.glass_saved", saved)
+
+
 def set_glass(on: bool) -> list[str]:
-    """Switch glass on or off everywhere AIWS themes (desktop, terminals, desk)."""
+    """Switch glass on or off everywhere AIWS themes (desktop, terminals)."""
     from . import desktop, theme
     settings.set("theme.glass", bool(on))
     done: list[str] = []
     if desktop.current() == "kde":
         done += apply_kde(on)
     else:
-        done.append(f"glass window frames are for KDE Plasma (this is {desktop.current() or 'unknown'}); "
-                    "terminals follow")
+        done.append(f"glass windows are for KDE Plasma (this is {desktop.current() or 'unknown'}); terminals follow")
     done += theme.apply(["terminals"])
-    try:
-        from . import desk
-        if desk.running().get("shell"):
-            desk.restart()
-            done.append("desk restarted")
-    except Exception:  # noqa: BLE001 - the desk is optional
-        pass
     return done

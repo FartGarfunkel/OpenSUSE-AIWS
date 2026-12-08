@@ -61,9 +61,15 @@ if ! gpg --batch --list-secret-keys "$SIGN_UID" >/dev/null 2>&1; then
   gpg --batch --pinentry-mode loopback --passphrase '' --quick-gen-key "$SIGN_UID" rsa4096 sign 5y >/dev/null 2>&1
 fi
 SIGN_ID=$(gpg --batch --with-colons --list-secret-keys "$SIGN_UID" | awk -F: '/^sec/ {print $5; exit}')
+# Prebuilt AIWS add-on packages that need compiling against the exact Tumbleweed
+# snapshot (e.g. kwin6-effect-better-blur-dx, built in the VM from
+# packaging/kwin6-effect-better-blur-dx.spec): signed and shipped like ours.
+EXTRA_RPMS=${AIWS_EXTRA_RPMS:-$W/extra-rpms}
+mkdir -p "$W/rpm/EXTRA"
+for f in "$EXTRA_RPMS"/*.rpm; do [[ -f $f ]] && cp "$f" "$W/rpm/EXTRA/"; done
 rpmsign --addsign --define "_gpg_name $SIGN_ID" --define "_gpg_path $GNUPGHOME" \
   --define "__gpg_sign_cmd %{__gpg} gpg --batch --no-verbose --no-armor --pinentry-mode loopback --passphrase '' -u %{_gpg_name} -sbo %{__signature_filename} %{__plaintext_filename}" \
-  "$W"/rpm/RPMS/noarch/*.rpm >/dev/null || die "rpmsign failed"
+  "$W"/rpm/RPMS/noarch/*.rpm $(ls "$W"/rpm/EXTRA/*.rpm 2>/dev/null) >/dev/null || die "rpmsign failed"
 gpg --batch --armor --export-secret-keys "$SIGN_ID" >"$W/sign.key"; chmod 600 "$W/sign.key"
 mkdir -p "$W/addon/noarch" "$W/addon/x86_64"
 cp "$W"/rpm/RPMS/noarch/*.rpm "$W/addon/noarch/"
@@ -87,9 +93,14 @@ done
 # shellcheck disable=SC2086
 # What must ride along = everything our built RPMs Require or Recommend (read
 # from the packages themselves, so it can never drift) + EXTRA_PKGS.
+# (names our prebuilt extras provide are on the medium already: not wanted from OSS)
+OURS=$(rpm -qp --provides $(ls "$W"/rpm/EXTRA/*.rpm 2>/dev/null) 2>/dev/null | awk '{print $1}' | sort -u)
 rpm -qp --requires --recommends "$W"/rpm/RPMS/noarch/*.rpm 2>/dev/null |
   grep -vE '^(rpmlib\(|/|config\(|aiws|patterns-aiws|agama-products)' | sed -E 's/ (<|>|=|<=|>=) [^ )]+$//' |
-  sort -u >"$M/wanted.txt"
+  grep -vxF -f <(printf '%s\n' $OURS "__none__") | sort -u >"$M/wanted.txt"
+# their own dependencies must ride along too
+rpm -qp --requires $(ls "$W"/rpm/EXTRA/*.rpm 2>/dev/null) 2>/dev/null |
+  grep -vE '^(rpmlib\(|/|config\()' | sed -E 's/ (<|>|=|<=|>=) [^ )]+$//' | sort -u >>"$M/wanted.txt"
 # shellcheck disable=SC2086
 python3 -I "$REPO/iso/resolve_deps.py" "$M/dvd-primary.xml" "$M/oss-primary.xml" "@$M/wanted.txt" $EXTRA_PKGS >"$M/extra.tsv" 2>"$M/unresolved.txt"
 # Judge each unresolved item on its own. Harmless: kernel-module rich deps,
@@ -113,6 +124,11 @@ done <"$M/extra.tsv"
 say "verifying openSUSE signatures on $n packages"
 rpm -K --quiet "$W"/addon/x86_64/*.rpm $(ls "$W"/addon/noarch/*.rpm | grep -v -e '/aiws' -e '/patterns-aiws') ||
   die "signature check failed"
+for f in "$W"/rpm/EXTRA/*.rpm; do   # ours (signed above with the AIWS key)
+  [[ -f $f ]] || continue
+  a=$(rpm -qp --qf '%{ARCH}' "$f"); mkdir -p "$W/addon/$a"; cp "$f" "$W/addon/$a/"
+  echo "  + $(basename "$f") (AIWS build)"
+done
 
 # 3. Installer tweaks (overlay merged over the DVD) ---------------------------------
 say "preparing installer overlay"

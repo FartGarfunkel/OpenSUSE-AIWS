@@ -59,5 +59,26 @@ class GlassSchemeTest(unittest.TestCase):
         self.assertNotIn(",191,", again)
 
 
+class GlassKeysTest(unittest.TestCase):
+    def test_frost_uses_better_blur_and_spares_the_desk(self):
+        keys = {(f, "/".join(g), k): v for f, g, k, v in glass.kde_keys(True)}
+        self.assertEqual(keys[("kwinrc", "Plugins", "blurEnabled")], "false")
+        self.assertEqual(keys[("kwinrc", "Plugins", "better_blur_dxEnabled")], "true")
+        self.assertEqual(keys[("kwinrc", "Effect-better-blur-dx", "BlurNonMatching")], "true")
+        self.assertIn("aiws-desktop-shell", keys[("kwinrc", "Effect-better-blur-dx", "WindowClasses")])
+        self.assertEqual(keys[("kwinrc", "Plugins", "aiws-glassEnabled")], "true")
+
+    def test_without_better_blur_the_stock_blur_stays(self):
+        keys = {(f, "/".join(g), k): v for f, g, k, v in glass.kde_keys(False)}
+        self.assertEqual(keys[("kwinrc", "Plugins", "blurEnabled")], "true")
+        self.assertNotIn(("kwinrc", "Plugins", "better_blur_dxEnabled"), keys)
+
+    def test_glass_script_keeps_fullscreen_media_and_desk_solid(self):
+        js = (Path(__file__).resolve().parent.parent / "data/kwin/aiws-glass/contents/code/main.js").read_text()
+        self.assertIn("w.fullScreen", js)
+        for cls in ("aiws-desktop-shell", "vlc", "obs", "blender", "steam"):
+            self.assertIn(f'"{cls}"', js)
+
+
 if __name__ == "__main__":
     unittest.main()
