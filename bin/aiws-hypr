@@ -213,6 +213,12 @@ cmd_session_start() {
   launch wl-paste --type image --watch cliphist store
   titlebars
   cmd_wallpaper
+  # KDE Connect (your phone): its daemon (one per user, shared with Plasma) and its tray icon
+  # in the bar; Plasma shows the phone in its own tray. (comm names are cut at 15 chars)
+  if have kdeconnectd; then
+    pgrep -u "$UID" -x kdeconnectd >/dev/null || launch kdeconnectd
+    have kdeconnect-indicator && ! pgrep -u "$UID" -x kdeconnect-indi >/dev/null && launch kdeconnect-indicator
+  fi
 
   # uwsm runs XDG autostart (aiws setup, the AIWS Desk) itself; plain Hyprland does not.
   if [[ ${AIWS_UWSM:-} != 1 ]]; then
