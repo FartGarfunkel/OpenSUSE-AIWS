@@ -740,6 +740,10 @@ def main(argv: list[str] | None = None) -> int:
     s = sub("session", lambda a: __import__("aiws.session", fromlist=["main"]).main(a.rest),
             "switch desktop: KDE Plasma <-> AIWS Hyprland (Omarchy style): status | switch [plasma|hyprland]")
     s.add_argument("rest", nargs=argparse.REMAINDER)
+    s = sub("game", lambda a: __import__("aiws.gaming", fromlist=["main"]).main(a.rest + (["--json"] if a.json else [])),
+            "gaming, SteamOS style: status | mode (Steam Game Mode) | desktop | driver (NVIDIA)", "gaming")
+    s.add_argument("--json", action="store_true", help="status as JSON")
+    s.add_argument("rest", nargs=argparse.REMAINDER)
     s = sub("backup", lambda a: __import__("aiws.backup", fromlist=["main"]).main(a.rest),
             "home folder backups (off by default): on PATH | off | now | status | list | restore")
     s.add_argument("rest", nargs=argparse.REMAINDER)

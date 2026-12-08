@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Game Mode
+GenericName=Steam Game Mode
+Comment=Steam full screen with a controller, as on SteamOS. Back: Steam > Power > Switch to Desktop
+Exec=aiws game mode
+Icon=steam
+Terminal=false
+Categories=Game;
+Keywords=steam;steamos;big picture;gamescope;controller;console;
+X-AIWS=true

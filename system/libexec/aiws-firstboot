@@ -38,6 +38,8 @@ while IFS=: read -r name _ uid _ _ _ shell; do
   if [[ $PASSWORDLESS == yes ]]; then
     "$HELPER" nopass-enable "$name" || true
   fi
+  # aiws-gaming: GameMode's CPU/GPU boost without a password dialog
+  getent group gamemode >/dev/null && { usermod -aG gamemode "$name" || true; }
 done < <(getent passwd | sort -t: -k3 -n)
 
 if [[ $PASSWORDLESS == yes && $AUTOLOGIN == yes && -n $first ]]; then

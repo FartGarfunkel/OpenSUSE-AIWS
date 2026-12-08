@@ -3593,6 +3593,87 @@ class AppsPage(Page):
             self.box.addWidget(c)
 
 
+class GamingPage(Page):
+    title = "Gaming"
+    subtitle = ("Ready to play, SteamOS style: Steam with Proton for Windows games, Steam Game Mode, GameMode, "
+                "MangoHud and controllers. AMD and Intel drivers are built in; NVIDIA's driver installs itself "
+                "on the first boot with the internet.")
+
+    def __init__(self, win):
+        super().__init__(win)
+        self.actions.addWidget(button("Steam", lambda: subprocess.Popen(["steam"], start_new_session=True,
+                                                                        stdout=subprocess.DEVNULL,
+                                                                        stderr=subprocess.DEVNULL)))
+        c, l = card("Game Mode", "Steam's console interface full screen (gamescope), as on a Steam Deck. "
+                                 "Back to the desktop: Steam > Power > Switch to Desktop.")
+        l.addWidget(setting_row("Start Game Mode", "Logs out of this desktop and into Game Mode",
+                                button("Game Mode", lambda: subprocess.Popen(aiws_cmd("game", "mode"),
+                                                                             start_new_session=True), kind="primary")))
+        self.lay.addWidget(c)
+        c, l = card("This PC")
+        self.kv = QGridLayout()
+        self.kv.setHorizontalSpacing(18)
+        self.kv.setVerticalSpacing(6)
+        l.addLayout(self.kv)
+        self.drv = button("Install NVIDIA's driver", lambda: win.terminal(aiws_cmd("game", "driver"),
+                                                                          title="NVIDIA driver"), kind="primary")
+        self.drv.setVisible(False)
+        l.addLayout(hbox(self.drv))
+        self.lay.addWidget(c)
+        c, l = card("Tips")
+        for t in ("Windows games: Steam > Settings > Compatibility > Steam Play (on by default; pick a Proton "
+                  "version per game in its Properties).",
+                  "FPS overlay: launch option  mangohud %command%  ·  CPU/GPU boost: gamemoderun %command%",
+                  "GOG, Epic and Amazon games: Heroic. Other launchers and installers: Lutris.",
+                  "Controllers work in Steam and Game Mode: Xbox, PlayStation (DualShock/DualSense), Switch Pro, "
+                  "Steam Controller and Steam Deck."):
+            l.addWidget(label("• " + t, "muted", wrap=True))
+        self.lay.addWidget(c)
+        self.lay.addStretch(1)
+
+    def refresh(self) -> None:
+        super().refresh()
+        gen = self.new_gen()
+
+        def work():
+            from .. import gaming
+            return gaming.status()
+
+        self.win.runner.run(work, done=lambda st: gen == self._gen and self._fill(st))
+
+    def _fill(self, st: dict) -> None:
+        while self.kv.count():
+            it = self.kv.takeAt(0)
+            if it.widget():
+                it.widget().deleteLater()
+        rows = []
+        for g in st.get("gpus", []):
+            rows.append((f"GPU ({g['vendor'].upper()})", g["driver"] or "no driver loaded",
+                         "ok" if g["driver"] else "warn"))
+        vk = list(dict.fromkeys(st.get("vulkan") or []))
+        rows.append(("Vulkan", ", ".join(vk) or "no hardware Vulkan device", "ok" if vk else "warn"))
+        if st.get("nvidia"):
+            rows.append(("NVIDIA driver", "installed" if st.get("nvidia_driver") else
+                         (st.get("driver_note") or "open driver for now; NVIDIA's installs when online"),
+                         "ok" if st.get("nvidia_driver") else "info"))
+        rows += [
+            ("Steam", "installed" if st.get("steam") else "not installed", "ok" if st.get("steam") else "warn"),
+            ("Game Mode", "ready" if st.get("game_mode") and st.get("os_session_select") else "not installed",
+             "ok" if st.get("game_mode") else "warn"),
+            ("GameMode boost", "ready" if st.get("gamemode_group") else
+             ("after the next login" if st.get("gamemode") else "not installed"),
+             "ok" if st.get("gamemode_group") else "info"),
+            ("MangoHud", "installed" if st.get("mangohud") else "not installed", "ok" if st.get("mangohud") else "muted"),
+            ("NTSYNC", "on" if st.get("ntsync") else "off", "ok" if st.get("ntsync") else "muted"),
+        ]
+        for i, (k, v, kind) in enumerate(rows):
+            self.kv.addWidget(label(k, "kvKey"), i, 0)
+            bd = badge()
+            set_badge(bd, v, kind)
+            self.kv.addWidget(bd, i, 1, Qt.AlignmentFlag.AlignLeft)
+        self.drv.setVisible(bool(st.get("nvidia")) and not st.get("nvidia_driver"))
+
+
 class HealthPage(Page):
     title = "Health"
     subtitle = ("AIWS Core keeps the system responsive and bootable: memory guard, self-healing services, "
@@ -3781,6 +3862,8 @@ NAV = [
     ("appearance", "Appearance & Desk", ("palette-symbolic", "draw-brush-symbolic", "preferences-desktop-wallpaper-symbolic",
                                          "applications-graphics-symbolic"), "◐", AppearancePage),
     ("apps", "Apps", ("applications-all-symbolic", "view-app-grid-symbolic", "package-x-generic"), "▦", AppsPage),
+    ("gaming", "Gaming", ("applications-games-symbolic", "input-gaming-symbolic", "applications-games"), "◎",
+     GamingPage),
     ("hands", "AI Hands", ("input-mouse-symbolic", "hand-symbolic", "tool-pointer-symbolic"), "✋", HandsPage),
     ("health", "Health", ("security-high-symbolic", "emblem-ok-symbolic", "dialog-information-symbolic"), "✚",
      HealthPage),

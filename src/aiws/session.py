@@ -164,6 +164,9 @@ def _confirm_logout(target: str) -> bool:
 
 
 def _logout() -> int:
+    if "gamescope" in (os.environ.get("XDG_CURRENT_DESKTOP") or "").lower():
+        # Steam Game Mode: closing Steam ends the session (gamescope-session-plus)
+        return subprocess.call(["steam", "-shutdown"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if desktop.current() == "kde":
         q = shutil.which("qdbus6") or shutil.which("qdbus")
         if q:

@@ -245,6 +245,57 @@ recording) and Omasnap (screenshots with OCR, on Hyprland). They follow the AIWS
 colour theme, and on the AIWS Hyprland desktop they are the default apps, as on
 Omarchy; Plasma keeps its own.
 
+%package gaming
+Summary:        Gaming for AIWS, SteamOS style: Steam, Game Mode, Proton, GameMode, MangoHud
+Requires:       %{name} = %{version}
+# Steam (non-oss) brings its 32-bit runtime; Proton comes with Steam
+Requires:       steam
+Requires:       steam-devices
+# Game Mode: Steam's console interface in gamescope, as on SteamOS (ChimeraOS's session)
+Requires:       gamescope
+Requires:       gamescope-session-steam
+Requires:       gamescope-session-steam-generic
+Requires:       gamemode
+Requires:       gamemoded
+Requires(post): shadow
+Requires:       mangohud
+Requires:       libvulkan1-32bit
+# graphics for every GPU, 64- and 32-bit (Steam and most Windows games are 32-bit):
+# AMD (RADV), Intel (ANV), NVIDIA (NVK until NVIDIA's own driver is installed,
+# aiws-gpu-driver.service). Recommends, so a driver that is not wanted can go.
+Recommends:     Mesa-dri-32bit
+Recommends:     Mesa-libGL1-32bit
+Recommends:     libvulkan_radeon
+Recommends:     libvulkan_radeon-32bit
+Recommends:     libvulkan_intel
+Recommends:     libvulkan_intel-32bit
+Recommends:     libvulkan_nouveau
+Recommends:     libvulkan_nouveau-32bit
+Recommends:     Mesa-vulkan-device-select
+Recommends:     Mesa-vulkan-device-select-32bit
+Recommends:     vulkan-tools
+Recommends:     libgamemode0-32bit
+Recommends:     libgamemodeauto0-32bit
+Recommends:     mangohud-32bit
+Recommends:     gamescope-shaders
+# faster Windows games under Proton / Wine (kernel NTSYNC)
+Recommends:     ntsync-autoload
+Recommends:     ntsync-autoload-udev-rules
+# other stores and tools: GOG / Epic / Amazon, Lutris, Proton tricks, overlay settings
+Recommends:     heroic-games-launcher
+Recommends:     lutris
+Recommends:     protontricks
+Recommends:     goverlay
+
+%description gaming
+Makes OpenSUSE AIWS ready to play, the way SteamOS is: Steam with Proton for
+Windows games, Steam Game Mode (Steam's console interface full screen in
+gamescope; "Game Mode" in the app menu, Steam > Power > Switch to Desktop to come
+back), GameMode, MangoHud, controller support (Steam Input, Steam Deck,
+DualSense, Xbox, Switch Pro), 32-bit Vulkan and OpenGL for AMD, Intel and NVIDIA,
+NTSYNC, Heroic and Lutris, and SteamOS's kernel settings. On NVIDIA PCs, NVIDIA's
+own driver installs on the first boot with the internet (aiws game driver).
+
 %package -n patterns-aiws
 Summary:        OpenSUSE AIWS pattern
 Provides:       pattern() = aiws
@@ -260,6 +311,8 @@ Requires:       %{name}-control-center
 Requires:       %{name}-tui
 # The extra "AIWS Hyprland" login session, whatever desktop was chosen.
 Recommends:     %{name}-hyprland
+# Ready to play, SteamOS style (Steam, Game Mode, Proton, GameMode, MangoHud, drivers)
+Recommends:     %{name}-gaming
 # AI desktop control for every agent (MCP): screen, input, apps, browser
 Requires:       %{name}-hands
 Recommends:     btop
@@ -368,6 +421,11 @@ install -Dm0755 system/zypp/aiws-commit-plugin %{buildroot}%{_prefix}/lib/zypp/p
 install -Dm0644 -t %{buildroot}%{_userunitdir} system/systemd/user/*
 install -Dm0644 system/systemd/aiws-firstboot.service %{buildroot}%{_unitdir}/aiws-firstboot.service
 install -Dm0644 system/systemd/aiws-apps-firstboot.service %{buildroot}%{_unitdir}/aiws-apps-firstboot.service
+install -Dm0644 system/systemd/aiws-gpu-driver.service %{buildroot}%{_unitdir}/aiws-gpu-driver.service
+# aiws-gaming: Steam's Switch to Desktop, SteamOS's kernel settings, the Game Mode launcher
+install -Dm0755 data/gaming/os-session-select %{buildroot}%{_prefix}/lib/os-session-select
+install -Dm0644 data/gaming/90-aiws-gaming.conf %{buildroot}%{_prefix}/lib/sysctl.d/90-aiws-gaming.conf
+install -Dm0644 data/gaming/aiws-game-mode.desktop %{buildroot}%{_datadir}/applications/aiws-game-mode.desktop
 install -Dm0644 system/tmpfiles/aiws.conf %{buildroot}%{_tmpfilesdir}/aiws.conf
 install -Dm0644 system/polkit/org.opensuse.aiws.policy %{buildroot}%{_datadir}/polkit-1/actions/org.opensuse.aiws.policy
 install -Dm0644 system/firstboot.conf %{buildroot}%{_sysconfdir}/aiws/firstboot.conf
@@ -413,7 +471,7 @@ python3 -c 'import json, sys; json.load(open(sys.argv[1]))' data/hypr/user/wayba
 %pre
 getent group aiws-nopass >/dev/null || groupadd -r aiws-nopass
 getent group aiws-admin >/dev/null || groupadd -r aiws-admin
-%service_add_pre aiws-better-blur.service aiws-firstboot.service aiws-apps-firstboot.service aiws-core.service aiws-core-boot.service aiws-core-boot-ok.service
+%service_add_pre aiws-better-blur.service aiws-firstboot.service aiws-apps-firstboot.service aiws-gpu-driver.service aiws-core.service aiws-core-boot.service aiws-core-boot-ok.service
 
 %post
 # trust the AIWS build key (it signs the AIWS update repository) without asking
@@ -421,7 +479,7 @@ if [ -f %{_prefix}/lib/aiws/data/keys/aiws-build.asc ] && ! rpm -q gpg-pubkey-d0
   rpm --import %{_prefix}/lib/aiws/data/keys/aiws-build.asc || :
 fi
 %tmpfiles_create %{_tmpfilesdir}/aiws.conf
-%service_add_post aiws-better-blur.service aiws-firstboot.service aiws-apps-firstboot.service aiws-core.service aiws-core-boot.service aiws-core-boot-ok.service
+%service_add_post aiws-better-blur.service aiws-firstboot.service aiws-apps-firstboot.service aiws-gpu-driver.service aiws-core.service aiws-core-boot.service aiws-core-boot-ok.service
 %systemd_user_post aiws-agents-update.timer aiws-update-check.timer aiws-core-notify.service aiws-wallet.service
 # bash hook for interactive shells (fish uses vendor_conf.d)
 if ! grep -q '^# >>> aiws >>>$' %{_sysconfdir}/bash.bashrc.local 2>/dev/null; then
@@ -434,11 +492,11 @@ if [ "$1" = 1 ] && [ -x %{_bindir}/fish ]; then
 fi
 
 %preun
-%service_del_preun aiws-better-blur.service aiws-firstboot.service aiws-apps-firstboot.service aiws-core.service aiws-core-boot.service aiws-core-boot-ok.service
+%service_del_preun aiws-better-blur.service aiws-firstboot.service aiws-apps-firstboot.service aiws-gpu-driver.service aiws-core.service aiws-core-boot.service aiws-core-boot-ok.service
 %systemd_user_preun aiws-agents-update.timer aiws-update-check.timer aiws-core-notify.service aiws-wallet.service
 
 %postun
-%service_del_postun_without_restart aiws-firstboot.service aiws-apps-firstboot.service aiws-core-boot.service aiws-core-boot-ok.service
+%service_del_postun_without_restart aiws-firstboot.service aiws-apps-firstboot.service aiws-gpu-driver.service aiws-core-boot.service aiws-core-boot-ok.service
 %service_del_postun aiws-core.service
 if [ "$1" = 0 ]; then
   sed -i '/^# >>> aiws >>>$/,/^# <<< aiws <<<$/d' %{_sysconfdir}/bash.bashrc.local 2>/dev/null || :
@@ -494,6 +552,7 @@ fi
 %{_userunitdir}/aiws-*
 %{_unitdir}/aiws-firstboot.service
 %{_unitdir}/aiws-apps-firstboot.service
+%{_unitdir}/aiws-gpu-driver.service
 %{_tmpfilesdir}/aiws.conf
 %{_unitdir}/aiws-core*.service
 %{_unitdir}/aiws-inference.slice
@@ -535,6 +594,7 @@ fi
 %{_datadir}/applications/aiws.desktop
 %{_datadir}/applications/aiws-*.desktop
 %exclude %{_datadir}/applications/aiws-control-center.desktop
+%exclude %{_datadir}/applications/aiws-game-mode.desktop
 %{_datadir}/icons/hicolor/scalable/apps/aiws.svg
 %{_datadir}/icons/hicolor/*/apps/aiws-terminal.png
 %dir %{_datadir}/fish
@@ -542,6 +602,20 @@ fi
 %{_datadir}/fish/vendor_conf.d/aiws.fish
 %dir %{_datadir}/fish/vendor_completions.d
 %{_datadir}/fish/vendor_completions.d/aiws.fish
+
+%post gaming
+# GameMode's CPU/GPU boost without a password dialog (its polkit rule trusts this group);
+# accounts made later get it from aiws-firstboot / aiws setup
+if getent group gamemode >/dev/null; then
+  getent passwd | awk -F: '$3 >= 1000 && $3 < 60000 && $7 !~ /(nologin|false)$/ {print $1}' |
+    while read -r u; do usermod -aG gamemode "$u" >/dev/null 2>&1 || :; done
+fi
+[ -x %{_prefix}/lib/systemd/systemd-sysctl ] && %{_prefix}/lib/systemd/systemd-sysctl %{_prefix}/lib/sysctl.d/90-aiws-gaming.conf >/dev/null 2>&1 || :
+
+%files gaming
+%{_prefix}/lib/os-session-select
+%{_prefix}/lib/sysctl.d/90-aiws-gaming.conf
+%{_datadir}/applications/aiws-game-mode.desktop
 
 %files compat-fedora
 

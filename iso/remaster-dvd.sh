@@ -30,7 +30,10 @@ EXTRA_PKGS="ollama python313-textual python313-pyside6 kitty nvtop btop fastfetc
   discover6 discover6-backend-flatpak discover6-backend-packagekit discover6-notifier PackageKit-backend-zypp
   flatpak flatpak-remote-flathub myrlyn opi gearlever yast2-packager
   python313-mcp python313-gobject python313-atspi typelib-1_0-Atspi-2_0 python313-Pillow python313-websockets
-  ydotool tesseract-ocr tesseract-ocr-traineddata-eng spectacle"
+  ydotool tesseract-ocr tesseract-ocr-traineddata-eng spectacle
+  openSUSE-repos-Tumbleweed-NVIDIA"
+# (openSUSE-repos-Tumbleweed-NVIDIA: the installer adds it by itself on NVIDIA PCs, as an
+#  online install does; aiws-gpu-driver.service then installs NVIDIA's driver once online)
 say() { printf '\033[38;2;115;186;37m▸\033[0m %s\n' "$*"; }
 die() { printf '\033[31m✗\033[0m %s\n' "$*" >&2; exit 1; }
 # never starve the desktop: guard + capped scope (iso/guard.sh)
@@ -91,6 +94,16 @@ for try in 1 2 3 4; do
   (( try == 4 )) && die "could not download the openSUSE package index"
   echo "  index changed while downloading, retrying ($try)"; sleep $(( try * 15 ))
 done
+# non-oss: Steam (aiws-gaming) and its bootstrap; same openSUSE signing key
+NONOSS=${OSS%/oss}/non-oss
+for try in 1 2 3 4; do
+  curl -fsSL "$NONOSS/repodata/repomd.xml" -o "$M/nonoss-repomd.xml" &&
+    P=$(grep -oE 'repodata/[^"]+-primary\.xml\.zst' "$M/nonoss-repomd.xml" | head -1) &&
+    curl -fsSL --retry 2 "$NONOSS/$P" -o "$M/nonoss-primary.zst" &&
+    zstd -dqfc "$M/nonoss-primary.zst" >"$M/nonoss-primary.xml" && break
+  (( try == 4 )) && die "could not download the openSUSE non-oss package index"
+  echo "  non-oss index changed while downloading, retrying ($try)"; sleep $(( try * 15 ))
+done
 # shellcheck disable=SC2086
 # What must ride along = everything our built RPMs Require or Recommend (read
 # from the packages themselves, so it can never drift) + EXTRA_PKGS.
@@ -105,7 +118,8 @@ rpm -qp --requires $(ls "$W"/rpm/EXTRA/*.rpm 2>/dev/null) 2>/dev/null |
   grep -vE '^(rpmlib\(|/|config\()' | sed -E 's/ (<|>|=|<=|>=) [^ )]+$//' |
   grep -vxF -f <(printf '%s\n' $OURS "__none__") | sort -u >>"$M/wanted.txt"
 # shellcheck disable=SC2086
-python3 -I "$REPO/iso/resolve_deps.py" "$M/dvd-primary.xml" "$M/oss-primary.xml" "@$M/wanted.txt" $EXTRA_PKGS >"$M/extra.tsv" 2>"$M/unresolved.txt"
+python3 -I "$REPO/iso/resolve_deps.py" "$M/dvd-primary.xml" "$M/oss-primary.xml" --also "$M/nonoss-primary.xml=$NONOSS" \
+  "@$M/wanted.txt" $EXTRA_PKGS >"$M/extra.tsv" 2>"$M/unresolved.txt"
 # Judge each unresolved item on its own. Harmless: kernel-module rich deps,
 # python-version conditionals, build-env markers. Anything else means a package
 # on the medium would be uninstallable (e.g. Tumbleweed mid-rebuild); those
@@ -121,7 +135,8 @@ while IFS=$'\t' read -r name arch loc; do
   dest="$W/addon/$arch/$(basename "$loc")"
   mkdir -p "$(dirname "$dest")"
   cache="$W/cache/$(basename "$loc")"; mkdir -p "$W/cache"
-  [[ -s $cache ]] || curl -fsSL --retry 3 -o "$cache" "$OSS/$loc"
+  url=$OSS/$loc; [[ $loc == http* ]] && url=$loc     # non-oss entries come as full URLs
+  [[ -s $cache ]] || curl -fsSL --retry 3 -o "$cache" "$url"
   cp "$cache" "$dest"; n=$((n + 1))
 done <"$M/extra.tsv"
 say "verifying openSUSE signatures on $n packages"

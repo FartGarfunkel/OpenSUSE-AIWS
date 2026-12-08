@@ -495,9 +495,9 @@ case "$action" in
     valid_user "$u" || die "bad user"
     systemctl start --no-block "aiws-desktop2@$u.service"
     ;;
-  session-next)  # <plasmawayland.desktop|plasma.desktop|aiws-hyprland.desktop>: the desktop to log in to next
+  session-next)  # <plasmawayland.desktop|plasma.desktop|aiws-hyprland.desktop|gamescope-session-steam.desktop>: the desktop to log in to next
     f=${1:-}
-    case $f in plasmawayland.desktop|plasma.desktop|aiws-hyprland.desktop) ;; *) die "unknown session: $f" ;; esac
+    case $f in plasmawayland.desktop|plasma.desktop|aiws-hyprland.desktop|gamescope-session-steam.desktop) ;; *) die "unknown session: $f" ;; esac
     [[ -f /usr/share/wayland-sessions/$f ]] || die "not installed: $f"
     u=$(caller)
     al=$(. /etc/sysconfig/displaymanager 2>/dev/null; echo "${DISPLAYMANAGER_AUTOLOGIN:-}")
@@ -537,6 +537,9 @@ PY
   session-relogin-off)  # after the switch: logging out shows the login screen again
     [[ -f /etc/sddm.conf.d/50-aiws-session.conf ]] && sed -i '/^Relogin=/d' /etc/sddm.conf.d/50-aiws-session.conf
     ;;
+  gpu-driver)  # NVIDIA: install NVIDIA's driver from openSUSE's NVIDIA repository (src/aiws/gaming.py)
+    exec /usr/bin/aiws game driver
+    ;;
   trust-key)  # import the AIWS repository key shipped in the package (first boot, updates)
     trust_aiws_key
     ;;
@@ -575,6 +578,6 @@ PY
     echo "login screen: $dst.$ext"
     ;;
   *)
-    die "unknown action '$action'. Actions: nopass-enable|nopass-disable|autologin-enable|autologin-disable|status|set-shell|ollama-install|ollama-enable|pkg-install|system-update|repo-add|repo-remove|pkg-remove|pkg-install-local|flatpak-install|flatpak-remove|claude-desktop-install|claude-desktop-remove|hands-input-enable|hands-input-disable|login-wallpaper|perf-mode|better-blur|set-password|trust-key|session-next|session-relogin-off|session-activate|desktop2-start|hyprbars"
+    die "unknown action '$action'. Actions: nopass-enable|nopass-disable|autologin-enable|autologin-disable|status|set-shell|ollama-install|ollama-enable|pkg-install|system-update|repo-add|repo-remove|pkg-remove|pkg-install-local|flatpak-install|flatpak-remove|claude-desktop-install|claude-desktop-remove|hands-input-enable|hands-input-disable|login-wallpaper|perf-mode|better-blur|set-password|trust-key|session-next|session-relogin-off|session-activate|desktop2-start|hyprbars|gpu-driver"
     ;;
 esac

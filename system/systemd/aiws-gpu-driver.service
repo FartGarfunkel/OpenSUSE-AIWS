@@ -1,0 +1,20 @@
+[Unit]
+Description=AIWS: install NVIDIA's graphics driver on NVIDIA PCs (first boot with the internet)
+Documentation=https://github.com/FartGarfunkel/OpenSUSE-AIWS/blob/main/docs/GAMING.md
+# AMD and Intel need nothing. Retried on every boot until done (aiws game shows the state).
+ConditionPathExists=!/var/lib/aiws/gpu-driver-done
+After=network-online.target aiws-firstboot.service
+Wants=network-online.target
+
+[Service]
+# in the background: never holds up the boot or the login screen
+Type=exec
+ExecStart=/usr/bin/aiws game driver --firstboot
+Environment=NO_COLOR=1
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=infinity
+TimeoutStopSec=5min
+
+[Install]
+WantedBy=multi-user.target

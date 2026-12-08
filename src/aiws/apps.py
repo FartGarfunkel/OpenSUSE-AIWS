@@ -291,6 +291,8 @@ def favorites_plan(available: set[str], terminal: str = "konsole") -> list[str]:
         ["kitty.desktop", "org.kde.konsole.desktop"] if terminal == "kitty"
         else ["org.kde.konsole.desktop", "kitty.desktop"],
         ["org.kde.dolphin.desktop"],
+        ["steam.desktop"],                    # aiws-gaming
+        ["aiws-game-mode.desktop"],           # Steam Game Mode, as on SteamOS
     ]
     out = []
     for g in groups:

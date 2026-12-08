@@ -1,13 +1,16 @@
 #!/usr/bin/python3
 """Which packages must ride along on the AIWS ISO for an offline install?
 
-  resolve_deps.py <dvd-primary.xml> <oss-primary.xml> <pkg>... > list.tsv
+  resolve_deps.py <dvd-primary.xml> <oss-primary.xml> [--also <primary.xml>=<repo-url>]... <pkg>... > list.tsv
 
 Walks the Requires of <pkg>... through the full Tumbleweed OSS metadata and
 keeps every package whose need is not already met by the DVD. Output:
-name<TAB>arch<TAB>location-href (relative to the OSS repo).
+name<TAB>arch<TAB>location-href (relative to the OSS repo; a full URL for packages from an
+--also repository, e.g. non-oss for Steam).
 Rich deps like "(a if b)" are resolved for their first alternative that
-the DVD or OSS can satisfy; conditional parts are skipped.
+the DVD or OSS can satisfy; conditional parts are skipped, and a conditional
+dependency nobody carries ("(nvidia-gl-G06-32bit if nvidia-gl-G06)", NVIDIA's own
+repository) never makes a package count as uninstallable.
 """
 import re
 import sys
@@ -17,8 +20,9 @@ NS = {"c": "http://linux.duke.edu/metadata/common", "rpm": "http://linux.duke.ed
 ARCH_OK = {"x86_64", "noarch"}
 
 
-def load(path):
-    pkgs, provides = {}, {}
+def load(path, base=None, pkgs=None, provides=None):
+    pkgs = {} if pkgs is None else pkgs
+    provides = {} if provides is None else provides
     for _, el in ET.iterparse(path, events=("end",)):
         if el.tag != "{%s}package" % NS["c"]:
             continue
@@ -33,6 +37,8 @@ def load(path):
         req = [e.get("name") for e in fmt.iterfind("rpm:requires/rpm:entry", NS)
                if e.get("pre") != "1" or True]
         loc = el.find("c:location", NS).get("href")
+        if base:
+            loc = base.rstrip("/") + "/" + loc
         ver = el.find("c:version", NS)
         key = (name, arch)
         evr = (ver.get("ver"), ver.get("rel"))
@@ -62,9 +68,17 @@ def alternatives(dep):
 def main():
     dvd_pkgs, dvd_prov = load(sys.argv[1])
     oss_pkgs, oss_prov = load(sys.argv[2])
+    rest, args = sys.argv[3:], []
+    while rest:
+        a = rest.pop(0)
+        if a == "--also":             # another repository (non-oss): same index, full URLs
+            path, url = rest.pop(0).split("=", 1)
+            load(path, url, oss_pkgs, oss_prov)
+        else:
+            args.append(a)
     dvd_names = {n for n, _ in dvd_pkgs}
     want = []
-    for a in sys.argv[3:]:            # @file = one requirement per line (rich deps allowed)
+    for a in args:                    # @file = one requirement per line (rich deps allowed)
         if a.startswith("@"):
             want += [l.strip() for l in open(a[1:]) if l.strip()]
         else:
@@ -98,6 +112,8 @@ def main():
             if any(k in picked for a in alts for k in oss_prov.get(a, ())):
                 continue
             chosen = next((a for a in alts if a in oss_prov), None)
+            if chosen is None and " if " in dep:
+                continue                   # conditional on something no repository here carries
             if chosen is None:
                 unresolved.append(dep)
                 if not benign.search(dep):

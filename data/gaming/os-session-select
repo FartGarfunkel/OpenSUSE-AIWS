@@ -1,0 +1,11 @@
+#!/bin/bash
+# OpenSUSE AIWS: Steam's "Switch to Desktop" in Steam Game Mode.
+# Steam calls steamos-session-select (gamescope-session-steam-generic), which calls this
+# with the session it wants: plasma, plasma-wayland-persistent, desktop, gamescope...
+# AIWS logs in next to the desktop Game Mode was started from (KDE Plasma, or AIWS
+# Hyprland), closes Steam, and the Game Mode session ends: the login manager goes
+# straight to that desktop (automatic login) or shows the login screen with it picked.
+case ${1:-desktop} in
+  gamescope|steam) exit 0 ;;          # already in Game Mode
+esac
+exec /usr/bin/aiws game desktop
