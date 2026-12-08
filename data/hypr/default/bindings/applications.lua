@@ -12,3 +12,7 @@ bind("SUPER + SHIFT + ALT + B", "Browser (private)", "aiws-hypr browser --privat
 bind("SUPER + SHIFT + F", "File manager", "aiws-hypr files")
 bind("SUPER + ALT + SHIFT + F", "File manager (cwd)", aiws.with_active_pid("aiws-hypr files --pid"))
 bind("SUPER + SHIFT + N", "Editor", "aiws-hypr editor")
+-- Omarchy's own apps (packaging/omarchy-apps), when installed
+if aiws.file_exists("/usr/bin/omawrite") then
+  bind("SUPER + SHIFT + W", "Omawrite (writing)", aiws.launch("omawrite"))
+end

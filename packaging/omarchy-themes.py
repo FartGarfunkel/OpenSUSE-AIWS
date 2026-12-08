@@ -4,8 +4,9 @@
 Omarchy (https://github.com/omacom/omarchy, MIT, (c) David Heinemeier Hansson) keeps
 each theme as one themes/<name>/colors.toml. This turns them into AIWS palettes, which
 `aiws theme set` applies everywhere AIWS themes: terminals, btop, editors, agent TUIs,
-the wallpaper (drawn in the theme's colours), KDE's accent colour, and on the AIWS
-Hyprland desktop the bar, notifications, launcher, lock screen and window borders.
+the wallpaper (drawn in the theme's colours), KDE's accent colour, Omarchy's own apps
+(their colors.toml, kept verbatim here), and on the AIWS Hyprland desktop the bar,
+notifications, launcher, lock screen and window borders.
 
   packaging/omarchy-themes.py            from Omarchy's newest release
   packaging/omarchy-themes.py v4.6.0     from that tag
@@ -92,6 +93,9 @@ def convert(name: str, c: dict, tag: str) -> dict:
     for k, v in pal["ansi"].items():           # every slot filled, whatever the theme defines
         if not v:
             pal["ansi"][k] = fg
+    # Omarchy's own colours as they are: AIWS writes them back as Omarchy's theme file
+    # (~/.local/state/omarchy/current/theme/colors.toml) for Omarchy's apps
+    pal["omarchy_colors"] = {k: v for k, v in c.items() if isinstance(v, str)}
     return pal
 
 

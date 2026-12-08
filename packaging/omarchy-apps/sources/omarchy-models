@@ -1,0 +1,6 @@
+#!/bin/bash
+# omarchy-models for openSUSE AIWS: the command Omarchy's apps (Fantasi, Flowtunes) and
+# agents use for local models. Like Omarchy's own wrapper (bin/omarchy-models, MIT,
+# (c) David Heinemeier Hansson) it hands everything to omarchy-local-ai; Podman and crun,
+# which Omarchy installs on first use, come with the omarchy-local-ai package here.
+exec omarchy-local-ai "$@"

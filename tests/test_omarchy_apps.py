@@ -1,0 +1,163 @@
+"""Omarchy's own apps on AIWS.
+
+- the generated specs are current, public-Qt-API only (the objdump check is in every
+  spec), and Folio's FileManager1 service is dropped (Plasma keeps Dolphin)
+- every app the meta package recommends has a spec, and none needs a package AIWS
+  doesn't build (omarchy-local-ai is ours)
+- ~/.config/hyprland-mimeapps.list: written for installed apps only, left alone when
+  it is the user's own, removed when the apps are gone
+- Omarchy's colors.toml: an Omarchy theme's own colours verbatim; AIWS Geeko mapped
+  to every name the apps read
+- omarchy-notification-send: options and actions parse like Omarchy's script
+"""
+import importlib.machinery
+import importlib.util
+import json
+import os
+import pathlib
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "packaging" / "omarchy-apps"))
+_T = tempfile.mkdtemp()
+for _v in ("XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"):
+    os.environ[_v] = os.path.join(_T, _v.lower())
+
+import specgen  # noqa: E402
+from aiws import omarchy_apps, theme  # noqa: E402
+
+SPEC = (ROOT / "packaging" / "aiws.spec").read_text()
+
+
+class Specs(unittest.TestCase):
+    def test_current(self):
+        r = subprocess.run([sys.executable, str(ROOT / "packaging/omarchy-apps/specgen.py"), "--check"],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_public_api_and_plasma_safe(self):
+        for name, a in specgen.APPS.items():
+            text = specgen.spec(name, a)
+            if a.get("template") == "engine":
+                self.assertIn("BuildArch:      noarch", text)
+                continue
+            self.assertIn("Qt_6_PRIVATE_API", text, name)          # the check is there
+            self.assertIn(f"--target {name}", text)                # no test binaries
+            self.assertRegex(a["sha256"], r"^[0-9a-f]{64}$")
+        folio = specgen.spec("folio", specgen.APPS["folio"])
+        self.assertIn("rm -f %{buildroot}%{_datadir}/dbus-1/services/org.freedesktop.FileManager1.service", folio)
+        self.assertIn("NO_CACHEGEN", folio)
+
+    def test_meta_package_matches(self):
+        block = SPEC.split("%package omarchy-apps", 1)[1].split("%description omarchy-apps", 1)[0]
+        recommended = re.findall(r"^Recommends:\s+(omarchy-\S+)", block, re.M)
+        self.assertTrue(recommended)
+        packages = {f"omarchy-{n}" for n in specgen.APPS}
+        self.assertEqual(set(recommended) - packages, set())
+        for name, a in specgen.APPS.items():
+            for r in a.get("requires", []):
+                if r.startswith("omarchy-"):
+                    self.assertIn(r, packages)
+
+    def test_notification_command_packaged(self):
+        self.assertIn("%{_bindir}/omarchy-notification-send", SPEC)
+        self.assertTrue(os.access(ROOT / "bin" / "omarchy-notification-send", os.X_OK))
+
+
+class HyprlandDefaults(unittest.TestCase):
+    def setUp(self):
+        self.apps = pathlib.Path(tempfile.mkdtemp())
+        self.cfg = pathlib.Path(tempfile.mkdtemp())
+        self.env = mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": str(self.cfg)})
+        self.env.start()
+        self.addCleanup(self.env.stop)
+        self.target = self.cfg / "hyprland-mimeapps.list"
+
+    def run_(self):
+        return omarchy_apps.hyprland_defaults((str(self.apps),))
+
+    def test_only_installed_apps(self):
+        self.assertEqual(self.run_(), [])
+        self.assertFalse(self.target.exists())
+        (self.apps / "folio.desktop").write_text("[Desktop Entry]\n")
+        self.assertTrue(self.run_())
+        text = self.target.read_text()
+        self.assertIn("inode/directory=folio.desktop", text)
+        self.assertNotIn("omaview", text)
+        self.assertEqual(self.run_(), [])                         # unchanged: no rewrite
+
+    def test_users_file_kept(self):
+        self.target.write_text("[Default Applications]\ninode/directory=thunar.desktop\n")
+        (self.apps / "folio.desktop").write_text("[Desktop Entry]\n")
+        self.assertEqual(self.run_(), [])
+        self.assertIn("thunar", self.target.read_text())
+
+    def test_removed_with_the_apps(self):
+        (self.apps / "omaview.desktop").write_text("[Desktop Entry]\n")
+        self.run_()
+        (self.apps / "omaview.desktop").unlink()
+        self.assertTrue(self.run_())
+        self.assertFalse(self.target.exists())
+
+
+class ThemeFile(unittest.TestCase):
+    KEYS = ("accent", "background", "foreground", "selection", "lighter_background", "dark_background")
+
+    def test_omarchy_theme_verbatim(self):
+        p = theme.palette("omarchy-tokyo-night")
+        c = theme.omarchy_colors(p)
+        self.assertEqual(c["accent"], "#7aa2f7")
+        self.assertEqual(c["mode"], "dark")
+
+    def test_every_theme_complete(self):
+        for t in theme.themes():
+            c = theme.omarchy_colors(theme.palette(t["id"]))
+            for k in self.KEYS:
+                self.assertRegex(c.get(k, ""), r"^#[0-9a-fA-F]{6}$", f"{t['id']} {k}")
+
+    def test_written_once(self):
+        d = pathlib.Path(tempfile.mkdtemp()) / "theme"
+        with mock.patch.object(theme, "OMARCHY_THEME", d):
+            self.assertTrue(theme.apply_omarchy_apps(theme.palette("aiws-geeko")))
+            self.assertIn('accent = "#73ba25"', (d / "colors.toml").read_text())
+            self.assertEqual(theme.apply_omarchy_apps(theme.palette("aiws-geeko")), [])
+
+
+def _shim():
+    path = str(ROOT / "bin" / "omarchy-notification-send")
+    loader = importlib.machinery.SourceFileLoader("omarchy_notification_send", path)
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+class NotificationShim(unittest.TestCase):
+    def test_omasnap_click_to_edit(self):
+        o = _shim().parse(["-g", "x", "Screenshot saved", "Click to edit", "--image", "/tmp/a.png",
+                           "--exec", "/usr/bin/omasnap", "file:///tmp/a.png"])
+        self.assertEqual(o["texts"], ["Screenshot saved", "Click to edit"])
+        self.assertEqual(o["exec"], ["/usr/bin/omasnap", "file:///tmp/a.png"])
+        self.assertEqual(o["image"], "/tmp/a.png")
+
+    def test_actions_with(self):
+        o = _shim().parse(["Saved", "--image", "/tmp/a.png", "--action", "Open", "xdg-open",
+                           "--action", "Edit", "omasnap", "--recent", "7", "--with", "/tmp/a.png"])
+        self.assertEqual(o["actions"], [("Open", ["xdg-open"]), ("Edit", ["omasnap", "--recent", "7"])])
+        self.assertEqual(o["with"], ["/tmp/a.png"])
+
+    def test_equals_form_and_usage(self):
+        o = _shim().parse(["--app-name=omasnap", "-u", "normal", "Hi"])
+        self.assertEqual((o["app"], o["urgency"]), ("omasnap", "normal"))
+        with self.assertRaises(SystemExit):
+            _shim().parse(["-u"])
+
+
+if __name__ == "__main__":
+    unittest.main()

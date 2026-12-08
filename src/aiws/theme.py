@@ -557,6 +557,53 @@ def _toml_set(path: Path, section: str, key: str, value, owner_key: str) -> bool
     return True
 
 
+# Omarchy's apps (Files, Media Viewer, Plain, ... packaging/omarchy-apps) take their colours
+# from Omarchy's current theme and follow changes live. Always under ~/.local/state (they
+# do not read XDG_STATE_HOME).
+OMARCHY_THEME = paths.USER_HOME / ".local" / "state" / "omarchy" / "current" / "theme"
+
+
+def omarchy_colors(p: dict) -> dict[str, str]:
+    """The palette as Omarchy's colors.toml: an Omarchy theme's own values as they are,
+    AIWS Geeko (and any other palette) mapped onto the same names."""
+    if p.get("omarchy_colors"):
+        return dict(p["omarchy_colors"])
+    ui, a, term = p["ui"], p["ansi"], p["terminal"]
+    return {
+        "mode": p.get("mode", "dark"),
+        "accent": ui["accent"], "selection": term.get("selection_bg", ui["line"]), "muted": ui["fg_faint"],
+        "background": term["background"], "dark_background": ui["bg1"], "darker_background": ui["bg0"],
+        "lighter_background": ui["bg3"],
+        "foreground": ui["fg"], "dark_foreground": ui["fg_faint"], "light_foreground": ui["fg"],
+        "bright_foreground": a["bright_white"],
+        "red": a["red"], "yellow": a["yellow"], "orange": ui.get("neutral", a["yellow"]), "green": a["green"],
+        "cyan": a["cyan"], "blue": a["blue"], "magenta": a["magenta"], "brown": ui["accent_dark"],
+        "bright_red": a["bright_red"], "bright_yellow": a["bright_yellow"], "bright_green": a["bright_green"],
+        "bright_cyan": a["bright_cyan"], "bright_blue": a["bright_blue"], "bright_magenta": a["bright_magenta"],
+    }
+
+
+def apply_omarchy_apps(p: dict) -> list[str]:
+    """Omarchy's theme file, for Omarchy's apps (they reload it live). Rewritten only when
+    the colours change; an Omarchy installation's own theme link is left alone."""
+    d = OMARCHY_THEME
+    if d.is_symlink():
+        return []
+    body = "# Written by AIWS (aiws theme): the current AIWS colour theme, for Omarchy's apps\n" + "".join(
+        f'{k} = "{v}"\n' for k, v in omarchy_colors(p).items())
+    f = d / "colors.toml"
+    try:
+        if f.is_file() and f.read_text(encoding="utf-8") == body:
+            return []
+        d.mkdir(parents=True, exist_ok=True)
+        tmp = f.with_suffix(".tmp")
+        tmp.write_text(body, encoding="utf-8")
+        tmp.replace(f)                  # one change for the apps' file watchers
+    except OSError:
+        return []
+    return [f"Omarchy apps: {p.get('name', 'AIWS')} colours"]
+
+
 def apply_agents(p: dict) -> list[str]:
     """Coding-agent TUIs on the terminal's own canvas: Glass (translucency + blur) shows
     through them and they take the AIWS terminal colours. Claude Code and Codex already
@@ -659,7 +706,9 @@ def hyprland_session_files(p: dict) -> dict[str, str]:
             f"  general = {{ col = {{ active_border = {active}, inactive_border = {inactive} }} }},\n"
             f"  group = {{ col = {{ border_active = {active}, border_inactive = {inactive} }} }},\n"
             f'  misc = {{ background_color = "rgb({h(u["bg0"])})" }},\n'
-            "})\n"),
+            "})\n"
+            "-- title bars (default/titlebars.lua), like Omarchy's: the raised background, the text colour\n"
+            f'if aiws then aiws.titlebar = {{ bar = "rgb({h(u["bg3"])})", text = "rgb({h(u["fg"])})" }} end\n'),
         "hyprlock-colors.conf": (
             f"# {note}\n"
             f"$background = rgba({_rgb(u['bg0'])}, 1.0)\n"
@@ -870,4 +919,6 @@ def apply(targets: list[str] | None = None) -> list[str]:
     if "agents" in want:
         done += apply_agents(p)
     settings.set("theme.applied", p["id"])
+    if want & {"desktop", "terminals"}:
+        done += apply_omarchy_apps(p)
     return done

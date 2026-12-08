@@ -15,6 +15,10 @@ bind("XF86PowerOff", "Power menu", "aiws-hypr menu system", { locked = true })
 bind("SUPER + CTRL + C", "Capture menu", "aiws-hypr menu capture")
 bind("SUPER + K", "Show key bindings", "aiws-hypr keybindings")
 bind("XF86Calculator", "Calculator", "aiws-hypr calculator")
+bind("SUPER + SHIFT + Q", "Calculator", "aiws-hypr calculator")
+-- Omarchy's theme menu keys: AIWS Geeko and Omarchy's themes, everywhere at once
+bind("SUPER + SHIFT + CTRL + SPACE", "Theme menu", aiws.launch("aiws theme pick"))
+bind("SUPER + CTRL + T", "Theme menu", aiws.launch("aiws theme pick"))
 
 -- Aesthetics
 bind("SUPER + SHIFT + SPACE", "Toggle top bar", "pkill -SIGUSR1 -x waybar")
@@ -38,6 +42,7 @@ bind("SUPER + CTRL + I", "Toggle locking/dimming on idle", "aiws-hypr idle toggl
 
 -- Captures
 bind("PRINT", "Screenshot (region, then annotate)", "aiws-hypr screenshot region")
+bind("SUPER + CTRL + PRINT", "Copy the text in a region (OCR)", "aiws-hypr screenshot text")
 bind("SHIFT + PRINT", "Screenshot (whole screen)", "aiws-hypr screenshot screen")
 bind("SUPER + CTRL + ALT + C", "Screenshot (region, then annotate)", "aiws-hypr screenshot region")
 bind("SUPER + PRINT", "Color picker", "pkill -x hyprpicker || hyprpicker -a")

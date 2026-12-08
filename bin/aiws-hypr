@@ -291,8 +291,18 @@ cmd_screenshot() {
   file=$dir/screenshot-$(date +%Y%m%d-%H%M%S).png
   case ${1:-region} in
     region)
+      # Omarchy 4.6's Print: Omasnap (select, annotate, copy text) when it is installed
+      if have omasnap; then
+        OMASNAP_SCREENSHOT_DIR=${OMASNAP_SCREENSHOT_DIR:-$dir} exec omasnap --notify
+      fi
       local geom; geom=$(slurp 2>/dev/null) || return 0
       grim -g "$geom" - | swappy -f - -o "$file" ;;
+    text)   # Super + Ctrl + Print: the text in a region, copied (OCR)
+      have tesseract || { notify "Text recognition needs tesseract-ocr"; return 1; }
+      local g t; g=$(slurp 2>/dev/null) || return 0
+      t=$(grim -g "$g" - | tesseract stdin stdout --oem 1 --psm 6 -l "${AIWS_OCR_LANGS:-eng}" --dpi 300 \
+        -c preserve_interword_spaces=1 2>/dev/null) || return 1
+      [[ -n $t ]] && printf '%s' "$t" | wl-copy && notify "Text copied" "$(head -c 120 <<<"$t")" ;;
     screen)
       local out; out=$(hyprctl activeworkspace -j 2>/dev/null | python3 -I -c 'import json,sys; print(json.load(sys.stdin).get("monitor",""))')
       grim ${out:+-o "$out"} "$file" && wl-copy <"$file" &&
@@ -359,6 +369,7 @@ cmd_files() {
   [[ ${1:-} == --pid ]] && dir=$(pid_cwd "${2:-}")
   local fm; fm=$(xdg-mime query default inode/directory 2>/dev/null)
   case $fm in
+    *folio*) launch folio "$dir" ;;
     *dolphin*) launch dolphin --new-window "$dir" ;;
     *Nautilus*|*nautilus*) launch nautilus --new-window "$dir" ;;
     *) launch xdg-open "$dir" ;;
@@ -392,7 +403,7 @@ cmd_network() {
 }
 
 cmd_calculator() {
-  for c in gnome-calculator kcalc qalculate-gtk; do have "$c" && { launch "$c"; return; }; done
+  for c in omacalc gnome-calculator kcalc qalculate-gtk; do have "$c" && { launch "$c"; return; }; done
   terminal python3 -q
 }
 

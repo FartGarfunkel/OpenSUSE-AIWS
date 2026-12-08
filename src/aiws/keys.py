@@ -152,6 +152,8 @@ BINDINGS: list[Bind] = [
     Bind(("Meta",), "Apps menu (tap Super)", "System"),
     Bind(("Meta+Alt+Space",), "AIWS panel (status, agents, models)", "System"),
     Bind(("Meta+K",), "Show these keybindings", "System", ("app", "keys")),
+    Bind(("Meta+Ctrl+Shift+Space", "Meta+Ctrl+T"), "Theme menu (AIWS Geeko + Omarchy's themes)", "System",
+         ("app", "theme")),
     Bind(("Meta+Escape", "Ctrl+Alt+Del"), "Power menu (sleep, restart, log out)", "System",
          ("ksmserver", "Log Out")),
     Bind(("Meta+Ctrl+L",), "Lock the screen", "System", ("ksmserver", "Lock Session")),
@@ -447,8 +449,10 @@ def resolve_apps() -> dict[str, str | None]:
                          "Meta+Alt+Return", "utilities-terminal")
     keys_app = _launcher("aiws-keys.desktop", "AIWS: Keybindings", "aiws keys show", "Meta+K",
                          "preferences-desktop-keyboard-shortcut")
+    theme_app = _launcher("aiws-theme.desktop", "AIWS: Theme", "aiws theme pick", "Meta+Ctrl+Shift+Space",
+                          "preferences-desktop-color")
     return {"terminal": term, "browser": _browser(), "files": files, "editor": editor, "tmux": tmux,
-            "keys": keys_app}
+            "keys": keys_app, "theme": theme_app}
 
 
 def active_bindings(tiling: bool | None = None) -> list[Bind]:

@@ -540,6 +540,9 @@ def _login_tasks() -> None:
         from . import theme
         theme._terminal_icons()
         theme.apply_agents(theme.palette())
+        theme.apply_omarchy_apps(theme.palette())
+        from . import omarchy_apps
+        omarchy_apps.hyprland_defaults()
         if desktop.current() == "hyprland":
             # new Waybar pieces reach your own copy of its config (each once)
             if theme._waybar_session_button() | theme._waybar_minimized():

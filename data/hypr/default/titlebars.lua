@@ -23,8 +23,10 @@ if installed() and hl.plugin and hl.plugin.load and not hl.plugin.hyprbars then
 end
 
 if hl.plugin and hl.plugin.hyprbars then
-  local BAR = "rgb(131b16)"        -- AIWS Geeko ui.bg2
-  local TEXT = "rgb(d7e0d9)"
+  -- the theme's (hypr/aiws/theme.lua, `aiws theme`), AIWS Geeko's without one
+  local colors = aiws.titlebar or {}
+  local BAR = colors.bar or "rgb(1b2620)"
+  local TEXT = colors.text or "rgb(e2ebe5)"
   hl.config({
     plugin = {
       hyprbars = {

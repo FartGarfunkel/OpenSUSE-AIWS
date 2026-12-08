@@ -59,6 +59,7 @@ Recommends:     rsvg-convert
 Recommends:     fzf
 Recommends:     w3m
 Recommends:     poppler-tools
+Recommends:     %{name}-omarchy-apps
 Requires:       zram-generator
 Requires:       snapper
 Requires:       power-profiles-daemon
@@ -194,6 +195,31 @@ Control Center hotkeys, the AIWS Desk on workspace 1, Geeko colours and
 wallpaper, and an AIWS waybar module. Configs are copied to ~/.config/hypr/aiws
 on first login and never overwritten.
 
+%package omarchy-apps
+Summary:        Omarchy's own apps for AIWS: Files, Media Viewer, Plain, Omawrite and more
+License:        MIT
+Requires:       %{name} = %{version}
+# Built for openSUSE from omacom/* (packaging/omarchy-apps/specgen.py, vm/build-omarchy-apps.sh)
+# and shipped in the AIWS repo. Recommends, so any one of them can be removed.
+Recommends:     omarchy-folio
+Recommends:     omarchy-omaview
+Recommends:     omarchy-plain
+Recommends:     omarchy-omawrite
+Recommends:     omarchy-signed
+Recommends:     omarchy-hype
+Recommends:     omarchy-omacalc
+Recommends:     omarchy-omacut
+Recommends:     omarchy-monologue
+Recommends:     omarchy-omasnap
+
+%description omarchy-apps
+The apps Omarchy 4.x ships, built for openSUSE: Files (Folio, the file manager),
+Media Viewer (Omaview), Plain (text editor), Omawrite (writing), Signed (sign PDFs),
+Hype (Markdown slides), Omacalc, Omacut (video trimming), Monologue (webcam
+recording) and Omasnap (screenshots with OCR, on Hyprland). They follow the AIWS
+colour theme, and on the AIWS Hyprland desktop they are the default apps, as on
+Omarchy; Plasma keeps its own.
+
 %package -n patterns-aiws
 Summary:        OpenSUSE AIWS pattern
 Provides:       pattern() = aiws
@@ -280,6 +306,8 @@ cp -a bin src data system %{buildroot}%{_prefix}/lib/aiws/
 find %{buildroot}%{_prefix}/lib/aiws -name '__pycache__' -prune -exec rm -rf {} +
 install -d %{buildroot}%{_bindir}
 ln -s %{_prefix}/lib/aiws/bin/aiws %{buildroot}%{_bindir}/aiws
+# Omarchy's notification command, which Omarchy's apps call (Omasnap)
+ln -s %{_prefix}/lib/aiws/bin/omarchy-notification-send %{buildroot}%{_bindir}/omarchy-notification-send
 install -Dm0755 system/libexec/aiws-privileged %{buildroot}%{_libexecdir}/aiws/aiws-privileged
 install -Dm0755 system/libexec/aiws-firstboot %{buildroot}%{_libexecdir}/aiws/aiws-firstboot
 install -Dm0755 system/libexec/aiws-core %{buildroot}%{_libexecdir}/aiws/aiws-core
@@ -417,6 +445,7 @@ fi
 %license LICENSE
 %doc README.md
 %{_bindir}/aiws
+%{_bindir}/omarchy-notification-send
 %dir %{_prefix}/lib/aiws
 %{_prefix}/lib/aiws/bin
 %{_prefix}/lib/aiws/data
@@ -514,6 +543,8 @@ fi
 if [ "$1" = 0 ]; then
   rm -rf %{_libdir}/aiws/hyprland-plugins /var/lib/aiws/hyprbars
 fi
+
+%files omarchy-apps
 
 %files hyprland
 %license data/hypr/LICENSE.omarchy

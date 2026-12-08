@@ -10,6 +10,8 @@ require("default.envs")
 require("default.looknfeel")
 require("default.input")
 require("default.windows")
+-- The colours `aiws theme` generates, before the title bars that take theirs from it.
+aiws.require_optional("hypr.aiws.theme")
 require("default.titlebars")
 require("default.desk")
 require("default.autostart")
@@ -24,8 +26,7 @@ end
 -- AIWS hotkeys always load (they can be changed, not dropped, from the Control Center).
 require("default.bindings.aiws")
 
--- Files `aiws` generates: Geeko colours (`aiws theme apply`) and desk settings (`aiws desk`).
-aiws.require_optional("hypr.aiws.theme")
+-- Desk settings `aiws desk` generates (the colours loaded above).
 aiws.require_optional("hypr.aiws.desk")
 aiws.desk.apply()
 
