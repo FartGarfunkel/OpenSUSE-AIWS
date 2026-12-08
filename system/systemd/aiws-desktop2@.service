@@ -1,0 +1,28 @@
+# The second AIWS desktop for user %i: AIWS Hyprland running next to the Plasma session,
+# on its own VT with its own logind session and its own D-Bus session bus (so it never
+# fights Plasma over notifications, portals or the tray). Started on demand by
+# `aiws session switch`; switching is then a VT switch: instant, nothing closes.
+[Unit]
+Description=AIWS second desktop (Hyprland) for %i
+After=systemd-user-sessions.service
+Conflicts=getty@tty7.service
+After=getty@tty7.service
+
+[Service]
+Type=simple
+User=%i
+PAMName=login
+TTYPath=/dev/tty7
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-fail
+StandardOutput=journal
+StandardError=journal
+UtmpIdentifier=tty7
+UtmpMode=user
+Environment=XDG_SESSION_TYPE=wayland XDG_SESSION_CLASS=user XDG_SESSION_DESKTOP=Hyprland XDG_CURRENT_DESKTOP=Hyprland
+# a session only gets the screen while its VT is in front: show VT 7 first (root)
+ExecStartPre=+/usr/bin/chvt 7
+ExecStart=/usr/bin/dbus-run-session -- /usr/bin/start-aiws-hyprland --second
+Restart=no

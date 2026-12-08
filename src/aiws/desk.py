@@ -41,9 +41,29 @@ def terminal_available() -> str | None:
     return _term()
 
 
+def _pids(cls: str) -> list[int]:
+    """This desktop's kitty windows of a desk class. With Plasma and Hyprland running side
+    by side (aiws session), each has its own desk, told apart by their Wayland display."""
+    r = subprocess.run(["pgrep", "-u", str(os.getuid()), "-f", f"kitty .*--class[ =]{cls}( |$)"],
+                       capture_output=True, text=True)
+    pids = [int(p) for p in r.stdout.split()]
+    mine = os.environ.get("WAYLAND_DISPLAY")
+    if not mine:
+        return pids
+    out = []
+    for p in pids:
+        try:
+            env = Path(f"/proc/{p}/environ").read_bytes().split(b"\0")
+        except OSError:
+            continue
+        disp = next((e.split(b"=", 1)[1].decode() for e in env if e.startswith(b"WAYLAND_DISPLAY=")), None)
+        if disp in (None, mine):
+            out.append(p)
+    return out
+
+
 def _running(cls: str) -> bool:
-    return subprocess.call(["pgrep", "-u", str(os.getuid()), "-f", f"kitty .*--class[ =]{cls}( |$)"],
-                           stdout=subprocess.DEVNULL) == 0
+    return bool(_pids(cls))
 
 
 def desk_opacity() -> float:
@@ -253,8 +273,13 @@ STOPPED = paths.STATE / "desk-stopped"   # the user stopped it: the keep-alive l
 
 
 def _kill() -> None:
+    import signal
     for cls in ALL_CLASSES:
-        subprocess.call(["pkill", "-u", str(os.getuid()), "-f", f"kitty .*--class[ =]{cls}( |$)"])
+        for p in _pids(cls):
+            try:
+                os.kill(p, signal.SIGTERM)
+            except OSError:
+                pass
 
 
 def stop() -> int:

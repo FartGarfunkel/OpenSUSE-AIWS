@@ -490,6 +490,18 @@ def _login_tasks() -> None:
         except Exception as e:  # noqa: BLE001 - the look must never block a login
             util.warn(f"glass: {e}")
     try:
+        from . import session
+        session.login_done()           # a desktop switch logged straight in: back to normal
+    except Exception as e:  # noqa: BLE001
+        util.warn(f"session: {e}")
+    if desktop.current() == "kde":
+        try:
+            from . import plasma
+            for n in plasma.ensure_session_widget():
+                util.say(f"plasma: {n}")
+        except Exception as e:  # noqa: BLE001
+            util.warn(f"plasma: {e}")
+    try:
         # cheap and idempotent: AIWS updates reach existing accounts without `aiws theme apply`
         from . import theme
         theme._terminal_icons()
@@ -673,6 +685,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--stop", action="store_true", help=argparse.SUPPRESS)
     sub("welcome", lambda a: __import__("aiws.welcome", fromlist=["main"]).main(),
         "the welcome tour (keys, agent sign-in, local AI, AI Hands)")
+    s = sub("session", lambda a: __import__("aiws.session", fromlist=["main"]).main(a.rest),
+            "switch desktop: KDE Plasma <-> AIWS Hyprland (Omarchy style): status | switch [plasma|hyprland]")
+    s.add_argument("rest", nargs=argparse.REMAINDER)
     s = sub("backup", lambda a: __import__("aiws.backup", fromlist=["main"]).main(a.rest),
             "home folder backups (off by default): on PATH | off | now | status | list | restore")
     s.add_argument("rest", nargs=argparse.REMAINDER)

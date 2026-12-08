@@ -37,6 +37,13 @@ export HYPRLAND_CONFIG=$DEST/hyprland.lua
 export AIWS_HYPR_PATH=$SHARE
 export AIWS_SESSION=hyprland
 export XDG_CURRENT_DESKTOP=${XDG_CURRENT_DESKTOP:-Hyprland}
+# --second: the Hyprland desktop running next to Plasma (aiws-desktop2@.service, its own
+# VT, its own D-Bus session bus). Plasma owns the user's systemd session, so no uwsm and
+# nothing is written into the shared systemd environment.
+if [[ ${1:-} == --second ]]; then
+  export AIWS_SECOND_DESKTOP=1
+  shift
+fi
 
 if [[ ${1:-} != --uwsm ]]; then
   seed
@@ -54,7 +61,8 @@ if [[ ${1:-} == --uwsm ]]; then
   exec Hyprland
 fi
 
-if command -v uwsm >/dev/null 2>&1 && [[ ! -e $DEST/no-uwsm ]] && [[ -z ${AIWS_UWSM:-} ]]; then
+if command -v uwsm >/dev/null 2>&1 && [[ ! -e $DEST/no-uwsm ]] && [[ -z ${AIWS_UWSM:-} ]] \
+    && [[ -z ${AIWS_SECOND_DESKTOP:-} ]]; then
   log "handing over to uwsm"
   exec uwsm start -g -1 -e -D Hyprland -N "AIWS Hyprland" \
     -C "Hyprland desktop with the AIWS AI workstation" -- start-aiws-hyprland --uwsm

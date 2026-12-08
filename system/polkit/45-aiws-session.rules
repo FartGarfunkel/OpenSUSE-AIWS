@@ -1,0 +1,18 @@
+// AIWS: switching between the two desktops (aiws session; the button next to AIWS)
+// without a password prompt. A user at the machine (local, active session) may bring
+// their own sessions to the front, which Ctrl+Alt+F1..F12 already allows, and start or
+// stop their own second desktop, aiws-desktop2@<their name>.service. Nothing else.
+polkit.addRule(function (action, subject) {
+    if (!subject.local || !subject.active) {
+        return polkit.Result.NOT_HANDLED;
+    }
+    if (action.id == "org.freedesktop.login1.chvt") {
+        return polkit.Result.YES;
+    }
+    if (action.id == "org.freedesktop.systemd1.manage-units" &&
+        action.lookup("unit") == "aiws-desktop2@" + subject.user + ".service" &&
+        (action.lookup("verb") == "start" || action.lookup("verb") == "stop")) {
+        return polkit.Result.YES;
+    }
+    return polkit.Result.NOT_HANDLED;
+});

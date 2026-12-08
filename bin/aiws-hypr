@@ -82,13 +82,21 @@ cmd_session_start() {
   # Activation environment first: everything below (and uwsm) needs WAYLAND_DISPLAY.
   if [[ ${AIWS_UWSM:-} == 1 ]] && have uwsm; then
     uwsm finalize AIWS_SESSION AIWS_HYPR_PATH HYPRLAND_CONFIG >/dev/null 2>&1
+  elif [[ -n ${AIWS_SECOND_DESKTOP:-} ]]; then
+    # next to Plasma: only this desktop's own D-Bus, never the shared systemd environment
+    dbus-update-activation-environment --all >/dev/null 2>&1
   else
     dbus-update-activation-environment --systemd --all >/dev/null 2>&1
   fi
 
-  # Polkit agent (admin dialogs; silent anyway in passwordless mode).
-  systemctl --user start hyprpolkitagent.service >/dev/null 2>&1 ||
-    { [[ -x /usr/libexec/hyprpolkitagent ]] && launch /usr/libexec/hyprpolkitagent; }
+  # Polkit agent (admin dialogs; silent anyway in passwordless mode). Next to Plasma the
+  # systemd user service would start in Plasma's environment, so run it directly.
+  if [[ -n ${AIWS_SECOND_DESKTOP:-} ]]; then
+    [[ -x /usr/libexec/hyprpolkitagent ]] && launch /usr/libexec/hyprpolkitagent
+  else
+    systemctl --user start hyprpolkitagent.service >/dev/null 2>&1 ||
+      { [[ -x /usr/libexec/hyprpolkitagent ]] && launch /usr/libexec/hyprpolkitagent; }
+  fi
 
   pgrep -u "$UID" -x waybar >/dev/null || launch waybar -c "$D/waybar/config.jsonc" -s "$D/waybar/style.css"
   pgrep -u "$UID" -x mako >/dev/null || launch mako -c "$D/mako/config"

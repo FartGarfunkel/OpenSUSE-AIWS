@@ -13,7 +13,7 @@ tar -C "$REPO" --exclude=__pycache__ -cf - bin src data system packaging | "$H/v
   install -m0755 $d/system/libexec/aiws-notifications /usr/libexec/aiws/aiws-notifications
   install -m0755 $d/system/libexec/aiws-better-blur /usr/libexec/aiws/aiws-better-blur
   install -m0644 $d/system/systemd/user/aiws-* /usr/lib/systemd/user/
-  install -m0644 $d/system/systemd/aiws-better-blur*.service /usr/lib/systemd/system/ && systemctl daemon-reload
+  install -m0644 $d/system/systemd/aiws-better-blur*.service /usr/lib/systemd/system/
   cp -a $d/data/kwin/aiws-desk $d/data/kwin/aiws-glass /usr/share/kwin/scripts/ 2>/dev/null || true
   install -Dm0644 $d/data/menus/aiws-artcraft.menu /etc/xdg/menus/applications-merged/aiws-artcraft.menu
   install -Dm0644 $d/data/menus/aiws-artcraft.directory /usr/share/desktop-directories/aiws-artcraft.directory
@@ -21,6 +21,9 @@ tar -C "$REPO" --exclude=__pycache__ -cf - bin src data system packaging | "$H/v
   install -m0644 $d/data/applications/*.desktop /usr/share/applications/
   # AIWS Hyprland session (aiws-hyprland package layout)
   install -m0755 $d/bin/aiws-hypr $d/bin/start-aiws-hyprland /usr/bin/
+  rm -f /etc/systemd/system/aiws-desktop2@.service
+  install -Dm0644 $d/system/systemd/aiws-desktop2@.service /usr/lib/systemd/system/aiws-desktop2@.service
+  install -Dm0644 $d/system/polkit/45-aiws-session.rules /usr/share/polkit-1/rules.d/45-aiws-session.rules
   mkdir -p /usr/share/aiws/hypr && rm -rf /usr/share/aiws/hypr/default /usr/share/aiws/hypr/user &&
     cp -a $d/data/hypr/default $d/data/hypr/user $d/data/hypr/LICENSE.omarchy /usr/share/aiws/hypr/
   install -Dm0644 $d/data/icons/aiws.svg /usr/share/icons/hicolor/scalable/apps/aiws.svg
@@ -29,6 +32,7 @@ tar -C "$REPO" --exclude=__pycache__ -cf - bin src data system packaging | "$H/v
   done
   gtk-update-icon-cache -qf /usr/share/icons/hicolor 2>/dev/null || true
   [ -d $d/data/plasma ] && { mkdir -p /usr/share/plasma/plasmoids; for p in $d/data/plasma/plasmoids/*/; do [ -d "$p" ] && cp -a "$p" /usr/share/plasma/plasmoids/; done; } || true
+  systemctl daemon-reload
   echo deployed'
 if [[ ${1:-} == --session ]]; then
   "$H/vmssh.sh" -u "${VM_USER:-admin}" 'export XDG_RUNTIME_DIR=/run/user/$(id -u) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus WAYLAND_DISPLAY=wayland-0 XDG_CURRENT_DESKTOP=KDE; aiws setup' 2>&1 | tail -15

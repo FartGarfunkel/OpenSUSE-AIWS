@@ -232,6 +232,11 @@ class CrashWatch:
     them into a notification with "Diagnose with AI" for that very crash."""
 
     QUIET_S = 600            # the same program is reported at most every 10 min
+    # Desktop helpers that go down with their compositor (logging out, the Hyprland desktop
+    # next to Plasma stopping) and often abort on the way: logged, never a crash alert.
+    # Lock screens are not on this list.
+    SESSION_HELPERS = {"hypridle", "hyprpolkitagent", "waybar", "mako", "swaybg", "xwaylandvideobridge",
+                       "wl-paste", "cliphist", "Xwayland", "drkonqi-coredump-launcher", "hyprsunset"}
 
     def __init__(self):
         self.since = time.time()          # only crashes from now on
@@ -261,6 +266,9 @@ class CrashWatch:
             sig = d.get("sig")
             signame = {6: "abort", 11: "segmentation fault", 7: "bus error", 8: "arithmetic error",
                        4: "illegal instruction", 5: "trap"}.get(int(sig or 0), f"signal {sig}")
+            if name in self.SESSION_HELPERS:
+                event("session", f"{name} ended with its desktop ({signame})", "info", exe=exe)
+                continue
             event("crash", f"{name} crashed ({signame})", "warn", exe=exe, pid=d.get("pid"), uid=d.get("uid"))
         self.since = newest
         return {}

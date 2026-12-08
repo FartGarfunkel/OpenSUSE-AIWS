@@ -1,0 +1,178 @@
+"""Switch between the two AIWS desktops:
+
+  plasma     KDE Plasma, the openSUSE desktop (default)
+  hyprland   AIWS Hyprland, Omarchy's keyboard-driven tiling desktop
+
+  aiws session                 which one this is, and what is installed
+  aiws session switch [NAME]   bring the other one to the front: both keep running, each
+                               on its own screen (VT), nothing closes; the first switch to
+                               Hyprland starts it next to Plasma
+  aiws session status --json   for the panel / waybar switch buttons
+
+The button next to the AIWS button (Plasma panel, Hyprland's waybar) runs
+`aiws session switch --gui`.
+"""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+from . import desktop, util
+
+SESSION_DIRS = ("/usr/share/wayland-sessions", "/usr/local/share/wayland-sessions")
+# session name -> candidate .desktop files (Plasma's name changed across versions)
+FILES = {"plasma": ("plasmawayland.desktop", "plasma.desktop"), "hyprland": ("aiws-hyprland.desktop",)}
+LABEL = {"plasma": "KDE Plasma (openSUSE)", "hyprland": "AIWS Hyprland (Omarchy style)"}
+BLURB = {"plasma": "the openSUSE desktop: taskbar, start menu, windows you move with the mouse",
+         "hyprland": "Omarchy's keyboard-driven tiling desktop: Super + Return, Super + 1..9, Super + K for every key"}
+
+
+def session_file(name: str) -> str | None:
+    for f in FILES.get(name, ()):
+        if any((Path(d) / f).is_file() for d in SESSION_DIRS):
+            return f
+    return None
+
+
+def available() -> dict[str, str]:
+    return {n: f for n in FILES if (f := session_file(n))}
+
+
+def current() -> str | None:
+    return {"kde": "plasma", "hyprland": "hyprland"}.get(desktop.current())
+
+
+def other() -> str | None:
+    cur = current()
+    rest = [n for n in available() if n != cur]
+    return rest[0] if len(rest) == 1 else None
+
+
+def status() -> dict:
+    cur, tgt = current(), other()
+    running = sorted(_my_sessions())
+    return {"current": cur, "target": tgt, "available": sorted(available()), "running": running,
+            "seamless": bool(tgt) and (tgt in running or (tgt == "hyprland" and "plasma" in running)),
+            "label": LABEL.get(tgt or "", ""), "current_label": LABEL.get(cur or "", "")}
+
+
+def _my_sessions() -> dict[str, dict]:
+    """This user's graphical sessions at this machine, by desktop: plasma / hyprland."""
+    try:
+        out = subprocess.run(["loginctl", "list-sessions", "--no-legend"], capture_output=True, text=True,
+                             timeout=10).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return {}
+    found: dict[str, dict] = {}
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) < 2 or parts[1] != str(os.getuid()):
+            continue
+        r = subprocess.run(["loginctl", "show-session", parts[0], "-p", "Id", "-p", "Type", "-p", "Desktop",
+                            "-p", "VTNr", "-p", "Active", "-p", "State", "-p", "Seat", "-p", "Class"],
+                           capture_output=True, text=True, timeout=10)
+        p = dict(x.split("=", 1) for x in r.stdout.splitlines() if "=" in x)
+        if p.get("Seat") != "seat0" or p.get("Type") not in ("wayland", "x11") or p.get("Class") != "user" \
+                or p.get("State") == "closing":
+            continue
+        d = p.get("Desktop", "").lower()
+        kind = "plasma" if ("kde" in d or "plasma" in d) else "hyprland" if "hyprland" in d else None
+        if kind and kind not in found:
+            found[kind] = p
+    return found
+
+
+def _activate(sid: str) -> int:
+    # polkit (45-aiws-session.rules) lets a user at the machine bring their own session to the front
+    if subprocess.call(["loginctl", "activate", sid], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) == 0:
+        return 0
+    return util.privileged("session-activate", sid, check=False)
+
+
+def _start_second() -> int:
+    import pwd
+    unit = f"aiws-desktop2@{pwd.getpwuid(os.getuid()).pw_name}.service"
+    if subprocess.call(["systemctl", "start", "--no-block", unit], stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL) == 0:
+        return 0
+    return util.privileged("desktop2-start", check=False)
+
+
+def _confirm_logout(target: str) -> bool:
+    """Only when the other desktop cannot run next to this one (Hyprland picked at the
+    login screen as the main desktop): then switching means logging out."""
+    text = (f"Switch to {LABEL[target]}?\n\nHyprland is your main desktop this time (picked at the login "
+            "screen), so switching logs you out: open apps close. Save your work first.\n\n"
+            "Log in to KDE Plasma next time and the switch button keeps both desktops running.")
+    if shutil.which("kdialog"):
+        return subprocess.call(["kdialog", "--title", "Switch desktop", "--yesno", text,
+                                "--yes-label", "Log out and switch", "--no-label", "Cancel"]) == 0
+    if shutil.which("fuzzel"):
+        r = subprocess.run(["fuzzel", "--dmenu", "--prompt", "Log out and switch? (apps close) "],
+                           input="Log out and switch\nCancel\n", capture_output=True, text=True)
+        return r.stdout.strip() == "Log out and switch"
+    return False
+
+
+def _logout() -> int:
+    if desktop.current() == "kde":
+        q = shutil.which("qdbus6") or shutil.which("qdbus")
+        if q:
+            return subprocess.call([q, "org.kde.Shutdown", "/Shutdown", "org.kde.Shutdown.logout"])
+    if desktop.current() == "hyprland":
+        if shutil.which("uwsm") and subprocess.call(["uwsm", "check", "is-active"], stdout=subprocess.DEVNULL,
+                                                    stderr=subprocess.DEVNULL) == 0:
+            return subprocess.call(["uwsm", "stop"])
+        return subprocess.call(["hyprctl", "dispatch", "hl.dsp.exit()"], stdout=subprocess.DEVNULL)
+    return 1
+
+
+def switch(target: str | None = None, *, ask: bool = True) -> int:
+    """Both desktops run side by side, each on its own screen (VT): the switch brings the
+    other one to the front, instantly; nothing closes. The first switch to Hyprland
+    starts it (aiws-desktop2@.service, a few seconds)."""
+    avail = available()
+    target = target or other()
+    if not target or target not in avail:
+        util.die(f"nothing to switch to (installed: {', '.join(sorted(avail)) or 'none'})"
+                 + ("" if "hyprland" in avail else "; the Hyprland desktop comes with: sudo zypper in aiws-hyprland"))
+    running = _my_sessions()
+    if target in running:
+        if running[target].get("Active") == "yes":
+            return 0
+        return _activate(running[target]["Id"])
+    if target == "hyprland" and "plasma" in running:
+        return _start_second()
+    # Hyprland is the main desktop and Plasma is not running: only a logout gets there
+    if ask and not _confirm_logout(target):
+        return 1
+    if util.privileged("session-next", avail[target], gui=True, check=False) != 0:
+        util.die("could not set the next desktop")
+    return _logout()
+
+
+def login_done() -> None:
+    """After a switch the login manager logged straight in once; turn that off again."""
+    if Path("/etc/sddm.conf.d/50-aiws-session.conf").is_file() and \
+            "Relogin=true" in Path("/etc/sddm.conf.d/50-aiws-session.conf").read_text(errors="replace"):
+        util.privileged("session-relogin-off", check=False)
+
+
+def main(argv: list[str]) -> int:
+    words = [a for a in argv if not a.startswith("-")]
+    sub = words[0] if words else "status"
+    if sub == "switch":
+        return switch(words[1] if len(words) > 1 else None, ask="--yes" not in argv)
+    st = status()
+    if "--json" in argv:
+        print(json.dumps(st))
+        return 0
+    print(f"This desktop: {st['current_label'] or 'unknown'}")
+    for n in FILES:
+        print(f"  {'●' if n == st['current'] else '○'} {LABEL[n]}{'' if n in st['available'] else '  (not installed)'}")
+    if st["target"]:
+        print(f"Switch: aiws session switch   (to {st['label']})")
+    return 0

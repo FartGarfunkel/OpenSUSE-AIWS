@@ -302,7 +302,7 @@ install -Dm0644 data/menus/aiws-artcraft.menu %{buildroot}%{_sysconfdir}/xdg/men
 install -Dm0644 data/menus/aiws-artcraft.directory %{buildroot}%{_datadir}/desktop-directories/aiws-artcraft.directory
 # Dolphin: right-click > Ask AI
 install -Dm0644 -t %{buildroot}%{_datadir}/kio/servicemenus data/kio/servicemenus/aiws-ask-ai.desktop data/kio/servicemenus/aiws-ask-ai-image.desktop
-cp -a data/plasma/plasmoids/org.opensuse.aiws data/plasma/plasmoids/org.opensuse.aiws.perf %{buildroot}%{_datadir}/plasma/plasmoids/
+cp -a data/plasma/plasmoids/org.opensuse.aiws data/plasma/plasmoids/org.opensuse.aiws.perf data/plasma/plasmoids/org.opensuse.aiws.session %{buildroot}%{_datadir}/plasma/plasmoids/
 install -Dm0644 data/branding/start-icon-256.png %{buildroot}%{_datadir}/icons/hicolor/256x256/apps/aiws-start.png
 install -d %{buildroot}%{_datadir}/wallpapers
 cp -aL data/wallpapers/AIWS %{buildroot}%{_datadir}/wallpapers/
@@ -331,6 +331,9 @@ cp -a data/hypr/default data/hypr/user data/hypr/LICENSE.omarchy %{buildroot}%{_
 install -Dm0755 bin/start-aiws-hyprland %{buildroot}%{_bindir}/start-aiws-hyprland
 install -Dm0755 bin/aiws-hypr %{buildroot}%{_bindir}/aiws-hypr
 install -Dm0644 data/hypr/session/aiws-hyprland.desktop %{buildroot}%{_datadir}/wayland-sessions/aiws-hyprland.desktop
+# the Hyprland desktop next to Plasma (aiws session switch): its own VT, instant switching
+install -Dm0644 system/systemd/aiws-desktop2@.service %{buildroot}%{_unitdir}/aiws-desktop2@.service
+install -Dm0644 system/polkit/45-aiws-session.rules %{buildroot}%{_datadir}/polkit-1/rules.d/45-aiws-session.rules
 install -Dm0644 data/hypr/session/start_aiws_hyprland.sh %{buildroot}%{_datadir}/uwsm/plugins/start_aiws_hyprland.sh
 rm -rf %{buildroot}%{_prefix}/lib/aiws/data/hypr %{buildroot}%{_prefix}/lib/aiws/bin/aiws-hypr \
   %{buildroot}%{_prefix}/lib/aiws/bin/start-aiws-hyprland
@@ -448,6 +451,7 @@ fi
 %dir %{_datadir}/plasma/plasmoids
 %{_datadir}/plasma/plasmoids/org.opensuse.aiws
 %{_datadir}/plasma/plasmoids/org.opensuse.aiws.perf
+%{_datadir}/plasma/plasmoids/org.opensuse.aiws.session
 %dir %{_sysconfdir}/xdg/menus
 %dir %{_sysconfdir}/xdg/menus/applications-merged
 %config(noreplace) %{_sysconfdir}/xdg/menus/applications-merged/aiws-artcraft.menu
@@ -498,6 +502,8 @@ fi
 %{_datadir}/aiws/hypr
 %dir %{_datadir}/wayland-sessions
 %{_datadir}/wayland-sessions/aiws-hyprland.desktop
+%{_unitdir}/aiws-desktop2@.service
+%{_datadir}/polkit-1/rules.d/45-aiws-session.rules
 %dir %{_datadir}/uwsm
 %dir %{_datadir}/uwsm/plugins
 %{_datadir}/uwsm/plugins/start_aiws_hyprland.sh

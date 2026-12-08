@@ -635,6 +635,34 @@ def hyprland_session_files(p: dict) -> dict[str, str]:
     }
 
 
+def _waybar_session_button() -> bool:
+    """Your waybar config is your own copy (seeded once, never overwritten): add the
+    Switch Desktop button after the AIWS module once, if the AIWS module is still there."""
+    cfg, css = HYPR_AIWS / "waybar" / "config.jsonc", HYPR_AIWS / "waybar" / "style.css"
+    try:
+        text = cfg.read_text(encoding="utf-8")
+    except OSError:
+        return False
+    if '"custom/aiws-session"' in text or settings.get("theme.waybar_session_added"):
+        return False
+    new = re.sub(r'("custom/aiws")(\s*[,\]])', r'\1, "custom/aiws-session"\2', text, count=1)
+    block = ('  "custom/aiws-session": {\n    "format": "\uf373",\n'
+             '    "tooltip-format": "Switch to KDE Plasma (the openSUSE desktop)\\nInstant: both desktops keep running, '
+             'your apps here stay open.",\n    "on-click": "aiws session switch plasma --gui"\n  },\n')
+    new, n = re.subn(r'(\n  "custom/aiws": \{)', "\n" + block.rstrip("\n").replace("\\", "\\\\") + r"\1", new, count=1)
+    if new == text or n != 1:
+        return False
+    cfg.write_text(new, encoding="utf-8")
+    try:
+        c = css.read_text(encoding="utf-8")
+        if "#custom-aiws-session" not in c:
+            css.write_text(c + "\n#custom-aiws-session {\n  margin-left: 10px;\n  font-size: 14px;\n}\n", encoding="utf-8")
+    except OSError:
+        pass
+    settings.set("theme.waybar_session_added", True)
+    return True
+
+
 def apply_hyprland(p: dict, wp: Path | None) -> list[str]:
     """Colours (and wallpaper) for the AIWS Hyprland session and plain Hyprland."""
     for rel, text in hyprland_session_files(p).items():
@@ -651,6 +679,8 @@ def apply_hyprland(p: dict, wp: Path | None) -> list[str]:
     main = CFG / "hypr" / "hyprland.lua"
     if main.exists():
         _ensure_line(main, f"pcall(dofile, {json.dumps(str(HYPR_AIWS / 'theme.lua'))})  -- AIWS Geeko colours")
+    if _waybar_session_button():
+        done.append("waybar: Switch Desktop button next to AIWS")
     if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):  # live session: reload what reads these files
         for cmd in (["hyprctl", "reload"], ["makoctl", "reload"], ["pkill", "-SIGUSR2", "-x", "waybar"]):
             if shutil.which(cmd[0]):

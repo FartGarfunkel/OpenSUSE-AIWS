@@ -1,0 +1,19 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "OpenSUSE AIWS"
+            }
+        ],
+        "Category": "Windows and Tasks",
+        "Description": "Switch between KDE Plasma and AIWS Hyprland (Omarchy style)",
+        "EnabledByDefault": true,
+        "Icon": "view-grid",
+        "Id": "org.opensuse.aiws.session",
+        "License": "MIT",
+        "Name": "Switch Desktop",
+        "Version": "1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

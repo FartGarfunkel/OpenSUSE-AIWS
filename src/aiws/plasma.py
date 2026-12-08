@@ -21,7 +21,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from . import paths
+from . import paths, settings
 
 PLUGIN = "org.opensuse.aiws"
 SHORTCUT = "Meta+Alt+Space"
@@ -145,6 +145,48 @@ def ensure_panel() -> list[str]:
         notes.append(f"{SHORTCUT} opens the AIWS panel")
     notes += [f"error: {e}" for e in res.get("errors", [])]
     return notes or ["panel already set up"]
+
+
+SESSION_PLUGIN = "org.opensuse.aiws.session"
+SESSION_SCRIPT = r"""
+var P = %(plugin)s, AIWS = %(aiws)s, out = {added: 0, present: 0, errors: []};
+panels().forEach(function (p) {
+    try {
+        var a = p.widgets(AIWS);
+        if (!a.length) return;                       // next to the AIWS button only
+        if (p.widgets(P).length) { out.present++; return; }
+        var w = p.addWidget(P);
+        if (!w || !w.type) { out.errors.push("could not create " + P); return; }
+        w.index = a[0].index + 1;
+        out.added++;
+    } catch (e) { out.errors.push(String(e)); }
+});
+print(JSON.stringify(out));
+"""
+
+
+def ensure_session_widget() -> list[str]:
+    """The Switch Desktop button next to the AIWS button, once (removing it is respected),
+    when both desktops are installed. Runs at every login, so updates bring it."""
+    if settings.get("plasma.session_widget_added"):
+        return []
+    from . import session
+    if len(session.available()) < 2:
+        return []
+    q = _qdbus()
+    if not q or not any((Path(d) / "plasma" / "plasmoids" / SESSION_PLUGIN / "metadata.json").exists()
+                        for d in ("/usr/share", str(Path.home() / ".local" / "share"))):
+        return []
+    try:
+        r = subprocess.run([q, "org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell.evaluateScript",
+                            SESSION_SCRIPT % {"plugin": json.dumps(SESSION_PLUGIN), "aiws": json.dumps(PLUGIN)}],
+                           capture_output=True, text=True, timeout=20)
+        res = json.loads(next((x for x in reversed(r.stdout.splitlines()) if x.startswith("{")), "{}"))
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return []
+    if res.get("added") or res.get("present"):
+        settings.set("plasma.session_widget_added", True)
+    return ["Switch Desktop button added next to AIWS"] if res.get("added") else []
 
 
 FAVORITES_SCRIPT = r"""

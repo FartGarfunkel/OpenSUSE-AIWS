@@ -79,6 +79,16 @@ window#waybar {
   color: @accent2;
 }
 
+#custom-aiws-session {
+  margin-left: 10px;
+  color: @foreground_dim;
+  font-size: 14px;
+}
+
+#custom-aiws-session:hover {
+  color: @accent;
+}
+
 #custom-aiws.no-agent {
   color: @foreground_dim;
 }

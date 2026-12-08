@@ -484,6 +484,59 @@ case "$action" in
     unset pw
     echo "password set for $u"
     ;;
+  session-activate)  # <session id>: bring one of the CALLER's own sessions to the front
+    sid=${1:-}
+    [[ $sid =~ ^[0-9]+$ ]] || die "bad session id"
+    [[ $(loginctl show-session "$sid" -p Name --value 2>/dev/null) == "$(caller)" ]] || die "not your session"
+    loginctl activate "$sid"
+    ;;
+  desktop2-start)  # the caller's second desktop (AIWS Hyprland next to Plasma)
+    u=$(caller)
+    valid_user "$u" || die "bad user"
+    systemctl start --no-block "aiws-desktop2@$u.service"
+    ;;
+  session-next)  # <plasmawayland.desktop|plasma.desktop|aiws-hyprland.desktop>: the desktop to log in to next
+    f=${1:-}
+    case $f in plasmawayland.desktop|plasma.desktop|aiws-hyprland.desktop) ;; *) die "unknown session: $f" ;; esac
+    [[ -f /usr/share/wayland-sessions/$f ]] || die "not installed: $f"
+    u=$(caller)
+    al=$(. /etc/sysconfig/displaymanager 2>/dev/null; echo "${DISPLAYMANAGER_AUTOLOGIN:-}")
+    # SDDM: the session it starts (autologin, every boot) and the one its login screen preselects.
+    # Relogin=true once, so logging out lands straight in the new desktop; the next login turns it off.
+    mkdir -p /etc/sddm.conf.d
+    { echo "# AIWS: the desktop picked with the switch button next to AIWS (aiws session switch)"
+      echo "[Autologin]"
+      echo "Session=$f"
+      [[ -n $al && $al == "$u" ]] && echo "Relogin=true"
+    } >/etc/sddm.conf.d/50-aiws-session.conf
+    st=/var/lib/sddm/state.conf
+    if [[ -d /var/lib/sddm ]]; then
+      python3 -I - "$st" "/usr/share/wayland-sessions/$f" "$u" <<'PY'
+import configparser, sys
+p, sess, user = sys.argv[1:]
+c = configparser.RawConfigParser(); c.optionxform = str
+c.read(p)
+if not c.has_section("Last"):
+    c.add_section("Last")
+c.set("Last", "Session", sess)
+if user != "root":
+    c.set("Last", "User", user)
+with open(p, "w") as fh:
+    c.write(fh, space_around_delimiters=False)
+PY
+      chown sddm: "$st" 2>/dev/null || true
+    fi
+    # GDM / AccountsService (GNOME installs): the user's session
+    if [[ $u != root && -d /var/lib/AccountsService/users ]]; then
+      a=/var/lib/AccountsService/users/$u
+      touch "$a"; grep -q '^\[User\]' "$a" || printf '[User]\n' >>"$a"
+      sed -i '/^Session=/d; /^XSession=/d' "$a"
+      sed -i "/^\[User\]/a Session=${f%.desktop}" "$a"
+    fi
+    ;;
+  session-relogin-off)  # after the switch: logging out shows the login screen again
+    [[ -f /etc/sddm.conf.d/50-aiws-session.conf ]] && sed -i '/^Relogin=/d' /etc/sddm.conf.d/50-aiws-session.conf
+    ;;
   trust-key)  # import the AIWS repository key shipped in the package (first boot, updates)
     trust_aiws_key
     ;;
@@ -517,6 +570,6 @@ case "$action" in
     echo "login screen: $dst.$ext"
     ;;
   *)
-    die "unknown action '$action'. Actions: nopass-enable|nopass-disable|autologin-enable|autologin-disable|status|set-shell|ollama-install|ollama-enable|pkg-install|system-update|repo-add|repo-remove|pkg-remove|pkg-install-local|flatpak-install|flatpak-remove|claude-desktop-install|claude-desktop-remove|hands-input-enable|hands-input-disable|login-wallpaper|perf-mode|better-blur|set-password|trust-key"
+    die "unknown action '$action'. Actions: nopass-enable|nopass-disable|autologin-enable|autologin-disable|status|set-shell|ollama-install|ollama-enable|pkg-install|system-update|repo-add|repo-remove|pkg-remove|pkg-install-local|flatpak-install|flatpak-remove|claude-desktop-install|claude-desktop-remove|hands-input-enable|hands-input-disable|login-wallpaper|perf-mode|better-blur|set-password|trust-key|session-next|session-relogin-off|session-activate|desktop2-start"
     ;;
 esac
