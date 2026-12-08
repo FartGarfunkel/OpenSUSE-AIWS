@@ -101,6 +101,9 @@ def _tmux_text(lines: int) -> str:
 
 
 def screen_text(match: str | None = None) -> str:
+    from . import wave
+    if wave.inside():                       # a Wave Terminal block: Wave's own scrollback
+        return strip_ansi(wave.screen_text())
     if os.environ.get("TMUX"):
         return strip_ansi(_tmux_text(1000))
     return strip_ansi(kitty.get_text(extent="all", match=match)) if kitty.available() else ""
@@ -108,7 +111,10 @@ def screen_text(match: str | None = None) -> str:
 
 def last_output(match: str | None = None) -> str:
     """Output of the last command with output (kitty shell integration marks; in a
-    shared terminal, the end of the screen)."""
+    shared terminal, the end of the screen; in Wave Terminal, its shell integration)."""
+    from . import wave
+    if wave.inside():
+        return strip_ansi(wave.last_output())
     if os.environ.get("TMUX"):
         return strip_ansi(_tmux_text(120))
     if not kitty.available():

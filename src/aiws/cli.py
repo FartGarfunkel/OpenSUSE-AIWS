@@ -541,6 +541,8 @@ def _login_tasks() -> None:
         theme._terminal_icons()
         theme.apply_agents(theme.palette())
         theme.apply_omarchy_apps(theme.palette())
+        from . import wave
+        wave.apply_theme(theme.palette())
         from . import omarchy_apps
         omarchy_apps.hyprland_defaults()
         if desktop.current() == "hyprland":

@@ -189,6 +189,9 @@ def view(target: str, *, here: bool = False, term: bool = False, location: str =
         if not p.exists():
             util.die(f"no such file or directory: {p}")
         target = str(p.resolve())
+    from . import wave
+    if not here and not term and wave.inside() and wave.view(target):
+        return 0                            # Wave Terminal: its own preview block
     if here or not kitty.available():
         return show_here(target, term=term)
     argv = ["aiws", "view", "--here", *(["--term"] if term else []), target]
@@ -209,6 +212,9 @@ def edit(path: str, *, here: bool = False, location: str = "vsplit") -> int:
     p = Path(path).expanduser()
     full = str(p.resolve()) if p.exists() or p.parent.exists() else str(p)
     argv = editor_argv() + [full]
+    from . import wave
+    if not here and wave.inside() and wave.edit(full):
+        return 0                            # Wave Terminal: its own editor block
     if here or not kitty.available():
         return subprocess.call(argv)
     if kitty.launch(argv, location=location, cwd=os.getcwd(), title=f"edit · {p.name}", var={"aiws": "edit"}) != 0:

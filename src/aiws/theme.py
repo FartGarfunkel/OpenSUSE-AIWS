@@ -965,4 +965,7 @@ def apply(targets: list[str] | None = None) -> list[str]:
     settings.set("theme.applied", p["id"])
     if want & {"desktop", "terminals", "wallpaper"}:
         done += apply_omarchy_apps(p, wp)
+    if "terminals" in want:
+        from . import wave
+        done += wave.apply_theme(p)
     return done

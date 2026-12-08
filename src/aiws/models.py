@@ -346,8 +346,14 @@ def best_for_machine() -> Model | None:
 
 
 def sync_agents() -> None:
-    """Tell OpenCode about installed Ollama models (its provider list)."""
+    """Tell OpenCode (its provider list) and Wave AI (its modes) about installed Ollama models."""
     inst = installed()
+    if inst or ollama_up():                  # (Ollama down: no news, keep what they have)
+        try:
+            from . import wave
+            wave.sync_ai_modes(list(inst), host())
+        except OSError:
+            pass
     if not inst:
         return
     cfg_path = Path(os.environ.get("XDG_CONFIG_HOME", paths.USER_HOME / ".config")) / "opencode" / "opencode.json"
