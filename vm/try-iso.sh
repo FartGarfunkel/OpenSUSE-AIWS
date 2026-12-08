@@ -56,6 +56,10 @@ fi
 [[ -f $VARS ]] || cp "${CODE/-code.bin/-vars.bin}" "$VARS"
 
 XRES=${RES%x*} YRES=${RES#*x}
+# a second monitor needs something showing it, or the guest sees it unplugged: a
+# second VNC view (127.0.0.1:5903) on head 1
+HEAD2=""
+[[ ${AIWS_VM_HEADS:-1} -ge 2 ]] && HEAD2="-vnc 127.0.0.1:$((VNC_DISPLAY + 1)),id=vnc1,display=vga0,head=1"
 # AIWS_VM_NET=none: no network at all, like installing from a USB stick on a PC offline
 NIC="-nic user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:2223-:22"
 [[ ${AIWS_VM_NET:-} == none ]] && NIC="-nic none"
@@ -65,7 +69,8 @@ qemu-system-x86_64 -name "AIWS install test" -enable-kvm -machine q35 -cpu host 
   -drive file="$DISK",if=virtio,discard=unmap \
   -drive file="$ISO",media=cdrom,readonly=on \
   -boot menu=on,order=dc \
-  -device virtio-vga,max_outputs="${AIWS_VM_HEADS:-1}",xres="$XRES",yres="$YRES" -display none -vnc "127.0.0.1:$VNC_DISPLAY" \
+  -device virtio-vga,id=vga0,max_outputs="${AIWS_VM_HEADS:-1}",xres="$XRES",yres="$YRES" -display none \
+  -vnc "127.0.0.1:$VNC_DISPLAY,id=vnc0,display=vga0,head=0" $HEAD2 \
   -device qemu-xhci -device usb-tablet -device usb-kbd \
   $NIC -device virtio-rng-pci \
   -monitor "unix:$RUN/monitor.sock,server,nowait" \
