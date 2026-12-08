@@ -4,13 +4,18 @@
 #
 #   vm/try-iso.sh [path/to.iso]   install / run (the disk is kept between runs)
 #   vm/try-iso.sh --fresh [iso]   start over with a blank disk
+#   AIWS_VM_DISK=vm/images/test.qcow2 vm/try-iso.sh --fresh [iso]
+#                                 the same on another disk (the usual one is left alone)
 #   vm/try-iso.sh --stop
 set -euo pipefail
 HERE=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 REPO=$(dirname "$HERE")
 RUN=$HERE/run-iso TOOLS=$HERE/.tools
-DISK=$HERE/images/aiws-install.qcow2
+# AIWS_VM_DISK: another disk (e.g. a fresh-install test next to the dev VM's disk);
+# its UEFI boot entries are kept beside it, so the two never mix
+DISK=${AIWS_VM_DISK:-$HERE/images/aiws-install.qcow2}
 VARS=$RUN/OVMF_VARS.fd
+[[ -n ${AIWS_VM_DISK:-} ]] && VARS=${DISK%.qcow2}.OVMF_VARS.fd
 WEB_PORT=6081 VNC_DISPLAY=2
 MEM=${AIWS_VM_MEM:-4G} CPUS=${AIWS_VM_CPUS:-2} RES=${AIWS_VM_RES:-1600x900}
 URL="http://127.0.0.1:$WEB_PORT/vnc.html?autoconnect=1&resize=scale&reconnect=1"
