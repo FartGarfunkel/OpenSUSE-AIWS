@@ -1,0 +1,5 @@
+# AIWS: start the notification daemon that matches the session (Plasma's in
+# Plasma, mako in the AIWS Hyprland session). See /usr/libexec/aiws/aiws-notifications.
+[D-BUS Service]
+Name=org.freedesktop.Notifications
+Exec=/usr/libexec/aiws/aiws-notifications

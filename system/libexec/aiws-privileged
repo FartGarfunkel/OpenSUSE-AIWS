@@ -159,7 +159,7 @@ import json, sys
 apps = json.load(open(sys.argv[1], encoding="utf-8"))["apps"]
 kind, name = sys.argv[2], sys.argv[3]
 if kind == "rpm":
-    names = {p for a in apps for p in a.get("packages", [])} | {s["package"] for a in apps for s in a.get("suite", [])}
+    names = {p for a in apps for p in a.get("packages", [])} | {s.get("rpm", s["package"]) for a in apps for s in a.get("suite", [])}
 else:
     names = {a["flatpak"] for a in apps if a.get("flatpak")}
 sys.exit(0 if name in names else 1)
@@ -170,7 +170,7 @@ catalog_fpr() {  # RPM NAME -> the vendor key fingerprint the catalog pins for i
 import json, re, sys
 apps = json.load(open(sys.argv[1], encoding="utf-8"))["apps"]
 for a in apps:
-    names = set(a.get("packages", [])) | {s["package"] for s in a.get("suite", [])}
+    names = set(a.get("packages", [])) | {s.get("rpm", s["package"]) for s in a.get("suite", [])}
     fpr = (a.get("github") or {}).get("fingerprint", "")
     if sys.argv[2] in names and re.fullmatch(r"[0-9A-F]{40}", fpr):
         print(fpr)

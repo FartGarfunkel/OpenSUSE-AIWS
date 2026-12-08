@@ -10,7 +10,10 @@ tar -C "$REPO" --exclude=__pycache__ -cf - bin src data system | "$H/vmssh.sh" '
   rsync -rlc --delay-updates $st/ $d/; rm -rf $st
   install -m0755 $d/system/libexec/aiws-privileged /usr/libexec/aiws/aiws-privileged
   install -m0755 $d/system/libexec/aiws-core /usr/libexec/aiws/aiws-core
+  install -m0755 $d/system/libexec/aiws-notifications /usr/libexec/aiws/aiws-notifications
   cp -a $d/data/kwin/aiws-desk /usr/share/kwin/scripts/ 2>/dev/null || true
+  install -Dm0644 $d/data/menus/aiws-artcraft.menu /etc/xdg/menus/applications-merged/aiws-artcraft.menu
+  install -Dm0644 $d/data/menus/aiws-artcraft.directory /usr/share/desktop-directories/aiws-artcraft.directory
   [ -d $d/data/plasma ] && { mkdir -p /usr/share/plasma/plasmoids; for p in $d/data/plasma/plasmoids/*/; do [ -d "$p" ] && cp -a "$p" /usr/share/plasma/plasmoids/; done; } || true
   echo deployed'
 if [[ ${1:-} == --session ]]; then

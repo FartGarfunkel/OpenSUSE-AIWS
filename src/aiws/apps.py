@@ -604,30 +604,45 @@ def _install_github(app: App, *, only_if_newer: bool = False) -> int:
     return rc
 
 
-def _install_craft_suite(app: App) -> int:
-    """Seed the official Craft apps that are missing; ArtCraft Launcher keeps them updated."""
-    have = _rpm_versions([s["package"] for s in app.suite])
-    failed = 0
+def _install_craft_suite(app: App, *, update: bool = False) -> int:
+    """The official Craft apps: install the missing ones, and (update=True) bring
+    installed ones up to date. Same checks as the launcher itself: the release's
+    signed SHA256SUMS, the detached signature and the RPM signature, all by the
+    pinned ArtCraft release key."""
+    have = _rpm_versions([s.get("rpm", s["package"]) for s in app.suite])
+    sig = {k: app.github[k] for k in ("signature", "key_asset", "fingerprint") if k in app.github}
+    failed = done = 0
     for s in app.suite:
-        if s["package"] in have:
-            continue
-        spec = {"repo": s["repo"], "resolve": "redirect", "sums": "SHA256SUMS.txt",
+        spec = {"repo": s["repo"], "resolve": "redirect", "sums": "SHA256SUMS.txt", **sig,
                 "asset": rf"^{re.escape(s['package'])}-(?P<version>[0-9][^-]*)-linux-x86_64\.rpm$"}
+        cur = have.get(s.get("rpm", s["package"]), "")
+        if cur and not update:
+            continue
         try:
             hit = resolve_github(spec)
         except (OSError, ValueError, urllib.error.URLError) as e:
             _say(f"  skip {s['package']} (no linux-x86_64 RPM on the latest release: {e})")
             continue
+        if cur and rpmvercmp(cur, hit["version"]) >= 0:
+            continue
         try:
-            f = _fetch_verified_rpm(s["package"], hit, spec)
-            rc = _install_local_rpm(f, hit["sha256"], _vendor_key(app.id))   # same vendor key
-            f.unlink(missing_ok=True)
+            f = _fetch_verified_rpm(s["package"], hit, spec, _vendor_key(app.id))
+            try:
+                rc = _install_local_rpm(f, hit["sha256"], _vendor_key(app.id))   # same vendor key
+            finally:
+                f.unlink(missing_ok=True)
         except (OSError, ValueError, urllib.error.URLError, debrepo.VerifyError) as e:
             _warn(f"{s['package']}: {e}")
             rc = 1
+        if rc == 0:
+            done += 1
+            _say(f"  {s['package']} {hit['version']} {'updated' if cur else 'installed'}")
         failed += bool(rc)
     if failed:
-        _warn(f"Craft suite: {failed} app(s) failed; ArtCraft Launcher can install them from the tray")
+        _warn(f"Craft suite: {failed} app(s) failed; AIWS retries with `aiws update`, "
+              "and ArtCraft Launcher can install them from the tray")
+    elif done:
+        _say(f"Craft suite: {done} app(s) {'updated' if update else 'installed'}")
     return 0   # the launcher is the suite's installer; never block on the suite
 
 
@@ -828,6 +843,8 @@ def update(ids: list[str] | None = None, *, triggered: bool = False) -> int:
             if a.source == "github-rpm":
                 if _install_github(a, only_if_newer=True):
                     failed.append(a.name)
+                if a.suite and option(a.id, "craft_suite", False):
+                    _install_craft_suite(a, update=True)
             elif a.source == "claude-desktop":
                 if _install_claude(only_if_newer=True):
                     failed.append(a.name)

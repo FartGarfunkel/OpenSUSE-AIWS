@@ -1,0 +1,33 @@
+<!DOCTYPE Menu PUBLIC "-//freedesktop//DTD Menu 1.0//EN"
+ "http://www.freedesktop.org/standards/menu-spec/1.0/menu.dtd">
+<!-- AIWS: an "ArtCraft" folder in the application menu with the launcher and
+     every Craft app (generated from data/catalog/apps.json; apps that are not
+     installed are simply absent). They stay in their usual categories too. -->
+<Menu>
+  <Name>Applications</Name>
+  <Menu>
+    <Name>ArtCraft</Name>
+    <Directory>aiws-artcraft.directory</Directory>
+    <Include>
+      <Filename>ai.storyteller.artcraft-launcher.desktop</Filename>
+      <Filename>ai.storyteller.artcraft.desktop</Filename>
+      <Filename>ai.storyteller.photocraft.desktop</Filename>
+      <Filename>ai.storyteller.vectorcraft.desktop</Filename>
+      <Filename>ai.storyteller.filmcraft.desktop</Filename>
+      <Filename>ai.storyteller.lightcraft.desktop</Filename>
+      <Filename>ai.storyteller.pdfcraft.desktop</Filename>
+      <Filename>ai.storyteller.effectcraft.desktop</Filename>
+      <Filename>ai.storyteller.anicraft.desktop</Filename>
+      <Filename>ai.storyteller.designcraft.desktop</Filename>
+      <Filename>ai.storyteller.figcraft.desktop</Filename>
+      <Filename>ai.storyteller.wordcraft.desktop</Filename>
+      <Filename>ai.storyteller.soundcraft.desktop</Filename>
+      <Filename>ai.storyteller.deckcraft.desktop</Filename>
+      <Filename>ai.storyteller.cadcraft.desktop</Filename>
+      <Filename>ai.storyteller.gridcraft.desktop</Filename>
+      <Filename>ai.storyteller.texturecraft.desktop</Filename>
+      <Filename>ai.storyteller.materialcraft.desktop</Filename>
+      <Filename>ai.storyteller.craft-anything.desktop</Filename>
+    </Include>
+  </Menu>
+</Menu>

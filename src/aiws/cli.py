@@ -353,7 +353,19 @@ def cmd_theme(a) -> int:
         p = theme.make_wallpaper(theme.palette())
         print(p)
         return 0
-    util.die("aiws theme apply [wallpaper|desktop|terminals|btop|hyprland] | aiws theme wallpaper")
+    if sub == "glass":
+        from . import glass
+        arg = a.rest[1] if len(a.rest) > 1 else "status"
+        if arg == "toggle":
+            arg = "off" if glass.enabled() else "on"
+        if arg in ("on", "off"):
+            for item in glass.set_glass(arg == "on"):
+                util.say(item)
+            return 0
+        print(f"glass: {'on' if glass.enabled() else 'off'} (title bars {glass.frame_opacity():.0%}, "
+              f"terminals {glass.terminal_opacity():.0%})")
+        return 0
+    util.die("aiws theme apply [wallpaper|desktop|terminals|btop|hyprland] | wallpaper | glass on|off|toggle")
 
 
 def cmd_desk(a) -> int:
@@ -426,6 +438,7 @@ def cmd_apps(a) -> int:
 def _login_tasks() -> None:
     """Every login: app integration (ArtCraft tray, Kickoff favourites, default
     browser) and the agents.preinstall retry. Never blocks setup on errors."""
+    _notifications_router()
     from . import apps
     try:
         apps.user_login()
@@ -435,6 +448,29 @@ def _login_tasks() -> None:
         agents.preinstall_pending()
     except Exception as e:  # noqa: BLE001
         util.warn(f"agents: {e}")
+
+
+def _notifications_router() -> None:
+    """Make D-Bus start the notification daemon that fits the session (Plasma's
+    in Plasma, mako in Hyprland) instead of whichever activation file it read
+    first (mako's: notifications that never closed in Plasma)."""
+    from pathlib import Path
+    src = paths.DATA / "dbus" / "org.freedesktop.Notifications.service"
+    if not src.is_file() or not Path("/usr/libexec/aiws/aiws-notifications").exists():
+        return
+    home = Path(os.environ.get("XDG_DATA_HOME") or paths.USER_HOME / ".local" / "share")
+    dst = home / "dbus-1" / "services" / "org.freedesktop.Notifications.service"
+    try:
+        if dst.is_file() and dst.read_bytes() == src.read_bytes():
+            return
+        if dst.exists() and "AIWS" not in dst.read_text(errors="replace"):
+            return                      # the user's own override wins
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_bytes(src.read_bytes())
+        subprocess.call(["busctl", "--user", "call", "org.freedesktop.DBus", "/org/freedesktop/DBus",
+                         "org.freedesktop.DBus", "ReloadConfig"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError as e:
+        util.warn(f"notifications: {e}")
 
 
 def _hands_setup() -> None:
@@ -560,7 +596,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--window", "-w", action="store_true")
     s = sub("core", cmd_core, "AIWS Core (self-healing): status | watch | events")
     s.add_argument("rest", nargs=argparse.REMAINDER)
-    s = sub("theme", cmd_theme, "AIWS Geeko theme: apply [targets] | wallpaper")
+    s = sub("theme", cmd_theme, "AIWS Geeko theme: apply [targets] | wallpaper | glass on|off")
     s.add_argument("rest", nargs=argparse.REMAINDER)
     s = sub("desk", cmd_desk, "pinned desktop shell + HUD: start|stop|restart|on|off")
     s.add_argument("rest", nargs=argparse.REMAINDER)

@@ -16,7 +16,7 @@
     "default_browser": true,
     "kickoff_favorites": true,
     "options": {
-      "artcraft": {"craft_suite": false},
+      "artcraft": {"craft_suite": true},
       "wave": {"disable_self_update": true}
     }
   },

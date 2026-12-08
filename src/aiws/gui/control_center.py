@@ -2876,6 +2876,13 @@ class AppearancePage(Page):
         l.addWidget(sep())
         l.addWidget(setting_row("Apply on first setup", "New users get the theme when `aiws setup` runs.",
                                 self.sw_setup))
+        l.addWidget(sep())
+        self.sw_glass = ToggleSwitch(bool(cfg.get("theme.glass", False)))
+        self.sw_glass.toggled.connect(self._glass_toggled)
+        l.addWidget(setting_row("Glass (Vista / 7 Aero look)",
+                                "See-through window title bars, translucent blurred menus, taskbar, terminals and "
+                                "desk. Window contents stay solid. Off puts everything back. `aiws theme glass on|off`",
+                                self.sw_glass))
         self.lay.addWidget(c)
 
         # -- desk
@@ -3183,6 +3190,22 @@ class AppearancePage(Page):
             self.desk_note.setText(f"Failed: {e}")
 
         self.win.runner.run(self._desk_work("restart"), done=done, error=err)
+
+    # -- glass
+    def _glass_toggled(self, on: bool) -> None:
+        self.sw_glass.setEnabled(False)
+
+        def done(items) -> None:
+            self.sw_glass.setEnabled(True)
+            self.win.toast("Glass " + ("on" if on else "off"))
+
+        def err(e) -> None:
+            self.sw_glass.setEnabled(True)
+            self.sw_glass.set_quiet(not on)
+            self.win.error("Could not switch glass", e)
+
+        from .. import glass
+        self.win.runner.run(glass.set_glass, on, done=done, error=err)
 
     # -- AI Performance mode
     def _perf_sync(self) -> None:

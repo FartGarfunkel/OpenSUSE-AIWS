@@ -101,7 +101,8 @@ def frame_style() -> str:
 def _kitty(cls: str, title: str, *args: str, font: float | None = None) -> None:
     from . import theme
     ui = theme.palette()["ui"]
-    opacity = float(settings.get("desktop.desk_opacity", 1.0))
+    from . import glass
+    opacity = glass.terminal_opacity_or(float(settings.get("desktop.desk_opacity", 1.0)))
     opts = ["-o", f"background_opacity={opacity}", "-o", f"background_blur={32 if opacity < 1 else 0}",
             "-o", "confirm_os_window_close=0", "-o", "window_padding_width=6"]
     frame = frame_style()

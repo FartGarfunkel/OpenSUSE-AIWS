@@ -45,9 +45,9 @@
      "github": {"repo": "storytold/craft-launcher", "resolve": "redirect", "asset": "^artcraft-launcher-(?P<version>[0-9][^-]*)-linux-x86_64\\.rpm$",
                 "sums": "SHA256SUMS.txt", "signature": ".asc", "key_asset": "release-signing-key.asc",
                 "fingerprint": "2B76741B414AAD6CD33E631213A005C0B9D7C3ED"},
-     "options": {"craft_suite": false},
+     "options": {"craft_suite": true},
      "suite": [
-       {"package": "artcraft", "repo": "storytold/artcraft"},
+       {"package": "artcraft", "repo": "storytold/artcraft", "rpm": "art-craft", "desktop": "ArtCraft.desktop"},
        {"package": "photocraft", "repo": "storytold/photocraft"},
        {"package": "vectorcraft", "repo": "storytold/vectorcraft"},
        {"package": "filmcraft", "repo": "storytold/filmcraft"},
@@ -66,7 +66,7 @@
        {"package": "materialcraft", "repo": "storytold/materialcraft"},
        {"package": "craft-anything", "repo": "storytold/craft-anything"}
      ],
-     "description": "Installs and updates the Craft app suite from the tray (autostarts --hidden, auto_update on).",
+     "description": "The Craft app suite (ArtCraft, PhotoCraft, VectorCraft, FilmCraft and more, about 2 GB): AIWS installs and updates it; the launcher sits in the tray (autostarts --hidden, auto_update on).",
      "verified": "SHA256SUMS.txt of the release + detached .asc by the pinned release key"},
     {"id": "blender", "name": "Blender", "category": "graphics", "source": "zypper", "default": true, "proprietary": false,
      "packages": ["blender"], "desktop": ["blender.desktop"]},

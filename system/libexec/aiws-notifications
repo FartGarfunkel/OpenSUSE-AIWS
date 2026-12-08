@@ -1,0 +1,24 @@
+#!/bin/sh
+# D-Bus activation of org.freedesktop.Notifications for AIWS users.
+#
+# Several notification daemons install an activation file for the same name
+# (Plasma's and mako's, which AIWS's Hyprland session needs). dbus-broker keeps
+# the FIRST one it reads, mako's, so a notification sent early in a Plasma
+# login started mako for the whole session: notifications that never closed.
+# AIWS puts ~/.local/share/dbus-1/services/org.freedesktop.Notifications.service
+# (which wins) pointing here, and this starts the right daemon for the session.
+uid=$(id -u)
+case ":${XDG_CURRENT_DESKTOP:-}:" in
+  *:KDE:*) exec /usr/bin/plasma_waitforname org.freedesktop.Notifications ;;
+esac
+if [ -x /usr/bin/plasma_waitforname ] && pgrep -u "$uid" -x 'plasmashell|kwin_wayland|kwin_x11' >/dev/null 2>&1; then
+  exec /usr/bin/plasma_waitforname org.freedesktop.Notifications
+fi
+conf="${XDG_CONFIG_HOME:-$HOME/.config}/hypr/aiws/mako/config"
+if command -v mako >/dev/null 2>&1; then
+  [ -f "$conf" ] && exec mako -c "$conf"
+  exec mako
+fi
+if command -v swaync >/dev/null 2>&1; then exec swaync; fi
+if command -v dunst >/dev/null 2>&1; then exec dunst; fi
+exit 1

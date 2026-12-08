@@ -99,7 +99,7 @@ complete -c aiws -n __fish_use_subcommand -a core -d 'AIWS Core (self-healing): 
 complete -c aiws -n '__aiws_is 1 core; and test (__aiws_npos) -eq 1' -a status -d 'self-healing status'
 complete -c aiws -n '__aiws_is 1 core; and test (__aiws_npos) -eq 1' -a watch -d 'live'
 complete -c aiws -n '__aiws_is 1 core; and test (__aiws_npos) -eq 1' -a events -d 'recent events'
-complete -c aiws -n __fish_use_subcommand -a theme -d 'AIWS Geeko theme: apply [targets] | wallpaper'
+complete -c aiws -n __fish_use_subcommand -a theme -d 'AIWS Geeko theme: apply [targets] | wallpaper | glass on|off'
 complete -c aiws -n '__aiws_is 1 theme; and test (__aiws_npos) -eq 1' -a apply -d 'apply the theme'
 complete -c aiws -n '__aiws_is 1 theme; and test (__aiws_npos) -eq 1' -a wallpaper -d 'render the wallpaper'
 complete -c aiws -n __fish_use_subcommand -a desk -d 'pinned desktop shell + HUD: start|stop|restart|on|off'

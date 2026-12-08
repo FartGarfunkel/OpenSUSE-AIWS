@@ -249,6 +249,9 @@ ln -s %{_prefix}/lib/aiws/bin/aiws %{buildroot}%{_bindir}/aiws
 install -Dm0755 system/libexec/aiws-privileged %{buildroot}%{_libexecdir}/aiws/aiws-privileged
 install -Dm0755 system/libexec/aiws-firstboot %{buildroot}%{_libexecdir}/aiws/aiws-firstboot
 install -Dm0755 system/libexec/aiws-core %{buildroot}%{_libexecdir}/aiws/aiws-core
+install -Dm0755 system/libexec/aiws-notifications %{buildroot}%{_libexecdir}/aiws/aiws-notifications
+# notification daemon router for every new user (aiws setup adds it for existing ones)
+install -Dm0644 data/dbus/org.freedesktop.Notifications.service %{buildroot}%{_sysconfdir}/skel/.local/share/dbus-1/services/org.freedesktop.Notifications.service
 install -Dm0644 -t %{buildroot}%{_unitdir} system/systemd/aiws-core.service system/systemd/aiws-core-boot.service system/systemd/aiws-core-boot-ok.service system/systemd/aiws-inference.slice
 install -Dm0644 system/systemd/aiws-ydotoold@.service %{buildroot}%{_unitdir}/aiws-ydotoold@.service
 install -Dm0644 system/presets/90-aiws.preset %{buildroot}%{_presetdir}/90-aiws.preset
@@ -258,6 +261,9 @@ install -d %{buildroot}%{_datadir}/kwin/scripts
 cp -a data/kwin/aiws-desk %{buildroot}%{_datadir}/kwin/scripts/
 cp -a data/kwin/aiws-keys %{buildroot}%{_datadir}/kwin/scripts/
 install -d %{buildroot}%{_datadir}/plasma/plasmoids
+# ArtCraft folder in the application menu (data/menus)
+install -Dm0644 data/menus/aiws-artcraft.menu %{buildroot}%{_sysconfdir}/xdg/menus/applications-merged/aiws-artcraft.menu
+install -Dm0644 data/menus/aiws-artcraft.directory %{buildroot}%{_datadir}/desktop-directories/aiws-artcraft.directory
 cp -a data/plasma/plasmoids/org.opensuse.aiws data/plasma/plasmoids/org.opensuse.aiws.perf %{buildroot}%{_datadir}/plasma/plasmoids/
 install -Dm0644 data/branding/start-icon-256.png %{buildroot}%{_datadir}/icons/hicolor/256x256/apps/aiws-start.png
 install -d %{buildroot}%{_datadir}/wallpapers
@@ -361,6 +367,11 @@ fi
 %{_prefix}/lib/aiws/src/aiws/*.py
 %{_prefix}/lib/aiws/src/aiws/__pycache__
 %{_libexecdir}/aiws
+%dir %{_sysconfdir}/skel/.local
+%dir %{_sysconfdir}/skel/.local/share
+%dir %{_sysconfdir}/skel/.local/share/dbus-1
+%dir %{_sysconfdir}/skel/.local/share/dbus-1/services
+%config(noreplace) %{_sysconfdir}/skel/.local/share/dbus-1/services/org.freedesktop.Notifications.service
 %dir %{_prefix}/lib/zypp/plugins
 %dir %{_prefix}/lib/zypp/plugins/commit
 %{_prefix}/lib/zypp/plugins/commit/aiws
@@ -381,6 +392,11 @@ fi
 %dir %{_datadir}/plasma/plasmoids
 %{_datadir}/plasma/plasmoids/org.opensuse.aiws
 %{_datadir}/plasma/plasmoids/org.opensuse.aiws.perf
+%dir %{_sysconfdir}/xdg/menus
+%dir %{_sysconfdir}/xdg/menus/applications-merged
+%config(noreplace) %{_sysconfdir}/xdg/menus/applications-merged/aiws-artcraft.menu
+%dir %{_datadir}/desktop-directories
+%{_datadir}/desktop-directories/aiws-artcraft.directory
 %{_datadir}/icons/hicolor/256x256/apps/aiws-start.png
 %dir %{_datadir}/wallpapers
 %{_datadir}/wallpapers/AIWS

@@ -199,13 +199,17 @@ def apply_kde(p: dict, wp: Path | None) -> list[str]:
     if w:
         subprocess.call([w, "--file", "konsolerc", "--group", "Desktop Entry", "--key", "DefaultProfile", "AIWS.profile"])
     done.append("Konsole")
+    from . import glass
+    if glass.enabled():   # the scheme above is solid: keep the glass look
+        done += glass.apply_kde(True)
     return done
 
 
 def konsole_colorscheme(p: dict) -> str:
     a, t = p["ansi"], p["terminal"]
     names = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"]
-    out = [f"[General]\nDescription={p['name']}\nOpacity={t['opacity']}\nBlur=true\n",
+    from . import glass
+    out = [f"[General]\nDescription={p['name']}\nOpacity={glass.terminal_opacity_or(t['opacity'])}\nBlur=true\n",
            f"[Background]\nColor={_rgb(t['background'])}\n", f"[BackgroundIntense]\nColor={_rgb(t['background'])}\n",
            f"[BackgroundFaint]\nColor={_rgb(t['background'])}\n",
            f"[Foreground]\nColor={_rgb(t['foreground'])}\n", f"[ForegroundIntense]\nColor={_rgb(a['bright_white'])}\n",
@@ -260,7 +264,9 @@ def _kitty_shell_conf() -> str:
 
 
 def apply_terminals(p: dict) -> list[str]:
-    t, cols, done = p["terminal"], _ansi_list(p), []
+    from . import glass
+    t, cols, done = dict(p["terminal"]), _ansi_list(p), []
+    t["opacity"] = glass.terminal_opacity_or(t["opacity"])
     # kitty
     kd = CFG / "kitty"
     kd.mkdir(parents=True, exist_ok=True)
@@ -270,7 +276,8 @@ def apply_terminals(p: dict) -> list[str]:
         f"font_family {t['font']}\nfont_size {t['font_size']}\nbackground {t['background']}\n"
         f"foreground {t['foreground']}\ncursor {t['cursor']}\nselection_background {t['selection_bg']}\n"
         f"selection_foreground {t['selection_fg']}\nbackground_opacity {t['opacity']}\n"
-        f"active_border_color {p['ui']['accent']}\ninactive_border_color {p['ui']['line']}\n"
+        + ("background_blur 32\n" if float(t["opacity"]) < 1 else "")
+        + f"active_border_color {p['ui']['accent']}\ninactive_border_color {p['ui']['line']}\n"
         f"active_tab_background {p['ui']['accent_dark']}\ninactive_tab_background {p['ui']['bg2']}\n"
         f"url_color {p['ui']['link']}\nwindow_padding_width 8\nconfirm_os_window_close 0\n"
         + "".join(f"color{i} {c}\n" for i, c in enumerate(cols))

@@ -50,6 +50,14 @@ class Catalog(unittest.TestCase):
         ids = {a["id"] for a in json.loads((ROOT / "data/catalog/agents.json").read_text())["agents"]}
         self.assertTrue(set(self.defaults["agents"]["preinstall"]) <= ids)
 
+    def test_artcraft_menu_lists_every_craft_app(self):
+        menu = (ROOT / "data/menus/aiws-artcraft.menu").read_text()
+        art = next(a for a in self.raw["apps"] if a["id"] == "artcraft")
+        for d in art["desktop"] + [f"ai.storyteller.{x['package']}.desktop" for x in art["suite"]]:
+            self.assertIn(f"<Filename>{d}</Filename>", menu)
+        self.assertIn("<Directory>aiws-artcraft.directory</Directory>", menu)
+        self.assertTrue((ROOT / "data/menus/aiws-artcraft.directory").is_file())
+
     def test_requested_apps_present(self):
         by = {a["id"]: a for a in self.raw["apps"]}
         self.assertEqual(by["zen"]["flatpak"], "app.zen_browser.zen")
@@ -58,7 +66,7 @@ class Catalog(unittest.TestCase):
         self.assertEqual(by["wave"]["github"]["repo"], "wavetermdev/waveterm")
         self.assertTrue(by["wave"]["default"])
         self.assertEqual(by["artcraft"]["github"]["repo"], "storytold/craft-launcher")
-        self.assertFalse(by["artcraft"]["options"]["craft_suite"])
+        self.assertTrue(by["artcraft"]["options"]["craft_suite"])     # the suite ships by default
         self.assertFalse(by["lmstudio"]["default"])
         self.assertIn("unofficial", by["claude-desktop"]["note"])
 
