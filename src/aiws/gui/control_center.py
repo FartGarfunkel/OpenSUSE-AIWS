@@ -14,6 +14,7 @@ import os
 import re
 import shlex
 import shutil
+import json
 import subprocess
 import sys
 import tempfile
@@ -3271,6 +3272,204 @@ class AppearancePage(Page):
 
 # 8 ---- About -----------------------------------------------------------------
 
+class HandsPage(Page):
+    title = "AI Hands"
+    subtitle = ("Lets your AI agents see the screen and use the mouse, keyboard and browser, with root when "
+                "needed. Every action is logged; Meta+Ctrl+Esc stops it at once.")
+
+    CAP_TEXT = {"input": ("Mouse and keyboard", "Click, type and press keys in any app."),
+                "screen": ("See the screen", "Screenshots and reading text on screen."),
+                "root": ("Administrator commands", "Run system commands as root (passwordless mode)."),
+                "browser": ("Browser", "Drive a browser for web tasks.")}
+
+    def __init__(self, win):
+        super().__init__(win)
+        from ..hands import guard
+        self.guard = guard
+        c, l = card("Status")
+        self.state = badge("…")
+        l.addLayout(hbox(label("AI desktop control", "kvKey"), self.state))
+        self.sw_on = ToggleSwitch(bool(cfg.get("hands.enabled", True)))
+        self.sw_on.toggled.connect(lambda v: (save_setting("hands.enabled", v, win), self.refresh()))
+        l.addWidget(setting_row("Allow AI agents to use the desktop",
+                                "Off: agents can still chat and code, but not touch your screen.", self.sw_on))
+        l.addWidget(sep())
+        self.b_stop = button("Stop the AI now", self._stop, kind="danger",
+                             tip="Same as Meta+Ctrl+Esc: cancels everything in flight and blocks control")
+        self.b_resume = button("Allow again", self._resume, kind="primary")
+        l.addLayout(hbox(self.b_stop, self.b_resume))
+        self.lay.addWidget(c)
+
+        c, l = card("What the AI may do")
+        self.caps: dict[str, ToggleSwitch] = {}
+        for cap in guard.CAPS:
+            title, desc = self.CAP_TEXT.get(cap, (cap, ""))
+            sw = ToggleSwitch(bool(cfg.get(f"hands.{cap}", True)))
+            sw.toggled.connect(lambda v, cap=cap: save_setting(f"hands.{cap}", v, win))
+            self.caps[cap] = sw
+            l.addWidget(setting_row(title, desc, sw))
+        self.lay.addWidget(c)
+
+        c, l = card("Recent AI actions", "The audit log: every tool an agent used on this desktop.")
+        self.log = QPlainTextEdit()
+        self.log.setReadOnly(True)
+        self.log.setMinimumHeight(220)
+        l.addWidget(self.log)
+        l.addLayout(hbox(button("Connect to my agents", lambda: win.terminal(aiws_cmd("hands", "setup"),
+                                                                             title="AIWS Hands"),
+                                tip="aiws hands setup: input daemon + register the MCP server with every agent"),
+                         button("Open full log", lambda: QDesktopServices.openUrl(
+                             QUrl.fromLocalFile(str(guard.AUDIT_LOG))))))
+        self.lay.addWidget(c)
+        self.lay.addStretch(1)
+
+    def refresh(self) -> None:
+        super().refresh()
+        g = self.guard
+        try:
+            st = g.summary()
+        except Exception:  # noqa: BLE001
+            st = {}
+        if st.get("stopped"):
+            set_badge(self.state, "Stopped (kill switch)", "warn")
+        elif not cfg.get("hands.enabled", True):
+            set_badge(self.state, "Off", "muted")
+        elif st.get("in_control"):
+            set_badge(self.state, "AI is using the desktop: " + ", ".join(st.get("in_control_by") or []), "warn")
+        else:
+            set_badge(self.state, "Ready", "ok")
+        self.b_stop.setEnabled(not st.get("stopped"))
+        self.b_resume.setEnabled(bool(st.get("stopped")))
+        rows = []
+        for e in reversed(g.tail(60)):
+            t = time.strftime("%m-%d %H:%M:%S", time.localtime(e.get("t", 0)))
+            rows.append(f"{t}  {'ok ' if e.get('ok') else 'ERR'}  {e.get('client') or 'agent'}: {e.get('tool')} "
+                        f"{json.dumps(e.get('args', {}), ensure_ascii=False)[:120]}")
+        self.log.setPlainText("\n".join(rows) or "No AI desktop actions yet.")
+
+    def _stop(self) -> None:
+        self.win.runner.run(lambda: subprocess.call(aiws_cmd("hands", "stop")), done=lambda _r: self.refresh())
+
+    def _resume(self) -> None:
+        self.win.runner.run(lambda: subprocess.call(aiws_cmd("hands", "resume")), done=lambda _r: self.refresh())
+
+
+class AppsPage(Page):
+    title = "Apps"
+    subtitle = ("The AIWS app catalog: browsers, editors, creative and AI tools. Proprietary apps come from "
+                "their vendors' signed repositories; everything is kept updated by `aiws update`.")
+
+    def __init__(self, win):
+        super().__init__(win)
+        self.actions.addWidget(button("Update apps", lambda: win.terminal(aiws_cmd("apps", "update"),
+                                                                          title="AIWS Apps")))
+        self.box = QVBoxLayout()
+        self.box.setSpacing(16)
+        self.lay.addLayout(self.box)
+        self.lay.addStretch(1)
+
+    def refresh(self) -> None:
+        super().refresh()
+        gen = self.new_gen()
+
+        def work():
+            from .. import apps
+            return apps.status()
+
+        self.win.runner.run(work, done=lambda st: gen == self._gen and self._fill(st))
+
+    def _fill(self, st: dict) -> None:
+        while self.box.count():
+            it = self.box.takeAt(0)
+            if it.widget():
+                it.widget().deleteLater()
+        groups: dict[str, list[dict]] = {}
+        for a in st.get("apps", []):
+            groups.setdefault(a.get("category") or "other", []).append(a)
+        for cat in sorted(groups):
+            names = {"ai": "AI", "dev": "Development", "3d": "3D", "gamedev": "Game development"}
+            c, l = card(names.get(cat, cat.replace("-", " ").capitalize()))
+            for a in sorted(groups[cat], key=lambda x: x["name"].lower()):
+                desc = ("installed" + (f" · {a['version']}" if a.get("version") else "")) if a["installed"] \
+                    else ("not installed" + (" · proprietary, from the vendor" if a.get("proprietary") else ""))
+                if a.get("note"):
+                    desc += f" · {a['note']}"
+                if a["installed"]:
+                    b = button("Remove", lambda aid=a["id"]: self.win.terminal(aiws_cmd("apps", "remove", aid),
+                                                                              title="AIWS Apps"))
+                else:
+                    b = button("Install", lambda aid=a["id"]: self.win.terminal(aiws_cmd("apps", "install", aid),
+                                                                               title="AIWS Apps"), kind="primary")
+                l.addWidget(setting_row(a["name"], desc, b))
+            self.box.addWidget(c)
+
+
+class HealthPage(Page):
+    title = "Health"
+    subtitle = ("AIWS Core keeps the system responsive and bootable: memory guard, self-healing services, "
+                "automatic rollback after a bad update, crash reports you can hand to your AI.")
+
+    def __init__(self, win):
+        super().__init__(win)
+        self.actions.addWidget(button("Full report", lambda: win.terminal(
+            ["sh", "-c", "aiws doctor | less -R"], title="AIWS Doctor", keep=False)))
+        self.actions.addWidget(button("Diagnose with AI", lambda: win.terminal(
+            aiws_cmd("doctor", "--agent"), title="AIWS Doctor", keep=False), kind="primary"))
+        c, l = card("AIWS Core")
+        self.kv = QGridLayout()
+        self.kv.setHorizontalSpacing(18)
+        self.kv.setVerticalSpacing(6)
+        l.addLayout(self.kv)
+        self.lay.addWidget(c)
+        c, l = card("Recent events", "Warnings, crashes, rollbacks and what Core did about them.")
+        self.events = QPlainTextEdit()
+        self.events.setReadOnly(True)
+        self.events.setMinimumHeight(240)
+        l.addWidget(self.events)
+        self.lay.addWidget(c)
+        self.lay.addStretch(1)
+
+    def refresh(self) -> None:
+        super().refresh()
+        gen = self.new_gen()
+
+        def work():
+            from .. import doctor, glass
+            st = doctor.core_state()
+            ev = doctor.core_events(40)
+            return st, ev, glass.better_blur_installed()
+
+        self.win.runner.run(work, done=lambda r: gen == self._gen and self._fill(*r))
+
+    def _fill(self, st: dict, ev: list[dict], frost: bool) -> None:
+        while self.kv.count():
+            it = self.kv.takeAt(0)
+            if it.widget():
+                it.widget().deleteLater()
+        age = int(time.time()) - int(st.get("t", 0) or 0)
+        b = st.get("boot", {}) or {}
+        rows = [
+            ("Core", "running" if st and age < 60 else "not running", "ok" if st and age < 60 else "warn"),
+            ("Memory pressure", f"{float(st.get('psi_some', 0) or 0):.1f}% (stall {float(st.get('psi_full', 0) or 0):.1f}%)",
+             "ok" if float(st.get("psi_some", 0) or 0) < 20 else "warn"),
+            ("Disk free", f"{st.get('disk_free_pct', '?')}%", "ok"),
+            ("Failed services", ", ".join(st.get("failed_units") or []) or "none",
+             "ok" if not st.get("failed_units") else "warn"),
+            ("Rollback", f"armed · known-good snapshot {b.get('known_good', '?')}", "ok"),
+            ("AI Performance mode", "on" if st.get("ai_performance") else "off", "info"),
+            ("Glass frost", "active" if frost else "KWin blur (frost effect being rebuilt or not installed)",
+             "ok" if frost else "muted"),
+        ]
+        for i, (k, v, kind) in enumerate(rows):
+            self.kv.addWidget(label(k, "kvKey"), i, 0)
+            bd = badge()
+            set_badge(bd, v, kind)
+            self.kv.addWidget(bd, i, 1, Qt.AlignmentFlag.AlignLeft)
+        lines = [f"{time.strftime('%m-%d %H:%M', time.localtime(e.get('t', 0)))}  {e.get('level', ''):5} "
+                 f"{e.get('kind', '')}: {e.get('msg', '')}" for e in reversed(ev)]
+        self.events.setPlainText("\n".join(lines) or "Nothing has happened yet.")
+
+
 class AboutPage(Page):
     title = "About"
     subtitle = ""
@@ -3353,6 +3552,10 @@ NAV = [
                             "computer-symbolic"), "▭", DesktopPage),
     ("appearance", "Appearance & Desk", ("palette-symbolic", "draw-brush-symbolic", "preferences-desktop-wallpaper-symbolic",
                                          "applications-graphics-symbolic"), "◐", AppearancePage),
+    ("apps", "Apps", ("applications-all-symbolic", "view-app-grid-symbolic", "package-x-generic"), "▦", AppsPage),
+    ("hands", "AI Hands", ("input-mouse-symbolic", "hand-symbolic", "tool-pointer-symbolic"), "✋", HandsPage),
+    ("health", "Health", ("security-high-symbolic", "emblem-ok-symbolic", "dialog-information-symbolic"), "✚",
+     HealthPage),
     ("about", "About", ("help-about-symbolic", "dialog-information-symbolic"), "i", AboutPage),
 ]
 
