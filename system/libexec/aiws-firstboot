@@ -45,6 +45,22 @@ done < <(getent passwd | sort -t: -k3 -n)
 if [[ $PASSWORDLESS == yes && $AUTOLOGIN == yes && -n $first ]]; then
   "$HELPER" autologin-enable "$first" || true
 fi
+# The EFI partition: the installer mounts it with private folders (dmask=0077) but files
+# readable by everyone, so systemd-boot's random seed is world-readable (bootctl warns at
+# every boot). Make the files private too; the edited fstab is checked before it is kept.
+if grep -qE '^[^#]\S*\s+/boot/efi\s+vfat\s' /etc/fstab && ! grep -qE '^[^#]\S*\s+/boot/efi\s+vfat\s+\S*(fmask|umask)=' /etc/fstab; then
+  cp -a /etc/fstab /etc/fstab.aiws-bak
+  sed -i -E 's#^([^#]\S*\s+/boot/efi\s+vfat\s+)(\S+)#\1\2,fmask=0077#' /etc/fstab
+  if findmnt --verify --tab-file /etc/fstab >/dev/null 2>&1; then
+    rm -f /etc/fstab.aiws-bak
+    # vfat takes new masks only on a fresh mount (else: from the next boot on)
+    if mountpoint -q /boot/efi && umount /boot/efi 2>/dev/null; then
+      mount /boot/efi || { sed -i 's/,fmask=0077//' /etc/fstab; mount /boot/efi; }   # never leave it unmounted
+    fi
+  else
+    mv -f /etc/fstab.aiws-bak /etc/fstab
+  fi
+fi
 # KDE Connect: the firewall lets the phone in (openSUSE blocks its ports by default)
 [[ -x /usr/bin/kdeconnect-cli ]] && { "$HELPER" kdeconnect-firewall || true; }
 # The installer registers the ISO's AIWS add-on as a media repo (cd:/, hd:/).
