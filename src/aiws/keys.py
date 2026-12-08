@@ -905,6 +905,9 @@ def console_shell() -> int:
         os.chdir(agents._start_dir())
     except OSError:
         pass
+    from . import shared
+    if shared.enabled():          # the same console (and running agent) on both desktops
+        return shared.attach("console", f"{_seed_command()}; exec {shlex.quote(login)} -l")
     os.execvp(login, [login, "-l", "-c", f"{_seed_command()}; exec {shlex.quote(login)} -l"])
     return 0
 

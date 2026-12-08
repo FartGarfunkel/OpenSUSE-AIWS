@@ -21,6 +21,10 @@ StandardOutput=journal
 StandardError=journal
 UtmpIdentifier=tty7
 UtmpMode=user
+# pam_systemd puts CAP_WAKE_ALARM into a login session's ambient set; Plasma's session has
+# none, and with it every app here would be closed off from Plasma's (and from AIWS's
+# per-desktop bookkeeping). Both desktops get the same, plain user rights.
+CapabilityBoundingSet=~CAP_WAKE_ALARM
 Environment=XDG_SESSION_TYPE=wayland XDG_SESSION_CLASS=user XDG_SESSION_DESKTOP=Hyprland XDG_CURRENT_DESKTOP=Hyprland
 # a session only gets the screen while its VT is in front: show VT 7 first (root)
 ExecStartPre=+/usr/bin/chvt 7

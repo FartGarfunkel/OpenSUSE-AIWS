@@ -160,6 +160,8 @@ Recommends:     hypridle
 Recommends:     hyprpicker
 # title bars with min/max/close on floating windows (default/titlebars.lua)
 Recommends:     hyprland-plugin-hyprbars
+# terminals shared live between Plasma and Hyprland (aiws session, src/aiws/shared.py)
+Requires:       tmux
 Recommends:     hyprpolkitagent
 Recommends:     swaybg
 Recommends:     wl-clipboard

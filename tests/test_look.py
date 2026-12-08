@@ -96,6 +96,28 @@ class SoftwareRendering(unittest.TestCase):
         self.assertFalse(self.check(""))                                        # no KWin: assume a real GPU
 
 
+class SharedTerminals(unittest.TestCase):
+    def test_command(self):
+        import shlex
+        from aiws import shared
+        inner = "sh -c 'aiws banner; AIWS_GREETING=1 exec /usr/bin/fish -l'"
+        get, which = shared.settings.get, shared.shutil.which
+        try:
+            shared.shutil.which = lambda n: "/usr/bin/" + n
+            shared.settings.get = lambda k, d=None: True
+            argv = shlex.split(shared.command("desk", inner))
+            self.assertEqual(argv[1:], ["term-attach", "desk", inner])       # survives kitty's session parsing
+            shared.settings.get = lambda k, d=None: False
+            self.assertEqual(shared.command("desk", inner), inner)            # sharing off: unchanged
+        finally:
+            shared.settings.get, shared.shutil.which = get, which
+
+    def test_tmux_conf(self):
+        conf = (ROOT / "data/tmux/aiws.conf").read_text()
+        for line in ("set -g status off", "set -g prefix None", "set -g window-size latest", "client-focus-in"):
+            self.assertIn(line, conf)
+
+
 class AgentThemes(unittest.TestCase):
     def setUp(self):
         self.fake = FakeSettings()

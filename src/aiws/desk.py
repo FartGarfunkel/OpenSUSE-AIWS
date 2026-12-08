@@ -99,7 +99,8 @@ def shell_command() -> str:
     if settings.get("desktop.desk_shell", "shell") == "agent" and settings.get("agents.default"):
         return f"sh -c 'aiws banner; aiws agent run; exec {login} -l'"
     # AIWS_GREETING: fish redraws the greeting if the desk is resized before you type (aiws.fish)
-    return f"sh -c 'aiws banner; AIWS_GREETING=1 exec {login} -l'"
+    from . import shared        # the same shell on both desktops (aiws session)
+    return shared.command("desk", f"sh -c 'aiws banner; AIWS_GREETING=1 exec {login} -l'")
 
 
 def write_session() -> Path:

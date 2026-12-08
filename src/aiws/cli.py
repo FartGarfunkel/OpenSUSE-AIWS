@@ -321,6 +321,11 @@ def cmd_console(_a) -> int:
     if desktop.current() == "hyprland" and _hypr_console_toggle():
         return 0
     argv = agents.command_line(None)
+    from . import shared
+    if shared.enabled():          # the same console (and running agent) on both desktops
+        import shlex
+        login = os.environ.get("SHELL") or "/bin/bash"
+        argv = shlex.split(shared.command("console", f"{shlex.join(argv)}; exec {shlex.quote(login)} -l"))
     return desktop.open_terminal(argv, cwd=agents._start_dir(), title="AIWS Console", app_id="aiws-console")
 
 
@@ -685,6 +690,10 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--stop", action="store_true", help=argparse.SUPPRESS)
     sub("welcome", lambda a: __import__("aiws.welcome", fromlist=["main"]).main(),
         "the welcome tour (keys, agent sign-in, local AI, AI Hands)")
+    s = sub("term-attach", lambda a: __import__("aiws.shared", fromlist=["attach"]).attach(a.name, a.command),
+            "(internal) show a terminal shared live between the two desktops")
+    s.add_argument("name")
+    s.add_argument("command")
     s = sub("session", lambda a: __import__("aiws.session", fromlist=["main"]).main(a.rest),
             "switch desktop: KDE Plasma <-> AIWS Hyprland (Omarchy style): status | switch [plasma|hyprland]")
     s.add_argument("rest", nargs=argparse.REMAINDER)

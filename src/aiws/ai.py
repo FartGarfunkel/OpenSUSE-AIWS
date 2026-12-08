@@ -92,12 +92,25 @@ def strip_ansi(s: str) -> str:
     return re.sub(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)", "", s)
 
 
+def _tmux_text(lines: int) -> str:
+    """Inside a shared terminal (tmux, aiws session): what this pane shows, with history."""
+    if not os.environ.get("TMUX") or not shutil.which("tmux"):
+        return ""
+    r = subprocess.run(["tmux", "capture-pane", "-p", "-J", "-S", f"-{lines}"], capture_output=True, text=True)
+    return r.stdout.rstrip() if r.returncode == 0 else ""
+
+
 def screen_text(match: str | None = None) -> str:
+    if os.environ.get("TMUX"):
+        return strip_ansi(_tmux_text(1000))
     return strip_ansi(kitty.get_text(extent="all", match=match)) if kitty.available() else ""
 
 
 def last_output(match: str | None = None) -> str:
-    """Output of the last command with output (kitty shell integration marks)."""
+    """Output of the last command with output (kitty shell integration marks; in a
+    shared terminal, the end of the screen)."""
+    if os.environ.get("TMUX"):
+        return strip_ansi(_tmux_text(120))
     if not kitty.available():
         return ""
     return strip_ansi(kitty.get_text(extent="last_non_empty_output", match=match))

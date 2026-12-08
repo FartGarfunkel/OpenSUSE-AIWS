@@ -27,8 +27,10 @@ tar -C "$REPO" --exclude=__pycache__ -cf - bin src data system packaging | "$H/v
   rm -f /etc/systemd/system/aiws-desktop2@.service
   install -Dm0644 $d/system/systemd/aiws-desktop2@.service /usr/lib/systemd/system/aiws-desktop2@.service
   install -Dm0644 $d/system/polkit/45-aiws-session.rules /usr/share/polkit-1/rules.d/45-aiws-session.rules
-  mkdir -p /usr/share/aiws/hypr && rm -rf /usr/share/aiws/hypr/default /usr/share/aiws/hypr/user &&
-    cp -a $d/data/hypr/default $d/data/hypr/user $d/data/hypr/LICENSE.omarchy /usr/share/aiws/hypr/
+  # changed files only, each swapped in atomically: a running Hyprland reloads its
+  # config on every change and must never see a half-copied tree
+  mkdir -p /usr/share/aiws/hypr && rsync -rlc --delay-updates $d/data/hypr/default $d/data/hypr/user \
+    $d/data/hypr/LICENSE.omarchy /usr/share/aiws/hypr/
   install -Dm0644 $d/data/icons/aiws.svg /usr/share/icons/hicolor/scalable/apps/aiws.svg
   for n in 16 22 24 32 48 64 128 256 512; do
     install -Dm0644 $d/data/icons/aiws-terminal/$n.png /usr/share/icons/hicolor/${n}x${n}/apps/aiws-terminal.png

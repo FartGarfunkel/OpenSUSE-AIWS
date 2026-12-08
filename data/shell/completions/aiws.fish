@@ -119,6 +119,7 @@ complete -c aiws -n __fish_use_subcommand -a dictate -d 'push-to-talk dictation,
 complete -c aiws -n '__aiws_is 1 dictate' -l cancel -d 'stop listening, type nothing'
 complete -c aiws -n '__aiws_is 1 dictate' -l model -d 'download the speech model now'
 complete -c aiws -n __fish_use_subcommand -a welcome -d 'the welcome tour (keys, agent sign-in, local AI, AI Hands)'
+complete -c aiws -n __fish_use_subcommand -a term-attach -d '(internal) show a terminal shared live between the two desktops'
 complete -c aiws -n __fish_use_subcommand -a session -d 'switch desktop: KDE Plasma <-> AIWS Hyprland (Omarchy style): status | switch [plasma|hyprland]'
 complete -c aiws -n __fish_use_subcommand -a backup -d 'home folder backups (off by default): on PATH | off | now | status | list | restore'
 complete -c aiws -n __fish_use_subcommand -a wallet -d 'KDE wallet without a password in passwordless mode: status | ensure'

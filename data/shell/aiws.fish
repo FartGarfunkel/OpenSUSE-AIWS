@@ -198,3 +198,16 @@ if set -q AIWS_GREETING; and status is-interactive
         functions -e __aiws_greeting_resize __aiws_greeting_done
     end
 end
+
+# Shared terminals (the Desktop Shell / agent console on both desktops, aiws session):
+# apps you start here open on the desktop you are typing on.
+if set -q TMUX; and string match -q -- '*/aiws,*' $TMUX; and status is-interactive
+    function __aiws_shared_env --on-event fish_preexec
+        set -l f $XDG_RUNTIME_DIR/aiws-shared/current
+        test -r $f; or return
+        while read -l line
+            set -l kv (string split -m1 = -- $line)
+            test (count $kv) -eq 2; and set -gx $kv[1] $kv[2]
+        end <$f
+    end
+end
