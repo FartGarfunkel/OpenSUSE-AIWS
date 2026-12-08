@@ -36,8 +36,9 @@ def _run(cmd: list[str], timeout: int = 10) -> tuple[int, str]:
         return 1, ""
 
 
-def firewall_open() -> bool | None:
-    """True/False for firewalld's runtime config; None when firewalld is not running (nothing blocks)."""
+def firewall_open() -> bool | str | None:
+    """True/False for firewalld's runtime config; None when firewalld is not running (nothing
+    blocks); "unknown" when it runs but will not tell this login (e.g. over SSH)."""
     if not shutil.which("firewall-cmd"):
         return None
     rc, out = _run(["firewall-cmd", "--state"])
@@ -47,7 +48,7 @@ def firewall_open() -> bool | None:
     # --list-services (polkit allows reading); if it cannot, report unknown
     rc, out = _run(["firewall-cmd", "--list-services"])
     if rc != 0:
-        return None
+        return "unknown"
     return "kdeconnect" in out.split()
 
 
@@ -101,7 +102,7 @@ def _print_status(st: dict) -> None:
         fw = st["firewall_open"]
         print("KDE Connect")
         print("  firewall: " + {True: "open for KDE Connect", False: "BLOCKED: run  aiws phone firewall",
-                                None: "not blocking"}[fw])
+                                None: "not blocking", "unknown": "cannot check from here (run it on the desktop)"}[fw])
         if not st["devices"]:
             print("  no phone seen yet: install KDE Connect on the phone (Play Store / F-Droid), same Wi-Fi,"
                   " then pair from the phone or from System Settings > KDE Connect")

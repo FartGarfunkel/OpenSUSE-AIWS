@@ -38,7 +38,8 @@ DRIVER_LOG = Path("/var/log/aiws/gpu-driver.log")
 NVIDIA_REPO_PKG = "openSUSE-repos-Tumbleweed-NVIDIA"
 NVIDIA_REPO_ALIAS = "repo-non-free"
 PCI = Path("/sys/bus/pci/devices")
-VENDOR = {"0x10de": "nvidia", "0x1002": "amd", "0x8086": "intel"}
+VENDOR = {"0x10de": "nvidia", "0x1002": "amd", "0x8086": "intel", "0x1af4": "virtio", "0x1234": "qemu",
+          "0x15ad": "vmware", "0x80ee": "virtualbox"}
 
 
 # ---- what is in this PC -----------------------------------------------------------------
@@ -121,7 +122,7 @@ def session_file() -> str | None:
 def status() -> dict:
     gpus = display_gpus()
     import grp
-    try:     # this login's groups: a group added since takes effect at the next login
+    try:     # this session's groups: a group added since takes effect after a restart (the user manager keeps the old ones)
         groups = {grp.getgrgid(g).gr_name for g in os.getgroups()}
     except (KeyError, OSError):
         groups = set()
@@ -171,7 +172,7 @@ def _print_status(st: dict) -> None:
     line(st["steam"], "Steam (Proton runs Windows games: Steam > Settings > Compatibility)")
     line(st["game_mode"] and st["os_session_select"], "Steam Game Mode (SteamOS-style session): aiws game mode")
     line(st["gamemode"], "GameMode (CPU/GPU boost while a game runs)"
-         + ("" if st["gamemode_group"] else "; takes full effect after the next login"))
+         + ("" if st["gamemode_group"] else "; takes full effect after the next restart"))
     line(st["mangohud"], "MangoHud (FPS overlay: Steam launch option `mangohud %command%`)")
     line(st["gamescope"], "gamescope (upscaling, frame limits, HDR)")
     line(st["ntsync"], "NTSYNC (faster Windows games under Proton/Wine)")

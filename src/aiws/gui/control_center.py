@@ -3661,7 +3661,7 @@ class GamingPage(Page):
             ("Game Mode", "ready" if st.get("game_mode") and st.get("os_session_select") else "not installed",
              "ok" if st.get("game_mode") else "warn"),
             ("GameMode boost", "ready" if st.get("gamemode_group") else
-             ("after the next login" if st.get("gamemode") else "not installed"),
+             ("after the next restart" if st.get("gamemode") else "not installed"),
              "ok" if st.get("gamemode_group") else "info"),
             ("MangoHud", "installed" if st.get("mangohud") else "not installed", "ok" if st.get("mangohud") else "muted"),
             ("NTSYNC", "on" if st.get("ntsync") else "off", "ok" if st.get("ntsync") else "muted"),
