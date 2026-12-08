@@ -1,0 +1,37 @@
+# Weekly: is there an Omarchy release AIWS has not caught up with? If so, open (or
+# refresh) one issue listing every key binding that changed and the release notes.
+# The port is done by hand (Omarchy is Arch-only), then published to the AIWS
+# repository so every install gets it with `aiws update`.
+name: Omarchy watch
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare with Omarchy's newest release
+        id: watch
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 packaging/omarchy-watch.py --report report.md --github-output "$GITHUB_OUTPUT"
+      - name: Open or refresh the porting issue
+        if: steps.watch.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          LATEST: ${{ steps.watch.outputs.latest }}
+        run: |
+          title="Omarchy ${LATEST}: changes to bring over"
+          gh label create omarchy --color 73BA25 --description "Omarchy upstream changes" --force >/dev/null
+          n=$(gh issue list --state open --label omarchy --json number,title \
+                -q ".[] | select(.title == \"$title\") | .number" | head -1)
+          if [ -n "$n" ]; then
+            gh issue edit "$n" --body-file report.md
+          else
+            gh issue create --title "$title" --label omarchy --body-file report.md
+          fi
