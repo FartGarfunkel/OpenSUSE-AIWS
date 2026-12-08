@@ -21,10 +21,28 @@ function role(w) {
     return ROLES[String(w.resourceClass || "")];
 }
 
+// Several monitors: the desk lives on the main one, the screen with the taskbar
+// (Plasma puts its panel on the primary display), whatever screen its windows
+// opened on; the other screens stay free space. kwinrc [Script-aiws-desk]
+// output=<name> (e.g. DP-1) picks a monitor instead.
+function deskOutput(w) {
+    const screens = workspace.screens || [];
+    const name = String(readConfig("output", "") || "");
+    if (name) {
+        for (let i = 0; i < screens.length; i++) {
+            if (String(screens[i].name) === name) return screens[i];
+        }
+    }
+    const docks = workspace.windowList().filter(function (x) { return x.dock && x.output; });
+    // the taskbar: the widest panel (a top bar sits on the same screen anyway)
+    docks.sort(function (a, b) { return b.frameGeometry.width - a.frameGeometry.width; });
+    return docks.length ? docks[0].output : w.output;
+}
+
 function place(w) {
     const r = w ? role(w) : undefined;
     if (!r) return;
-    const a = workspace.clientArea(KWin.PlacementArea, w.output, workspace.currentDesktop);
+    const a = workspace.clientArea(KWin.PlacementArea, deskOutput(w), workspace.currentDesktop);
     const gap = Number(readConfig("gap", 12));
     const ratio = Math.min(0.85, Math.max(0.55, Number(readConfig("shellRatio", 0.77))));
     const split = Math.round(a.width * ratio);
