@@ -395,7 +395,7 @@ def tiling_available() -> bool:
 
 
 def tiling_enabled() -> bool:
-    want = settings.get("keys.tiling", "auto")
+    want = settings.get("keys.tiling", "off")   # openSUSE window behaviour unless asked
     return want not in (False, "off", "kwin") and tiling_available()
 
 
@@ -548,7 +548,7 @@ def configure_kwin(tiling: bool) -> list[str]:
         _kwrite("kwinrc", g, "monocleMaximize", "false")
         done.append("auto-tiling (Krohnkite)")
     else:
-        done.append("KWin built-in tiling (Meta+T editor, Meta+Shift+arrows quick tile)")
+        done.append("normal openSUSE window moving (auto-tiling off; Meta+T tile editor, Meta+arrows quick tile)")
     # Desktops: live through KWin when it is running, kwinrc otherwise.
     count = _qdbus("org.kde.KWin", "/VirtualDesktopManager", "org.kde.KWin.VirtualDesktopManager.count")
     if count and count.isdigit():

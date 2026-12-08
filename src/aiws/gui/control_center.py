@@ -2958,6 +2958,12 @@ class AppearancePage(Page):
             lambda _i: save_setting("desktop.desk_frame", self.frame_combo.currentData(), win))
         col.addWidget(setting_row("Window frame",
                                   "How the desk's panes are edged. Applies when the desk restarts.", self.frame_combo))
+        col.addWidget(sep())
+        self.sw_tiling = ToggleSwitch(str(cfg.get("keys.tiling", "off")) not in ("off", "False", "false", "kwin"))
+        self.sw_tiling.toggled.connect(self._tiling_toggled)
+        col.addWidget(setting_row("Auto-tiling windows",
+                                  "Hyprland-style: windows snap into a grid as they open and move. Off = the normal "
+                                  "openSUSE way of moving windows (default).", self.sw_tiling))
         row.addLayout(col, 3)
         sc = QVBoxLayout()
         sc.setSpacing(10)
@@ -3190,6 +3196,22 @@ class AppearancePage(Page):
             self.desk_note.setText(f"Failed: {e}")
 
         self.win.runner.run(self._desk_work("restart"), done=done, error=err)
+
+    # -- tiling
+    def _tiling_toggled(self, on: bool) -> None:
+        self.sw_tiling.setEnabled(False)
+        save_setting("keys.tiling", "auto" if on else "off", self.win)
+
+        def work():
+            from .. import keys
+            return keys.apply(with_hotkeys=False, quiet=True)
+
+        def done(_r) -> None:
+            self.sw_tiling.setEnabled(True)
+            self.win.toast("Auto-tiling " + ("on" if on else "off: normal window moving"))
+
+        self.win.runner.run(work, done=done,
+                            error=lambda e: (self.sw_tiling.setEnabled(True), self.win.error("Could not switch tiling", e)))
 
     # -- glass
     def _glass_toggled(self, on: bool) -> None:

@@ -51,7 +51,7 @@
     "desk_gap": 12,
     "desk_frame": "bezel",
     "desk_opacity": 1.0,
-    "desk_hide_icons": true,
+    "desk_hide_icons": false,
     "hide_opensuse_welcome": true
   },
   "theme": {
@@ -66,7 +66,7 @@
   },
   "keys": {
     "omarchy": true,
-    "tiling": "auto",
+    "tiling": "off",
     "console": "auto",
     "console_height": 60,
     "desktops": 4,

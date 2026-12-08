@@ -101,8 +101,8 @@ def frame_style() -> str:
 def _kitty(cls: str, title: str, *args: str, font: float | None = None) -> None:
     from . import theme
     ui = theme.palette()["ui"]
-    from . import glass
-    opacity = glass.terminal_opacity_or(float(settings.get("desktop.desk_opacity", 1.0)))
+    # solid on purpose (also with Glass on): it is the desktop, nothing shows through
+    opacity = float(settings.get("desktop.desk_opacity", 1.0))
     opts = ["-o", f"background_opacity={opacity}", "-o", f"background_blur={32 if opacity < 1 else 0}",
             "-o", "confirm_os_window_close=0", "-o", "window_padding_width=6"]
     frame = frame_style()
@@ -171,11 +171,13 @@ STARTER_ICONS = ("Home.desktop", "trash.desktop")   # openSUSE's default desktop
 
 
 def tidy_desktop() -> None:
-    """The desk sits on the desktop layer and is translucent, so openSUSE's
-    starter shortcuts would show through it. Move them (never delete) to
-    ~/.local/share/aiws/desktop-icons; `aiws desk off` puts them back. Also keep
+    """The desk is the (solid) desktop of virtual desktop 1 only; desktops 2-4 show
+    the normal desktop, so openSUSE's starter icons stay (desktop.desk_hide_icons
+    moves them, never deletes, to ~/.local/share/aiws/desktop-icons). Also keep
     the openSUSE Welcome window from covering the desk at every login."""
-    if settings.get("desktop.desk_hide_icons", True):
+    if not settings.get("desktop.desk_hide_icons", False):
+        restore_desktop_icons()
+    else:
         desk_dir = paths.USER_HOME / "Desktop"
         keep = paths.SHARE / "desktop-icons"
         for name in STARTER_ICONS:

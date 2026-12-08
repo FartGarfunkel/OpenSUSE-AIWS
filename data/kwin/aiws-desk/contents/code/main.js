@@ -6,7 +6,8 @@
 //   aiws-hud-gpu         right column, middle (~24%)
 //   aiws-hud-mem         right column, bottom (rest)
 //   aiws-hud             legacy single HUD column (whole right column)
-// Tunables (kwinrc [Script-aiws-desk]): shellRatio (0.55-0.85), gap (px).
+// Tunables (kwinrc [Script-aiws-desk]): shellRatio (0.55-0.85), gap (px),
+// desktop (which virtual desktop the desk lives on, default 1), frame.
 
 const ROLES = {
     "aiws-desktop-shell": "shell",
@@ -33,12 +34,19 @@ function place(w) {
     const cpuH = Math.round(colH * 0.26);
     const gpuH = Math.round(colH * 0.24);
 
+    // The desk IS the desktop of virtual desktop 1 ("AIWS Workstation"): always
+    // beneath every app, not a taskbar / Alt+Tab entry, absent from desktops 2-4
+    // (those show the normal desktop with its icons).
     w.keepBelow = true;
+    w.keepAbove = false;
     w.noBorder = String(readConfig("frame", "bezel")) !== "titlebar";
-    w.onAllDesktops = true;
     w.skipPager = true;
-    w.skipSwitcher = r !== "shell";
-    w.skipTaskbar = r !== "shell";      // the shell stays in the taskbar so it can be raised
+    w.skipSwitcher = true;
+    w.skipTaskbar = true;
+    const home = workspace.desktops[Math.max(0, Number(readConfig("desktop", 1)) - 1)] || workspace.desktops[0];
+    if (w.onAllDesktops || w.desktops.length !== 1 || w.desktops[0] !== home) {
+        w.desktops = [home];
+    }
 
     let g;
     if (r === "shell") {
