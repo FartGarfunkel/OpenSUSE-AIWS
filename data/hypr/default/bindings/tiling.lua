@@ -37,19 +37,11 @@ bind("SUPER + O", "Pop window out (float & pin)", function()
   end
 end)
 
--- Cycle the tiling layout (Omarchy's workspace-layout toggle, session-wide here).
-local layouts = { "dwindle", "master", "scrolling" }
-bind("SUPER + L", "Cycle tiling layout", function()
-  local current = hl.get_config("general.layout")
-  local next_layout = layouts[1]
-  for i, name in ipairs(layouts) do
-    if name == current then
-      next_layout = layouts[(i % #layouts) + 1]
-    end
-  end
-  hl.config({ general = { layout = next_layout } })
-  hl.exec_cmd(aiws.notify("Layout: " .. next_layout))
-end)
+-- Cycle the focused workspace's layout: tiling -> floating -> scrolling (Omarchy 4.6's
+-- workspace modes, workspace-modes.lua). Floating: every window gets a title bar.
+bind("SUPER + L", "Cycle workspace layout (tiling, floating, scrolling)", function() aiws.workspace_layout("next") end)
+bind("SUPER + ALT + L", "Cycle workspace layout back", function() aiws.workspace_layout("back") end)
+bind("XF86Display", "Cycle workspace layout", function() aiws.workspace_layout("next") end)
 
 bind("SUPER + LEFT", "Focus on left window", hl.dsp.focus({ direction = "l" }))
 bind("SUPER + RIGHT", "Focus on right window", hl.dsp.focus({ direction = "r" }))
@@ -69,8 +61,8 @@ bind("SUPER + SHIFT + code:49", "Move window to the agent console",
   hl.dsp.window.move({ workspace = "special:qconsole", follow = false }))
 bind("SUPER + S", "Toggle scratchpad", hl.dsp.workspace.toggle_special("scratchpad"))
 bind("SUPER + ALT + S", "Move window to scratchpad", hl.dsp.window.move({ workspace = "special:scratchpad", follow = false }))
-bind("SUPER + M", "Minimize window", hl.dsp.window.move({ workspace = "special:minimized", follow = false }))
-bind("SUPER + SHIFT + M", "Show minimized windows", hl.dsp.workspace.toggle_special("minimized"))
+bind("SUPER + M", "Minimize window", function() aiws.minimize() end)
+bind("SUPER + SHIFT + M", "Bring back a minimized window", aiws.launch("aiws-hypr minimized"))
 
 bind("SUPER + TAB", "Next workspace", hl.dsp.focus({ workspace = "m+1" }))
 bind("SUPER + SHIFT + TAB", "Previous workspace", hl.dsp.focus({ workspace = "m-1" }))

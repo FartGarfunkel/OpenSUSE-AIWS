@@ -204,7 +204,7 @@ cmd_menu() {
   case ${1:-root} in
     root)
       choice=$(printf '%s\n' "Default agent" "Agent console" "Monitor" "Local models" "Control Center" \
-        "AIWS Desk" "Update everything" "Apps" "Capture" "Clipboard" "Keybindings" "Re-apply AIWS theme" \
+        "AIWS Desk" "Update everything" "Apps" "Workspace layout" "Capture" "Clipboard" "Keybindings" "Re-apply AIWS theme" \
         "Toggle idle lock" "System" | pick "AIWS ❯")
       case $choice in
         "Default agent") launch aiws agent --window ;;
@@ -215,6 +215,7 @@ cmd_menu() {
         "AIWS Desk") launch aiws desk start ;;
         "Update everything") launch aiws update --window ;;
         "Apps") cmd_launcher ;;
+        "Workspace layout") cmd_menu layout ;;
         "Capture") cmd_menu capture ;;
         "Clipboard") cmd_clipboard ;;
         "Keybindings") cmd_keybindings ;;
@@ -231,6 +232,17 @@ cmd_menu() {
         "Log out") if [[ ${AIWS_UWSM:-} == 1 ]] && have uwsm; then uwsm stop; else hyprctl dispatch 'hl.dsp.exit()'; fi ;;
         "Restart") systemctl reboot ;;
         "Shut down") systemctl poweroff ;;
+      esac ;;
+    layout)
+      choice=$(printf '%s\n' "This workspace: tiling" "This workspace: floating (title bars)" "This workspace: scrolling" \
+        "Every workspace: tiling" "Every workspace: floating" "Every workspace: scrolling" | pick "Layout ❯")
+      case $choice in
+        "This workspace: tiling") cmd_layout dwindle ;;
+        "This workspace: floating"*) cmd_layout floating ;;
+        "This workspace: scrolling") cmd_layout scrolling ;;
+        "Every workspace: tiling") cmd_layout default dwindle ;;
+        "Every workspace: floating") cmd_layout default floating ;;
+        "Every workspace: scrolling") cmd_layout default scrolling ;;
       esac ;;
     capture)
       choice=$(printf '%s\n' "Screenshot: region (annotate)" "Screenshot: whole screen" "Color picker" | pick "Capture ❯")
@@ -384,6 +396,59 @@ cmd_calculator() {
   terminal python3 -q
 }
 
+# Workspace layouts (data/hypr/default/workspace-modes.lua does the work, in Hyprland):
+#   aiws-hypr layout [next|back|tiling|floating|scrolling]   the focused workspace (Super + L)
+#   aiws-hypr layout default tiling|floating|scrolling       every workspace without its own
+cmd_layout() {
+  local t=${1:-next} m=${2:-}
+  [[ $t == tiling ]] && t=dwindle
+  [[ $m == tiling ]] && m=dwindle
+  if [[ $t == default ]]; then
+    [[ $m =~ ^(dwindle|floating|scrolling)$ ]] || { echo "usage: aiws-hypr layout default tiling|floating|scrolling" >&2; return 2; }
+    hyprctl eval "aiws.workspace_layout_default(\"$m\")" >/dev/null
+    return
+  fi
+  [[ $t =~ ^(next|back|dwindle|floating|scrolling)$ ]] || {
+    echo "usage: aiws-hypr layout [next|back|tiling|floating|scrolling] | layout default MODE" >&2; return 2; }
+  hyprctl eval "aiws.workspace_layout(\"$t\")" >/dev/null
+}
+
+# Minimized windows (the title bar's −, Super + M) wait on special:minimized; this brings
+# one back to the workspace it came from (Super + Shift + M, the bar's counter). With
+# --count: the bar's counter (JSON for Waybar's custom/minimized).
+cmd_minimized() {
+  local list n choice addr
+  list=$(hyprctl clients -j 2>/dev/null | python3 -c '
+import json, sys
+for c in json.load(sys.stdin):
+    if (c.get("workspace") or {}).get("name") == "special:minimized":
+        t = " ".join((c.get("title") or "").split())[:70]
+        print(c["address"] + "\t" + (c.get("class") or "?") + "  " + t)
+' 2>/dev/null)
+  n=$(grep -c . <<<"$list")
+  if [[ ${1:-} == --count ]]; then
+    if (( n > 0 )); then
+      printf '{"text":"− %d","tooltip":"%d minimized: click to bring one back (Super + Shift + M)","class":"minimized"}\n' "$n" "$n"
+    else
+      printf '{"text":"","class":"empty"}\n'
+    fi
+    return
+  fi
+  if (( n == 0 )); then
+    notify "No minimized windows" "The − on a title bar (or Super + M) minimizes one"
+    return
+  fi
+  if (( n == 1 )); then
+    addr=$(cut -f1 <<<"$list")
+  else
+    pkill -u "$UID" -x fuzzel && return 0
+    choice=$(cut -f2- <<<"$list" | pick "Minimized ❯")
+    [[ -n $choice ]] || return 0
+    addr=$(awk -F'\t' -v c="$choice" '$2 == c { print $1; exit }' <<<"$list")
+  fi
+  [[ $addr =~ ^0x[0-9a-f]+$ ]] && hyprctl eval "aiws.restore_minimized(\"$addr\")" >/dev/null
+}
+
 cmd_notify() {
   case ${1:-time} in
     time) notify "$(date +'%A %H:%M  ·  %d %B %Y  ·  Week %V')" ;;
@@ -417,5 +482,7 @@ case $sub in
   network) cmd_network ;;
   calculator) cmd_calculator ;;
   notify) cmd_notify "$@" ;;
+  layout) cmd_layout "$@" ;;
+  minimized) cmd_minimized "$@" ;;
   *) sed -n '2,/^set -u/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 2 ;;
 esac

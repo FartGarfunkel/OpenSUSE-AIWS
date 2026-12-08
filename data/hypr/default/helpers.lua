@@ -58,8 +58,14 @@ function aiws.rebind(keys, description, dispatcher, options)
   return aiws.bind(keys, description, dispatcher, options)
 end
 
+-- Apps with float rules of their own (recorded by aiws.window): floating workspaces
+-- (workspace-modes.lua) leave them at their own size. Reset at every config load.
+aiws.floating_apps = { class = {}, title = {}, tags = {}, tagged = {} }
+aiws.floating_apps_changed = nil
+
 -- aiws.window("kitty", { tag = "+terminal" }) or aiws.window({ title = "..." }, { float = true })
 function aiws.window(match, rules)
+  local floating_changed = false
   rules.match = rules.match or {}
   if type(match) == "string" then
     rules.match.class = match
@@ -68,7 +74,34 @@ function aiws.window(match, rules)
       rules.match[key] = value
     end
   end
-  return hl.window_rule(rules)
+  if rules.float == true then
+    -- a rule floating a tag alone floats everything with that tag
+    if type(rules.match.tag) == "string" and rules.match.class == nil and rules.match.title == nil then
+      aiws.floating_apps.tags[rules.match.tag] = true
+      floating_changed = true
+    end
+    for _, key in ipairs({ "class", "title" }) do
+      if type(rules.match[key]) == "string" then
+        table.insert(aiws.floating_apps[key], rules.match[key])
+        floating_changed = true
+      end
+    end
+  end
+  if type(rules.tag) == "string" and rules.tag:sub(1, 1) == "+" then
+    local tag = rules.tag:sub(2)
+    aiws.floating_apps.tagged[tag] = aiws.floating_apps.tagged[tag] or {}
+    for _, key in ipairs({ "class", "title" }) do
+      if type(rules.match[key]) == "string" then
+        table.insert(aiws.floating_apps.tagged[tag], { key = key, pattern = rules.match[key] })
+        floating_changed = true
+      end
+    end
+  end
+  local r = hl.window_rule(rules)
+  if floating_changed and aiws.floating_apps_changed then
+    aiws.floating_apps_changed()
+  end
+  return r
 end
 
 -- Opt a window in to the standard active/inactive transparency.

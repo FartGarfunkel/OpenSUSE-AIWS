@@ -28,3 +28,7 @@ require("default.bindings.aiws")
 aiws.require_optional("hypr.aiws.theme")
 aiws.require_optional("hypr.aiws.desk")
 aiws.desk.apply()
+
+-- Workspace layouts (Super + L; floating workspaces with title bars), once the desk
+-- settings are known: the saved ones come back at every login and reload.
+require("default.workspace-modes").load()

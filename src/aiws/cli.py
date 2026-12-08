@@ -540,6 +540,11 @@ def _login_tasks() -> None:
         from . import theme
         theme._terminal_icons()
         theme.apply_agents(theme.palette())
+        if desktop.current() == "hyprland":
+            # new Waybar pieces reach your own copy of its config (each once)
+            if theme._waybar_session_button() | theme._waybar_minimized():
+                subprocess.call(["pkill", "-SIGUSR2", "-u", str(os.getuid()), "-x", "waybar"],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except Exception as e:  # noqa: BLE001
         util.warn(f"theme: {e}")
     from . import apps

@@ -1,4 +1,4 @@
--- Title bars on floating windows, with minimize / maximize / close buttons; drag the
+-- Title bars on floating windows, with minimize / tile / maximize / close buttons; drag the
 -- bar to move the window, double-click to maximize. Like Omarchy 4.6, whose bars come
 -- from its own hyprbars fork (omarchy-hyprland-titlebars): tiled windows stay bare
 -- (tiling takes the bar away, Super + T floats a window and brings it back).
@@ -53,12 +53,19 @@ if hl.plugin and hl.plugin.hyprbars then
   hl.window_rule({ match = { class = "^(aiws-desktop-shell|aiws-hud|aiws-console|xwaylandvideobridge)$" }, ["hyprbars:no_bar"] = true })
   hl.window_rule({ match = { title = "(Picture.?in.?[Pp]icture)" }, ["hyprbars:no_bar"] = true })
 
-  -- Right to left: close, maximize, minimize (Super + Shift + M shows minimized windows).
+  -- Browsers draw their own tab strip with window buttons: a second header would stack on it.
+  hl.window_rule({ match = { class = "((google-)?[cC]hrom(e|ium)|[bB]rave-(browser|origin)|[mM]icrosoft-edge|Vivaldi-stable|vivaldi-stable|helium)" },
+    ["hyprbars:no_bar"] = true })
+
+  -- Right to left, as in Omarchy 4.6: close, tile, maximize, minimize. Tiling takes the
+  -- bar away (Super + T floats the window again); minimized windows come back with
+  -- Super + Shift + M or the bar's counter (workspace-modes.lua).
   for _, b in ipairs({
     { icon = "×", action = "hyprctl dispatch 'hl.dsp.window.close()'" },
+    { icon = "◫", action = "hyprctl dispatch 'hl.dsp.window.float({ action = \"off\" })'" },
     { icon = "□", action = "hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = \"maximized\", action = \"toggle\" })'" },
-    { icon = "−", action = "hyprctl dispatch 'hl.dsp.window.move({ workspace = \"special:minimized\", follow = false })'" },
+    { icon = "−", action = "hyprctl eval 'aiws.minimize()'" },
   }) do
-    hl.plugin.hyprbars.add_button({ bg_color = "rgba(00000000)", fg_color = TEXT, size = 16, icon = b.icon, action = b.action })
+    hl.plugin.hyprbars.add_button({ bg_color = "rgba(00000000)", fg_color = TEXT, size = 18, icon = b.icon, action = b.action })
   end
 end

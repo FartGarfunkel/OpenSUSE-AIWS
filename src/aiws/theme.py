@@ -690,6 +690,33 @@ def hyprland_session_files(p: dict) -> dict[str, str]:
     }
 
 
+def _waybar_minimized() -> bool:
+    """Once, into your own waybar copy: the minimized-windows counter after the
+    workspaces (floating workspaces' − button; it stands in for Omarchy's dock)."""
+    cfg, css = HYPR_AIWS / "waybar" / "config.jsonc", HYPR_AIWS / "waybar" / "style.css"
+    try:
+        text = cfg.read_text(encoding="utf-8")
+    except OSError:
+        return False
+    if '"custom/minimized"' in text or settings.get("theme.waybar_minimized_added"):
+        return False
+    new = re.sub(r'("hyprland/workspaces")(\s*[,\]])', r'\1, "custom/minimized"\2', text, count=1)
+    block = ('  "custom/minimized": {\n    "exec": "aiws-hypr minimized --count",\n    "return-type": "json",\n'
+             '    "interval": "once",\n    "signal": 9,\n    "on-click": "aiws-hypr minimized"\n  },\n')
+    new, n = re.subn(r'(\n  "custom/aiws": \{)', "\n" + block.rstrip("\n").replace("\\", "\\\\") + r"\1", new, count=1)
+    if new == text or n != 1:
+        return False
+    cfg.write_text(new, encoding="utf-8")
+    try:
+        c = css.read_text(encoding="utf-8")
+        if "#custom-minimized" not in c:
+            css.write_text(c + "\n#custom-minimized {\n  margin-left: 8px;\n  padding: 0 6px;\n}\n", encoding="utf-8")
+    except OSError:
+        pass
+    settings.set("theme.waybar_minimized_added", True)
+    return True
+
+
 def _waybar_session_button() -> bool:
     """Your waybar config is your own copy (seeded once, never overwritten): add the
     Switch Desktop button after the AIWS module once, if the AIWS module is still there."""
@@ -736,6 +763,8 @@ def apply_hyprland(p: dict, wp: Path | None) -> list[str]:
         _ensure_line(main, f"pcall(dofile, {json.dumps(str(HYPR_AIWS / 'theme.lua'))})  -- AIWS Geeko colours")
     if _waybar_session_button():
         done.append("waybar: Switch Desktop button next to AIWS")
+    if _waybar_minimized():
+        done.append("waybar: minimized-windows counter")
     if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):  # live session: reload what reads these files
         for cmd in (["hyprctl", "reload"], ["makoctl", "reload"], ["pkill", "-SIGUSR2", "-x", "waybar"]):
             if shutil.which(cmd[0]):

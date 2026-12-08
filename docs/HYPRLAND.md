@@ -83,8 +83,9 @@ remember it as your last session.
 | `Super+1..0`, `Super+Shift+1..0` | switch workspace / move window there |
 | `Super+arrows`, `Super+Shift+arrows` | focus / swap windows |
 | `Super+T` / `Super+F` / `Super+O` | float / fullscreen / pop out (float + pin) |
-| `Super+J` / `Super+L` / `Super+G` | toggle split / cycle layout / group |
-| `Super+S` / `Super+M` | scratchpad / minimise |
+| `Super+J` / `Super+G` | toggle split / group |
+| `Super+L` / `Super+Alt+L` | this workspace's layout: tiling → floating → scrolling (and back) |
+| `Super+S` / `Super+M` / `Super+Shift+M` | scratchpad / minimise / bring a minimised window back |
 | `Super+C` / `Super+V` / `Super+X` / `Super+A` / `Super+Ctrl+V` | universal copy / paste / cut / select all (Ctrl+Shift+C/V in terminals) / clipboard history |
 | `Print` / `Shift+Print` / `Super+Print` | region screenshot (swappy) / whole screen / colour picker |
 | `Super+Escape` / `Super+Ctrl+L` | system menu / lock |
@@ -176,8 +177,14 @@ metadata to 48 more packages on the medium (106 in total), with no new unresolve
 * No on-screen display for volume or brightness (swayosd isn't packaged), so mako
   progress notifications stand in. No emoji picker, screen recording, night light or
   Omarchy's theme/background menus.
-* `Super+L` cycles the tiling layout session-wide (Omarchy did it per workspace).
-  Workspace 1 always uses the desk layout while the desk is enabled.
+* Floating workspaces (Omarchy 4.6, `Super+L`): every window floats with a title bar
+  (minimise, tile, maximise, close; drag the bar to move, double-click to maximise),
+  new windows open centred and stepped. The bars are Tumbleweed's stock hyprbars, not
+  Omarchy's fork: no app icons or drawn button shapes, no resizing from the top edge.
+  There is no dock: minimised windows show as a `− N` counter next to the workspaces
+  (click it, or `Super+Shift+M`). Layouts are saved per workspace in
+  `~/.local/state/aiws/workspace-layouts/`; `aiws-hypr layout default floating` makes
+  every workspace float. Workspace 1 keeps the desk layout while the desk is enabled.
 * Ollama models in the waybar module come from `aiws desktop waybar`, a Python call every
   10 s.
 
