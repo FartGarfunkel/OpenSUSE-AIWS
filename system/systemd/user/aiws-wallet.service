@@ -1,0 +1,15 @@
+[Unit]
+Description=AIWS: KDE wallet without a password (passwordless mode, never a wallet popup)
+# before anything in the Plasma session can ask the wallet for a secret
+Before=plasma-kwallet-pam.service plasma-kded6.service plasma-plasmashell.service plasma-ksmserver.service
+After=dbus.socket
+PartOf=graphical-session.target
+ConditionPathExists=/usr/bin/ksecretd
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/aiws wallet ensure
+TimeoutStartSec=30
+
+[Install]
+WantedBy=graphical-session-pre.target

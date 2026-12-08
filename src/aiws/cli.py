@@ -622,6 +622,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--model", action="store_true", help="download the speech model now")
     s.add_argument("--start", action="store_true", help=argparse.SUPPRESS)
     s.add_argument("--stop", action="store_true", help=argparse.SUPPRESS)
+    s = sub("wallet", lambda a: __import__("aiws.wallet", fromlist=["main"]).main(a.rest),
+            "KDE wallet without a password in passwordless mode: status | ensure")
+    s.add_argument("rest", nargs=argparse.REMAINDER)
     s = sub("files", lambda a: __import__("aiws.look", fromlist=["files_main"]).files_main(a.action, a.files),
             "Dolphin's Ask AI menu: summarize|explain|agent FILE...")
     s.add_argument("action", choices=["summarize", "explain", "agent"])

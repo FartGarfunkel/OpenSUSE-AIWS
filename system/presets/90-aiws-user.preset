@@ -1,3 +1,4 @@
 enable aiws-core-notify.service
 enable aiws-agents-update.timer
 enable aiws-update-check.timer
+enable aiws-wallet.service

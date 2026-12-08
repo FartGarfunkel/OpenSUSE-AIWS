@@ -118,6 +118,7 @@ complete -c aiws -n '__aiws_is 1 look' -l ocr -d 'only copy the text of the area
 complete -c aiws -n __fish_use_subcommand -a dictate -d 'push-to-talk dictation, offline: press, speak, press again (Meta+Shift+D)'
 complete -c aiws -n '__aiws_is 1 dictate' -l cancel -d 'stop listening, type nothing'
 complete -c aiws -n '__aiws_is 1 dictate' -l model -d 'download the speech model now'
+complete -c aiws -n __fish_use_subcommand -a wallet -d 'KDE wallet without a password in passwordless mode: status | ensure'
 complete -c aiws -n __fish_use_subcommand -a files -d 'Dolphin\'s Ask AI menu: summarize|explain|agent FILE...'
 complete -c aiws -n '__aiws_is 1 files' -a 'summarize explain agent'
 complete -c aiws -n __fish_use_subcommand -a perf -d 'AI Performance mode: on|off|toggle|status [--json]'
