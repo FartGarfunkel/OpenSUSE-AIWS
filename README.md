@@ -34,6 +34,8 @@ rebuilt for openSUSE: no Arch, no pacman, and no lock-in to one desktop.
 | **Default apps, one managed set** | Vivaldi (default browser), Zen, Zed, VS Code, Claude Desktop (beta), Grok Bot and Grok Build, Blender, Godot, Krita, GIMP, Inkscape, Kdenlive, OBS, Audacity, Wave Terminal, ArtCraft Launcher, Alpaca, Blockbench, Discover, Myrlyn, YaST Software, Flathub, Gear Lever, Podman, Distrobox. Open-source apps come on the ISO; vendor apps install from the vendor's signed repo on first boot. `aiws apps list`. See [docs/APPS.md](docs/APPS.md) |
 | **Safe by default** | Btrfs + snapper snapshots before every package change. Boot an older snapshot from the boot menu if anything breaks |
 | **AIWS Hyprland session** | Whatever desktop you install, the login screen also offers **AIWS Hyprland**: Omarchy's Hyprland desktop (Super-key bindings, waybar, mako, hyprlock) on Tumbleweed packages, with the AIWS hotkeys, the Desk on workspace 1, Geeko colours and an agent/models/passwordless waybar module. Your desktop stays the default. See [docs/HYPRLAND.md](docs/HYPRLAND.md) |
+| **Omarchy, the rest of it** | Omarchy 4.x's own apps, built for openSUSE: **Files** (Folio), Media Viewer, Plain, Omawrite, Signed, Hype, Omacalc, Omacut, Monologue, Omasnap, plus Fantasi and Flowtunes with Omarchy's local-model engine. Omarchy's **24 colour themes** (`aiws theme pick`, Super+Ctrl+Shift+Space) for both desktops and those apps. On AIWS Hyprland: **floating workspaces** (Super+L: windows with minimize/maximize/close title bars, dragged with the mouse), Omarchy's **screensaver**, **Game Vibes**, and optionally **Omarchy's own shell** (its bar, menu, dock and notifications; Control Center > Desktop). Plasma keeps its own default apps |
+| **Desktops in one compact row** | The Plasma taskbar shows the four desktops as small boxes, dots or numbers (Omarchy-style) instead of the big pager; right-click > Configure, or the Control Center |
 | **AIWS Shell: kitty + fish with Wave's best ideas** | fish is the default shell. **Alt+A** asks AI about the line or fixes the last failed command, **Alt+Shift+A** turns English into a command. In kitty: **Ctrl+Shift+A** AI chat split, **Ctrl+Shift+E** view any path on screen, **Ctrl+Shift+W** workspaces, **Ctrl+Shift+S** SSH connections. `aiws ai`, `aiws view`, `aiws ws`, `aiws ssh`. See [docs/SHELL.md](docs/SHELL.md) |
 
 ## Install
@@ -80,6 +82,8 @@ openSUSE Tumbleweed (unchanged: kernel, desktop, zypper, snapper)
     ├── aiws-tui ──────────────── Textual monitor + model manager
     ├── aiws-control-center ───── PySide6 settings app
     ├── aiws-hyprland ─────────── "AIWS Hyprland" login session (Omarchy's Hyprland, ported)
+    ├── aiws-omarchy ──────────── Omarchy's shell, Game Vibes, its scripts (pinned release, AIWS stand-ins)
+    ├── aiws-omarchy-apps ─────── Omarchy's apps (omarchy-* RPMs built from omacom/*, packaging/omarchy-apps)
     ├── /usr/libexec/aiws/aiws-privileged ── the ONLY root code, a whitelist of actions
     ├── /usr/lib/zypp/plugins/commit/aiws ── zypper/YaST/Discover hook → agent updates
     ├── systemd user timers ───── daily agent updates, update notifications
@@ -97,7 +101,11 @@ AI agent features inspired by [Omarchy](https://github.com/omacom/omarchy) by DH
 contributors (MIT). The AIWS Hyprland session's configs (Hyprland key bindings, look and
 window rules, waybar, mako, hyprlock, hypridle) are adapted from Omarchy, MIT License,
 Copyright (c) David Heinemeier Hansson; the notice is kept in
-[data/hypr/LICENSE.omarchy](data/hypr/LICENSE.omarchy). Built on [openSUSE Tumbleweed](https://get.opensuse.org/tumbleweed/)
+[data/hypr/LICENSE.omarchy](data/hypr/LICENSE.omarchy). Omarchy's shell, Game Vibes and
+colour themes, and its apps (github.com/omacom: Folio, Omaview, Plain, Omawrite, Signed, Hype,
+Omacalc, Omacut, Monologue, Omasnap, Fantasi, Flowtunes, omarchy-local-ai, and the screensaver by
+Tobi Lütke) are shipped as their authors published them, MIT License, with AIWS's stand-ins
+for Arch-only commands kept apart in data/omarchy-overrides. Built on [openSUSE Tumbleweed](https://get.opensuse.org/tumbleweed/)
 and its [Agama](https://github.com/agama-project/agama) installer. Local inference by
 [Ollama](https://ollama.com) and [Strata](https://github.com/Niko1221/Strata).
 

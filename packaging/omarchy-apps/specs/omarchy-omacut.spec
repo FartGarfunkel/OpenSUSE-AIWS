@@ -12,6 +12,8 @@ Summary:        Omacut: trim and cut videos
 License:        MIT
 URL:            https://github.com/omacom/omacut
 Source0:        https://github.com/omacom/omacut/archive/refs/tags/v%{version}.tar.gz#/omacut-%{version}.tar.gz
+# (no -debuginfo/-debugsource packages: nothing in AIWS uses them)
+%global debug_package %{nil}
 BuildRequires:  binutils
 BuildRequires:  cmake >= 3.21
 BuildRequires:  gcc-c++

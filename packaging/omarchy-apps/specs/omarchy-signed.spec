@@ -12,6 +12,8 @@ Summary:        Signed: sign PDFs, add text and dates
 License:        MIT
 URL:            https://github.com/omacom/signed
 Source0:        https://github.com/omacom/signed/archive/refs/tags/v%{version}.tar.gz#/signed-%{version}.tar.gz
+# (no -debuginfo/-debugsource packages: nothing in AIWS uses them)
+%global debug_package %{nil}
 BuildRequires:  binutils
 BuildRequires:  cmake >= 3.21
 BuildRequires:  gcc-c++

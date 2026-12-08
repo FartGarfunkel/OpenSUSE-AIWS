@@ -12,6 +12,7 @@ Summary:        Omarchy's screensaver: animated text on every display (Wayland)
 License:        MIT
 URL:            https://github.com/omacom/omarchy-screensaver
 Source0:        https://github.com/omacom/omarchy-screensaver/archive/refs/tags/v%{version}.tar.gz#/omarchy-screensaver-%{version}.tar.gz
+%global debug_package %{nil}
 BuildRequires:  cargo
 BuildRequires:  pkgconfig
 BuildRequires:  rust

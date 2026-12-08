@@ -169,6 +169,29 @@ metadata to 48 more packages on the medium (106 in total), with no new unresolve
   password modes.
 * **RPMs:** built with `rpmbuild -bb` (see packaging/README.md).
 
+## Omarchy's own pieces
+
+* **Apps** (`aiws-omarchy-apps`): Files, Media Viewer, Plain, Omawrite, Signed, Hype, Omacalc,
+  Omacut, Monologue, Omasnap, built for openSUSE (`packaging/omarchy-apps/specgen.py`, built in the
+  VM by `vm/build-omarchy-apps.sh`, Qt's public API only so Qt updates never break them). On this
+  desktop they are the defaults (`~/.config/hyprland-mimeapps.list`): Super+Shift+F Files,
+  Super+Shift+Q Omacalc, Super+Shift+W Omawrite, Print Omasnap, Super+Ctrl+Print copies the text
+  in a region. Plasma keeps Dolphin, Gwenview and Kate. They follow the AIWS theme live
+  (`~/.local/state/omarchy/current/theme/colors.toml`).
+* **Themes**: AIWS Geeko plus Omarchy's 24 (`aiws theme list|set|pick`, Super+Ctrl+Shift+Space or
+  Super+Ctrl+T); title bars, bar, borders, notifications, lock screen and the apps follow.
+* **Floating workspaces** (Super+L), see Known limitations for what differs from Omarchy's.
+* **Screensaver**: Omarchy's, with "openSUSE AIWS", after 2.5 minutes idle (`aiws-hypr screensaver
+  toggle` for plain dimming instead; your own text in `~/.config/aiws/screensaver.txt`).
+* **Game Vibes** (menu entry): Omarchy's games and studio, where your default agent (Claude Code,
+  Codex or OpenCode) makes a game.
+* **Omarchy's shell** (`aiws-omarchy`, Control Center > Desktop or `aiws-hypr shell omarchy`):
+  Omarchy 4.x's own bar, menu (Super+Space), dock (with minimized windows) and notifications, on
+  Tumbleweed's Quickshell build (`noctalia-qs`, which openSUSE rebuilds with Qt). AIWS keeps the
+  idle/lock part (never a password prompt in passwordless mode), and falls back to Waybar if the
+  shell does not start. Its menu's install, boot, kernel and snapshot entries use openSUSE's tools
+  (zypper, snapper, the boot menu) through AIWS's stand-ins (`data/omarchy-overrides`).
+
 ## Known limitations
 
 * Not yet run on real hardware or in a VM session. Runtime behaviour (uwsm hand-over,

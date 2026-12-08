@@ -12,6 +12,8 @@ Summary:        Omawrite: Omarchy's Markdown writing app
 License:        MIT
 URL:            https://github.com/omacom/omawrite
 Source0:        https://github.com/omacom/omawrite/archive/refs/tags/v%{version}.tar.gz#/omawrite-%{version}.tar.gz
+# (no -debuginfo/-debugsource packages: nothing in AIWS uses them)
+%global debug_package %{nil}
 BuildRequires:  binutils
 BuildRequires:  cmake >= 3.21
 BuildRequires:  gcc-c++

@@ -12,6 +12,8 @@ Summary:        Flowtunes: endless music in a genre, from a local AI music model
 License:        MIT
 URL:            https://github.com/omacom/flowtunes
 Source0:        https://github.com/omacom/flowtunes/archive/refs/tags/v%{version}.tar.gz#/flowtunes-%{version}.tar.gz
+# (no -debuginfo/-debugsource packages: nothing in AIWS uses them)
+%global debug_package %{nil}
 BuildRequires:  binutils
 BuildRequires:  cmake >= 3.21
 BuildRequires:  gcc-c++

@@ -12,6 +12,8 @@ Summary:        Media Viewer: Omarchy's picture viewer and video/music player
 License:        MIT
 URL:            https://github.com/omacom/omaview
 Source0:        https://github.com/omacom/omaview/archive/refs/tags/v%{version}.tar.gz#/omaview-%{version}.tar.gz
+# (no -debuginfo/-debugsource packages: nothing in AIWS uses them)
+%global debug_package %{nil}
 BuildRequires:  binutils
 BuildRequires:  cmake >= 3.21
 BuildRequires:  gcc-c++

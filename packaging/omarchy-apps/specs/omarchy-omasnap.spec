@@ -12,6 +12,8 @@ Summary:        Omasnap: screenshots with annotation and text recognition (Hyprl
 License:        MIT
 URL:            https://github.com/omacom/omasnap
 Source0:        https://github.com/omacom/omasnap/archive/refs/tags/v%{version}.tar.gz#/omasnap-%{version}.tar.gz
+# (no -debuginfo/-debugsource packages: nothing in AIWS uses them)
+%global debug_package %{nil}
 BuildRequires:  binutils
 BuildRequires:  cmake >= 3.21
 BuildRequires:  gcc-c++

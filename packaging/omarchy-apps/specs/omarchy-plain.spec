@@ -12,6 +12,8 @@ Summary:        Plain: Omarchy's text editor for config files
 License:        MIT
 URL:            https://github.com/omacom/plain
 Source0:        https://github.com/omacom/plain/archive/refs/tags/v%{version}.tar.gz#/plain-%{version}.tar.gz
+# (no -debuginfo/-debugsource packages: nothing in AIWS uses them)
+%global debug_package %{nil}
 BuildRequires:  binutils
 BuildRequires:  cmake >= 3.21
 BuildRequires:  gcc-c++
