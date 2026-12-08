@@ -10,7 +10,7 @@
     <Directory>aiws-artcraft.directory</Directory>
     <Include>
       <Filename>ai.storyteller.artcraft-launcher.desktop</Filename>
-      <Filename>ai.storyteller.artcraft.desktop</Filename>
+      <Filename>ArtCraft.desktop</Filename>
       <Filename>ai.storyteller.photocraft.desktop</Filename>
       <Filename>ai.storyteller.vectorcraft.desktop</Filename>
       <Filename>ai.storyteller.filmcraft.desktop</Filename>

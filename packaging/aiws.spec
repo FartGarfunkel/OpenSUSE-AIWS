@@ -52,6 +52,8 @@ Recommends:     poppler-tools
 Requires:       zram-generator
 Requires:       snapper
 Requires:       power-profiles-daemon
+# vendor RPMs (the Craft suite) name dependencies the Fedora way
+Requires:       %{name}-compat-fedora = %{version}
 %{?systemd_ordering}
 
 %description
@@ -61,6 +63,22 @@ desktop: one command (aiws) to install, update and launch coding agents
 shared agent instructions and skills, a local model catalog matched to the
 hardware (Ollama, GGUF, Strata), an optional passwordless account mode, and
 AI updates that ride along with every zypper transaction.
+
+%package compat-fedora
+Summary:        Fedora package names for vendor RPMs installed by AIWS
+Provides:       libxkbcommon = 1.0
+Requires:       libxkbcommon0
+Requires:       libxkbcommon-x11-0
+Provides:       vulkan-loader = 1.0
+Requires:       libvulkan1
+Provides:       libglvnd-egl = 1.0
+Requires:       libglvnd
+
+%description compat-fedora
+Vendor RPMs built on Fedora (the ArtCraft "Craft" suite, among others) require
+packages by Fedora names such as libxkbcommon or vulkan-loader. openSUSE ships
+the same libraries as libxkbcommon0 and libvulkan1. This package contains no
+files: it only maps those names, so zypper can install such RPMs.
 
 %package tui
 Summary:        Terminal monitor and model manager for AIWS
@@ -413,6 +431,8 @@ fi
 %{_datadir}/fish/vendor_conf.d/aiws.fish
 %dir %{_datadir}/fish/vendor_completions.d
 %{_datadir}/fish/vendor_completions.d/aiws.fish
+
+%files compat-fedora
 
 %files tui
 %{_prefix}/lib/aiws/src/aiws/tui
