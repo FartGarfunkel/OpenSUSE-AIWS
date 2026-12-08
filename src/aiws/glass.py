@@ -112,12 +112,40 @@ def _write(file: str, group: list[str], key: str, value: str | None) -> None:
         subprocess.call(args + ["--key", key, value])
 
 
+DECO_GROUP = ["org.kde.kdecoration2"]
+DECO_KEYS = ("library", "theme", "BorderSize", "BorderSizeAuto")
+
+
+def tint() -> str:
+    """Glass colour (Win7's "colour" setting): theme.glass_color, default the AIWS teal-green."""
+    c = str(settings.get("theme.glass_color", "") or "")
+    return c if re.fullmatch(r"#[0-9a-fA-F]{6}", c) else "#1f5c4a"
+
+
+def frame_alpha() -> float:
+    """Frame glass opacity: Win7's "colour intensity". Lower = clearer glass."""
+    return min(0.85, max(0.15, float(settings.get("theme.glass_frame_alpha", 0.30) or 0.30)))
+
+
+def install_frames() -> str | None:
+    """Write the AIWS Glass Aurorae theme (window frames) for this user; returns the
+    decoration library to use, or None when Aurorae is not installed."""
+    libs = ("org.kde.kwin.aurorae.v2", "org.kde.kwin.aurorae")
+    found = [lib for lib in libs if any(Path(d, "qt6/plugins/org.kde.kdecoration3", lib + ".so").exists()
+                                        for d in ("/usr/lib64", "/usr/lib"))]
+    if not found:
+        return None
+    from . import aero
+    aero.write_theme(paths.USER_HOME / ".local" / "share" / "aurorae" / "themes", tint(), frame_alpha())
+    return found[0]
+
+
 # (file, group, key, glass value)
 KDE_KEYS = [
     ("kwinrc", ["Plugins"], "blurEnabled", "true"),
     ("kwinrc", ["Plugins"], "contrastEnabled", "true"),
-    ("kwinrc", ["Effect-blur"], "BlurStrength", "10"),
-    ("kwinrc", ["Effect-blur"], "NoiseStrength", "3"),
+    ("kwinrc", ["Effect-blur"], "BlurStrength", "3"),     # gentle, like Aero: shapes stay recognisable
+    ("kwinrc", ["Effect-blur"], "NoiseStrength", "0"),
     ("breezerc", ["Style"], "MenuOpacity", "72"),
 ]
 
@@ -166,8 +194,22 @@ def apply_kde(on: bool) -> list[str]:
     if on:
         if not saved:   # record what was there before the first switch-on
             saved = {"keys": {f"{f}|{'/'.join(g)}|{k}": _read(f, g, k) for f, g, k, _ in KDE_KEYS},
-                     "panels": _panels(None)}
+                     "panels": _panels(None),
+                     "deco": {k: _read("kwinrc", DECO_GROUP, k) for k in DECO_KEYS}}
             settings.set("theme.glass_saved", saved)
+        if "deco" not in saved:   # glass turned on by an older AIWS: record the frames now
+            cur = {k: _read("kwinrc", DECO_GROUP, k) for k in DECO_KEYS}
+            if cur.get("theme") != "__aurorae__svg__AIWSGlass":
+                saved["deco"] = cur
+                settings.set("theme.glass_saved", saved)
+        lib = install_frames()
+        if lib:
+            _write("kwinrc", DECO_GROUP, "library", lib)
+            _write("kwinrc", DECO_GROUP, "theme", "__aurorae__svg__AIWSGlass")
+            # Aurorae caps borders by the user's border size: Large = Aero's thick glass frame
+            _write("kwinrc", DECO_GROUP, "BorderSize", "Large")
+            _write("kwinrc", DECO_GROUP, "BorderSizeAuto", "false")
+            done.append("glass window frames (frosted, glossy, AIWS Glass)")
         base = _find_scheme(_base_scheme())
         if base and shutil.which("plasma-apply-colorscheme"):
             d = SCHEME_DIRS[0]
@@ -191,6 +233,10 @@ def apply_kde(on: bool) -> list[str]:
             _write(f, g, k, keys.get(f"{f}|{'/'.join(g)}|{k}"))
         if saved.get("panels"):
             _panels(saved["panels"])
+        if "deco" in saved:
+            for k in DECO_KEYS:   # a key that was unset before is removed again
+                _write("kwinrc", DECO_GROUP, k, saved["deco"].get(k))
+            done.append("window frames as before")
         done.append("menus, blur and taskbar as before")
         settings.set("theme.glass_saved", {})
     _kwin_reconfigure()
