@@ -90,7 +90,7 @@ class GameModeSwitch(unittest.TestCase):
         m = re.search(r"session-next\)(.*?);;", self.helper, re.S)
         self.assertIn("gamescope-session-steam.desktop", m.group(1))
         self.assertIn("gpu-driver)", self.helper)
-        self.assertIn("|gpu-driver\"", self.helper)
+        self.assertIn("|gpu-driver", self.helper)
 
     def test_session_name_matches_package(self):
         self.assertEqual(gaming.GAME_SESSION, "gamescope-session-steam.desktop")

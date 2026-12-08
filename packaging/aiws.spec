@@ -311,6 +311,8 @@ Requires:       %{name}-control-center
 Requires:       %{name}-tui
 # The extra "AIWS Hyprland" login session, whatever desktop was chosen.
 Recommends:     %{name}-hyprland
+# Your phone on the desktop: notifications (reply to RCS chats too), SMS, files, clipboard
+Recommends:     (kdeconnect-kde if (plasma6-workspace or hyprland))
 # Ready to play, SteamOS style (Steam, Game Mode, Proton, GameMode, MangoHud, drivers)
 Recommends:     %{name}-gaming
 # AI desktop control for every agent (MCP): screen, input, apps, browser
@@ -425,6 +427,7 @@ install -Dm0644 system/systemd/aiws-gpu-driver.service %{buildroot}%{_unitdir}/a
 # aiws-gaming: Steam's Switch to Desktop, SteamOS's kernel settings, the Game Mode launcher
 install -Dm0755 data/gaming/os-session-select %{buildroot}%{_prefix}/lib/os-session-select
 install -Dm0644 data/gaming/90-aiws-gaming.conf %{buildroot}%{_prefix}/lib/sysctl.d/90-aiws-gaming.conf
+install -Dm0644 data/phone/aiws-messages.desktop %{buildroot}%{_datadir}/applications/aiws-messages.desktop
 install -Dm0644 data/gaming/aiws-game-mode.desktop %{buildroot}%{_datadir}/applications/aiws-game-mode.desktop
 install -Dm0644 system/tmpfiles/aiws.conf %{buildroot}%{_tmpfilesdir}/aiws.conf
 install -Dm0644 system/polkit/org.opensuse.aiws.policy %{buildroot}%{_datadir}/polkit-1/actions/org.opensuse.aiws.policy
@@ -490,6 +493,10 @@ fi
 if [ "$1" = 1 ] && [ -x %{_bindir}/fish ]; then
   useradd -D -s %{_bindir}/fish >/dev/null 2>&1 || :
 fi
+
+%triggerin -- kdeconnect-kde
+# KDE Connect only finds the phone through its ports; openSUSE's firewall blocks them
+%{_libexecdir}/aiws/aiws-privileged kdeconnect-firewall >/dev/null 2>&1 || :
 
 %preun
 %service_del_preun aiws-better-blur.service aiws-firstboot.service aiws-apps-firstboot.service aiws-gpu-driver.service aiws-core.service aiws-core-boot.service aiws-core-boot-ok.service

@@ -744,6 +744,10 @@ def main(argv: list[str] | None = None) -> int:
             "gaming, SteamOS style: status | mode (Steam Game Mode) | desktop | driver (NVIDIA)", "gaming")
     s.add_argument("--json", action="store_true", help="status as JSON")
     s.add_argument("rest", nargs=argparse.REMAINDER)
+    s = sub("phone", lambda a: __import__("aiws.phone", fromlist=["main"]).main(a.rest + (["--json"] if a.json else [])),
+            "your phone: status (KDE Connect) | messages (Google Messages, RCS) | firewall")
+    s.add_argument("--json", action="store_true", help="status as JSON")
+    s.add_argument("rest", nargs=argparse.REMAINDER)
     s = sub("backup", lambda a: __import__("aiws.backup", fromlist=["main"]).main(a.rest),
             "home folder backups (off by default): on PATH | off | now | status | list | restore")
     s.add_argument("rest", nargs=argparse.REMAINDER)

@@ -49,7 +49,9 @@ class WindowIcons(unittest.TestCase):
         return ids | {"aiws", "aiws-monitor", "aiws-models"}
 
     def test_every_window_has_an_entry(self):
-        have = {p.stem for p in (ROOT / "data/applications").glob("*.desktop")}
+        # data/phone and data/gaming: entries with system icons (internet-chat, steam)
+        have = {p.stem for d in ("data/applications", "data/phone", "data/gaming")
+                for p in (ROOT / d).glob("*.desktop")}
         missing = sorted(self.app_ids() - have)
         self.assertEqual(missing, [], "windows that would show the generic 'W' icon")
 

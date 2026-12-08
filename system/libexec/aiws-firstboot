@@ -45,6 +45,8 @@ done < <(getent passwd | sort -t: -k3 -n)
 if [[ $PASSWORDLESS == yes && $AUTOLOGIN == yes && -n $first ]]; then
   "$HELPER" autologin-enable "$first" || true
 fi
+# KDE Connect: the firewall lets the phone in (openSUSE blocks its ports by default)
+[[ -x /usr/bin/kdeconnect-cli ]] && { "$HELPER" kdeconnect-firewall || true; }
 # The installer registers the ISO's AIWS add-on as a media repo (cd:/, hd:/).
 # Disable it so later `zypper dup` never asks for the USB stick/DVD again.
 for alias in $(zypper -n --no-refresh lr -u 2>/dev/null | awk -F'|' '$NF ~ /(cd|dvd|hd|iso):\// {gsub(/ /,"",$2); print $2}'); do

@@ -537,6 +537,15 @@ PY
   session-relogin-off)  # after the switch: logging out shows the login screen again
     [[ -f /etc/sddm.conf.d/50-aiws-session.conf ]] && sed -i '/^Relogin=/d' /etc/sddm.conf.d/50-aiws-session.conf
     ;;
+  kdeconnect-firewall)  # KDE Connect finds and talks to the phone on ports 1714-1764 (firewalld's kdeconnect service)
+    [[ -f /usr/lib/firewalld/services/kdeconnect.xml ]] || die "firewalld has no kdeconnect service here"
+    if firewall-cmd --state >/dev/null 2>&1; then
+      firewall-cmd -q --permanent --add-service=kdeconnect && firewall-cmd -q --add-service=kdeconnect
+    elif command -v firewall-offline-cmd >/dev/null; then    # installer / package scripts: no daemon yet
+      firewall-offline-cmd -q --add-service=kdeconnect >/dev/null
+    fi
+    echo "firewall: KDE Connect allowed"
+    ;;
   gpu-driver)  # NVIDIA: install NVIDIA's driver from openSUSE's NVIDIA repository (src/aiws/gaming.py)
     exec /usr/bin/aiws game driver
     ;;
@@ -578,6 +587,6 @@ PY
     echo "login screen: $dst.$ext"
     ;;
   *)
-    die "unknown action '$action'. Actions: nopass-enable|nopass-disable|autologin-enable|autologin-disable|status|set-shell|ollama-install|ollama-enable|pkg-install|system-update|repo-add|repo-remove|pkg-remove|pkg-install-local|flatpak-install|flatpak-remove|claude-desktop-install|claude-desktop-remove|hands-input-enable|hands-input-disable|login-wallpaper|perf-mode|better-blur|set-password|trust-key|session-next|session-relogin-off|session-activate|desktop2-start|hyprbars|gpu-driver"
+    die "unknown action '$action'. Actions: nopass-enable|nopass-disable|autologin-enable|autologin-disable|status|set-shell|ollama-install|ollama-enable|pkg-install|system-update|repo-add|repo-remove|pkg-remove|pkg-install-local|flatpak-install|flatpak-remove|claude-desktop-install|claude-desktop-remove|hands-input-enable|hands-input-disable|login-wallpaper|perf-mode|better-blur|set-password|trust-key|session-next|session-relogin-off|session-activate|desktop2-start|hyprbars|gpu-driver|kdeconnect-firewall"
     ;;
 esac
