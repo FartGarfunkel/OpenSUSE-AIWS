@@ -226,7 +226,8 @@ BINDINGS: list[Bind] = [
 AIWS_LABELS = {"hotkey_console": "Agent console (drop-down)", "hotkey_agent": "Default agent in a window",
                "hotkey_control": "AIWS Control Center", "hotkey_monitor": "Activity monitor",
                "hotkey_models": "Local models", "hotkey_look": "Ask AI about a screen area",
-               "hotkey_ocr": "Copy text from a screen area (OCR)"}
+               "hotkey_ocr": "Copy text from a screen area (OCR)",
+               "hotkey_dictate": "Dictation: press, speak, press again"}
 
 # Krohnkite registers ~40 shortcuts with i3-ish defaults (Meta+Return = set master,
 # Meta+F = float, Meta+K/J/H/L ...) that fight Omarchy's. Only the ones in

@@ -615,6 +615,13 @@ def main(argv: list[str] | None = None) -> int:
             "ask AI about a screen area (--ocr: copy its text) [IMAGE]")
     s.add_argument("--ocr", action="store_true", help="only copy the text of the area to the clipboard")
     s.add_argument("image", nargs="*", help="an image file instead of selecting an area")
+    s = sub("dictate", lambda a: __import__("aiws.dictate", fromlist=["main"]).main(
+        [x for x, on in (("--cancel", a.cancel), ("--model", a.model), ("--start", a.start), ("--stop", a.stop)) if on]),
+            "push-to-talk dictation, offline: press, speak, press again (Meta+Shift+D)")
+    s.add_argument("--cancel", action="store_true", help="stop listening, type nothing")
+    s.add_argument("--model", action="store_true", help="download the speech model now")
+    s.add_argument("--start", action="store_true", help=argparse.SUPPRESS)
+    s.add_argument("--stop", action="store_true", help=argparse.SUPPRESS)
     s = sub("files", lambda a: __import__("aiws.look", fromlist=["files_main"]).files_main(a.action, a.files),
             "Dolphin's Ask AI menu: summarize|explain|agent FILE...")
     s.add_argument("action", choices=["summarize", "explain", "agent"])

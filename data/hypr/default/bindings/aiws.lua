@@ -12,6 +12,7 @@ if aiws.require_optional("hypr.aiws.hotkeys") == nil then
   aiws.rebind("SUPER + CTRL + X", "AIWS: Control Center", "aiws control")
   aiws.rebind("SUPER + SHIFT + A", "AIWS: Ask AI about a screen area", "aiws look")
   aiws.rebind("SUPER + SHIFT + O", "AIWS: Copy text from a screen area", "aiws look --ocr")
+  aiws.rebind("SUPER + SHIFT + D", "AIWS: Dictation", "aiws dictate")
 end
 
 -- Bring the AIWS Desk (Desktop Shell + HUD on workspace 1) back.

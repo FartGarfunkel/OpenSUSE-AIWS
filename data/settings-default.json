@@ -44,6 +44,7 @@
     "hotkey_control": "Meta+Ctrl+X",
     "hotkey_look": "Meta+Shift+A",
     "hotkey_ocr": "Meta+Shift+O",
+    "hotkey_dictate": "Meta+Shift+D",
     "hotkey_hands_stop": "Meta+Ctrl+Escape",
     "desk": true,
     "desk_shell": "shell",
@@ -86,6 +87,11 @@
     "agent": "",
     "context_chars": 12000,
     "timeout": 300
+  },
+  "dictation": {
+    "model": "base.en",
+    "language": "en",
+    "max_seconds": 120
   },
   "look": {
     "ocr_languages": "eng"

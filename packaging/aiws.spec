@@ -47,6 +47,9 @@ Recommends:     kitty
 Recommends:     tesseract-ocr
 Recommends:     tesseract-ocr-traineddata-eng
 Recommends:     spectacle
+# aiws dictate: offline speech-to-text (AIWS add-on repo) + PipeWire recorder
+Recommends:     aiws-whisper-cpp
+Recommends:     pipewire-tools
 # frosted windows for AIWS Glass (off until Glass is switched on)
 Recommends:     kwin6-effect-better-blur-dx
 Recommends:     jetbrains-mono-fonts
