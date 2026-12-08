@@ -167,8 +167,12 @@ def add(m):
         return m.group(0).replace(pats, pats + " aiws")
     return m.group(0)
 x = re.sub(r"<id>(\w+)</id>(?:(?!</system_role>).)*?<default_patterns>([^<]*)</default_patterns>", add, x, flags=re.S)
+# KDE Plasma is the AIWS default: openSUSE marks its first role <no_default> (nothing
+# preselected, the user must pick); without it the installer preselects KDE Plasma
+x, nd = re.subn(r"(<id>kde</id>(?:(?!</system_role>).)*?)\s*<no_default[^>]*>true</no_default>", r"\1", x, flags=re.S)
 open(f, "w").write(x)
-print(f"  control.xml: aiws added to {n} desktop roles")
+print(f"  control.xml: aiws added to {n} desktop roles" + ("; KDE Plasma preselected" if nd else
+      "; warning: could not preselect KDE Plasma (control.xml changed)"))
 PY
 sed -i "s/menuentry 'Installation'/menuentry 'Install OpenSUSE AIWS (Tumbleweed $SNAP)'/" "$OV/EFI/BOOT/grub.cfg"
 sed -i '/^label linux/{n;s/menu label .*/menu label ^Install OpenSUSE AIWS/}' "$OV/boot/x86_64/loader/isolinux.cfg"
