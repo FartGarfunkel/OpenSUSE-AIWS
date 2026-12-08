@@ -89,7 +89,7 @@ def _need_npm() -> str:
     npm = shutil.which("npm")
     if not npm:
         util.say("npm is missing; installing Node.js")
-        util.as_root(["zypper", "-n", "install", "--no-recommends", "nodejs-default", "npm-default"])
+        util.privileged("pkg-install", "nodejs-default", "npm-default", check=False)
         npm = shutil.which("npm") or util.die("npm still not found")
     return npm
 

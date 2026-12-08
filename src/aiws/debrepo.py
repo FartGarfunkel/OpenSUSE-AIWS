@@ -705,6 +705,8 @@ def _zypper(pkgs: list[str], *, required: bool) -> None:
         return
     print("installing dependencies: " + " ".join(pkgs), flush=True)
     rc = subprocess.call(["zypper", "-n", "--quiet", "install", "--no-recommends", *pkgs])
+    if rc in (102, 106):      # done; a reboot is suggested / an unreachable repository was skipped
+        rc = 0
     if rc != 0 and required:
         raise VerifyError(f"zypper could not install the dependencies ({rc})")
 

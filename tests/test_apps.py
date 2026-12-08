@@ -538,6 +538,14 @@ class Privileged(unittest.TestCase):
             self.assertTrue(base.startswith("https://") and key.startswith("https://"), line)
             self.assertRegex(fpr, r"^[0-9A-F]{40}$")
 
+    def test_local_rpms(self):
+        # GitHub-release RPMs: locked against Tumbleweed's weakremover list; repo apps never
+        r = subprocess.run(["bash", "-c", f'AIWS_HOME="$1"; {self.block}\ncatalog_local_rpms', "x", str(ROOT)],
+                           capture_output=True, text=True)
+        names = set(r.stdout.split())
+        self.assertTrue({"waveterm", "artcraft-launcher", "cadcraft", "photocraft"} <= names, names)
+        self.assertFalse(names & {"code", "vivaldi-stable", "cursor", "blender", "glibc"}, names)
+
     def test_catalog_membership(self):
         self.assertTrue(self.check("catalog_has rpm waveterm"))
         self.assertTrue(self.check("catalog_has rpm photocraft"))      # Craft suite option

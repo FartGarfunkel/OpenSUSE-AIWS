@@ -32,6 +32,12 @@ BUILD_DEPS=(cmake gcc-c++ rpm-build kf6-extra-cmake-modules kwin6-devel libepoxy
   "cmake(KF6Service)" "cmake(KF6WindowSystem)" "cmake(Qt6Core)" "cmake(Qt6DBus)" "cmake(Qt6Quick)"
   "cmake(Qt6Svg)" "cmake(Qt6UiTools)" "cmake(Qt6Widgets)" "cmake(Qt6Xml)")
 
+zyp() {  # zypper, where 106 (done, but a repository was unreachable) and 102 (done, reboot suggested) are success
+  local rc=0
+  zypper "$@" || rc=$?
+  case $rc in 102|106) return 0 ;; esac
+  return $rc
+}
 log() { printf '%s %s\n' "$(date '+%F %T')" "$*" | tee -a "$LOG" >&2; }
 die() { log "error: $*"; exit 1; }
 [[ $EUID -eq 0 ]] || { echo "aiws-better-blur: must run as root" >&2; exit 1; }
@@ -71,7 +77,7 @@ rebuild() {
     log "could not read the latest upstream release; using $ver"; }
   log "rebuilding Better Blur DX $ver for $want"
   # build dependencies (kept installed, so the next rebuild is quick); zypper waits for its lock
-  ZYPP_LOCK_TIMEOUT=600 zypper -n --quiet install --no-recommends "${BUILD_DEPS[@]}" >>"$LOG" 2>&1 ||
+  ZYPP_LOCK_TIMEOUT=600 zyp -n --quiet install --no-recommends "${BUILD_DEPS[@]}" >>"$LOG" 2>&1 ||
     die "could not install the build dependencies"
   getent passwd "$user" >/dev/null ||
     useradd -r -M -d "$STATE/home" -s /usr/sbin/nologin -c "AIWS package builds" "$user" || die "useradd failed"
@@ -93,7 +99,7 @@ rebuild() {
   fi
   rpmf=$(ls "$top"/RPMS/*/"$PKG-$ver-$rel".*.rpm 2>/dev/null | head -1)
   [[ -f $rpmf ]] || die "no package was built"
-  ZYPP_LOCK_TIMEOUT=600 zypper -n --quiet install --allow-unsigned-rpm --force "$rpmf" >>"$LOG" 2>&1 ||
+  ZYPP_LOCK_TIMEOUT=600 zyp -n --quiet install --allow-unsigned-rpm --force "$rpmf" >>"$LOG" 2>&1 ||
     die "install of the rebuilt package failed"
   rm -f "$QUAR"/*.so
   [[ $(abi_built) == "$want" ]] || die "rebuilt package reports $(abi_built), expected $want"

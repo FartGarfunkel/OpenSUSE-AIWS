@@ -389,7 +389,13 @@ if [ "$1" = 0 ]; then
 fi
 
 %postun hands
-%service_del_postun aiws-ydotoold@.service
+# a template: the stock restart-marking cannot address it ("missing the instance name"),
+# so restart the running per-user instances directly on upgrade
+%service_del_postun_without_restart aiws-ydotoold@.service
+if [ "$1" -ge 1 ] && [ -d /run/systemd/system ]; then
+  systemctl daemon-reload >/dev/null 2>&1 || :
+  systemctl try-restart 'aiws-ydotoold@*.service' >/dev/null 2>&1 || :
+fi
 
 %files
 %license LICENSE

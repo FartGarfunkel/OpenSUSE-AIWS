@@ -45,10 +45,11 @@ def _log(msg: str) -> None:
 
 def system(yes: bool = False) -> int:
     util.say("Tumbleweed: zypper refresh + dist-upgrade (snapper takes a snapshot first)")
+    # Both go through the helper: it keeps one unreachable add-on repository from
+    # blocking the whole update (zypper dup refuses to run otherwise).
     if yes or not sys.stdin.isatty():
         return util.privileged("system-update", check=False)
-    util.as_root(["zypper", "refresh"], check=False)
-    return util.as_root(["zypper", "dup"], check=False)
+    return util.privileged("system-update", "--interactive", check=False)
 
 
 def better_blur() -> int:

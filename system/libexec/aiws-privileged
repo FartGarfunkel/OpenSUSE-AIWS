@@ -165,6 +165,17 @@ else:
 sys.exit(0 if name in names else 1)
 PY
 }
+catalog_local_rpms() {  # the catalog RPMs AIWS installs from GitHub releases (no repository carries them)
+  python3 -I - "$AIWS_HOME/data/catalog/apps.json" <<'PY'
+import json, sys
+apps = json.load(open(sys.argv[1], encoding="utf-8"))["apps"]
+names = set()
+for a in apps:
+    if a.get("source") == "github-rpm":
+        names |= set(a.get("packages", [])) | {s.get("rpm", s["package"]) for s in a.get("suite", [])}
+print("\n".join(sorted(names)))
+PY
+}
 catalog_fpr() {  # RPM NAME -> the vendor key fingerprint the catalog pins for it (app or its Craft suite)
   python3 -I - "$AIWS_HOME/data/catalog/apps.json" "$1" <<'PY'
 import json, re, sys
@@ -178,12 +189,80 @@ for a in apps:
 sys.exit(1)
 PY
 }
+# <<< validators
+
+zyp() {  # zypper, where 106 (done, but a repository was unreachable) and 102 (done, reboot suggested) are success
+  local rc=0
+  zypper "$@" || rc=$?
+  case $rc in 102|106) return 0 ;; esac
+  return $rc
+}
+# Tumbleweed's openSUSE-release lists every name dropped from the distribution
+# ("weakremover"), and `zypper dup` removes installed packages with such a name that no
+# repository carries. Catalog apps installed from their GitHub releases can share those
+# names (the Craft suite does), so they are locked: kept through every update by any
+# tool (aiws update, zypper dup, Discover). AIWS unlocks one only around its own
+# install/update/removal of that app.
+lock_local_apps() {  # [NAME...]: default every installed one
+  local n want=() names=()
+  local -A known=()
+  mapfile -t names < <(catalog_local_rpms)
+  if (( $# )); then
+    for n in "${names[@]}"; do known[$n]=1; done
+    names=()
+    for n in "$@"; do [[ -n ${known[$n]:-} ]] && names+=("$n"); done
+  fi
+  for n in "${names[@]}"; do rpm -q "$n" >/dev/null 2>&1 && want+=("$n"); done
+  (( ${#want[@]} )) || return 0
+  zypper -q -n addlock "${want[@]}" >/dev/null 2>&1 || true
+  return 0
+}
+unlock_local_apps() {  # NAME...
+  (( $# )) || return 0
+  zypper -q -n removelock "$@" >/dev/null 2>&1 || true
+}
 trust_aiws_key() {  # the AIWS update repository's signing key, from the installed package (never the network)
   local k=$AIWS_HOME/data/keys/aiws-build.asc
   [[ -f $k ]] || return 0
   rpm -q gpg-pubkey-d07653ba >/dev/null 2>&1 || rpm --import "$k" || true
 }
-# <<< validators
+# zypper dup will not run while any enabled repository fails to refresh. The openSUSE
+# repositories are the update itself and must work; an unreachable add-on (AIWS's own
+# repository, VS Code, Vivaldi, an OBS home: project, a DVD left enabled) only means
+# its packages wait: it is paused for this run and re-enabled right after.
+REPOS_PAUSED=/var/lib/aiws/repos-paused
+resume_paused_repos() {
+  [[ -f $REPOS_PAUSED ]] || return 0
+  local a
+  while read -r a; do
+    [[ -n $a ]] && { zypper -q -n mr -e "$a" >/dev/null 2>&1 || true; }
+  done <"$REPOS_PAUSED"
+  rm -f "$REPOS_PAUSED"
+  return 0
+}
+pause_unreachable_repos() {
+  local alias url
+  mkdir -p "${REPOS_PAUSED%/*}"
+  while IFS=$'\t' read -r alias url; do
+    case $url in
+      *opensuse.org/repositories/*) ;;               # OBS projects: add-ons, may be paused
+      *opensuse.org/*|*opensuse.org) continue ;;     # the distribution itself: never
+    esac
+    zypper -q -n refresh -r "$alias" >/dev/null 2>&1 && continue
+    echo "aiws: repository '$alias' is unreachable ($url); its updates wait until next time" >&2
+    zypper -q -n mr -d "$alias" >/dev/null 2>&1 && echo "$alias" >>"$REPOS_PAUSED"
+  done < <(zypper -n --no-refresh -x lr 2>/dev/null | python3 -c '
+import sys, xml.etree.ElementTree as ET
+try:
+    root = ET.parse(sys.stdin).getroot()
+except ET.ParseError:
+    sys.exit(0)
+for r in root.iter("repo"):
+    if r.get("enabled") == "1" and r.get("alias"):
+        print(r.get("alias"), (r.findtext("url") or "").strip(), sep="\t")
+')
+  return 0
+}
 
 # zypper commands from parallel AIWS jobs (first boot vs. a user's `aiws apps`) wait
 # for the package lock instead of failing at once.
@@ -233,7 +312,7 @@ case "$action" in
       "$([[ -f $POLKIT ]] && echo true || echo false)" "$al"
     ;;
   ollama-install)
-    rpm -q ollama &>/dev/null || zypper -n --quiet install --no-recommends ollama
+    rpm -q ollama &>/dev/null || zyp -n --quiet install --no-recommends ollama
     ;;
   ollama-enable)
     install -d /etc/systemd/system/ollama.service.d
@@ -256,12 +335,26 @@ case "$action" in
   pkg-install)
     (( $# )) || die "no packages given"
     for p in "$@"; do [[ $p =~ ^[A-Za-z0-9][A-Za-z0-9._+-]*$ ]] || die "bad package name: $p"; done
-    zypper -n --quiet install --no-recommends "$@"
+    zyp -n --quiet install --no-recommends "$@"
     ;;
-  system-update)
+  system-update)  # [--interactive]: let zypper ask before it changes anything
+    yes=-n; [[ ${1:-} == --interactive ]] && yes=""
     trust_aiws_key
-    zypper -n refresh
-    zypper -n dup --no-allow-vendor-change --auto-agree-with-licenses
+    lock_local_apps                # GitHub-release apps whose names Tumbleweed dropped stay installed
+    resume_paused_repos            # a run that was cut off may have left some paused
+    trap 'st=$?; resume_paused_repos; exit $st' EXIT
+    # `zypper dup` refuses to run while any enabled repository fails to refresh.
+    zypper -n refresh || pause_unreachable_repos
+    rc=0
+    for _try in 1 2; do
+      rc=0; zypper $yes dup --no-allow-vendor-change --auto-agree-with-licenses || rc=$?
+      (( rc == 103 )) || break      # 103: zypper updated itself; run once more with the new one
+    done
+    case $rc in
+      102) echo "aiws: update done; restart the PC to use the new kernel/system libraries" >&2; rc=0 ;;
+      106) echo "aiws: update done; some repositories were skipped (unreachable), they update next time" >&2; rc=0 ;;
+    esac
+    exit $rc
     ;;
   hands-input-enable)   # AIWS Hands: per-user ydotoold, socket only that user can open
     u=$(target_user "${1:-}")
@@ -302,7 +395,9 @@ case "$action" in
       valid_pkg "$p" || die "bad package name: $p"
       catalog_has rpm "$p" || die "$p is not an AIWS catalog app"
     done
-    zypper -n --quiet remove "$@"
+    pkgs=("$@"); trap 'st=$?; lock_local_apps "${pkgs[@]}"; exit $st' EXIT    # still installed after a failure: lock again
+    unlock_local_apps "$@"
+    zyp -n --quiet remove "$@"
     ;;
   pkg-install-local)  # <rpm under /var/cache/aiws/apps> <sha256> [<vendor .key.asc there>]: a downloaded, checked catalog RPM
     f=${1:-}; want=${2:-}
@@ -317,15 +412,17 @@ case "$action" in
     rpm -K --nosignature "$tmp/pkg.rpm" >/dev/null || die "$f is corrupt (RPM digest check failed)"
     name=$(rpm -qp --nosignature --nodigest --qf '%{NAME}' "$tmp/pkg.rpm")
     valid_pkg "$name" && catalog_has rpm "$name" || die "$name is not an AIWS catalog app"
+    trap 'st=$?; rm -rf "$tmp"; lock_local_apps "$name"; exit $st' EXIT     # kept through Tumbleweed updates (see lock_local_apps)
+    unlock_local_apps "$name"
     # `rpmkeys -Kv` lists every signature (RSA, DSA, EdDSA...); the header tag
     # queries miss EdDSA, which once sent signed RPMs down the "unsigned" path.
     # (captured first: rpmkeys exits non-zero on NOKEY, which pipefail would see)
     sigs=$(rpmkeys -Kv --nodigest "$tmp/pkg.rpm" 2>/dev/null || true)
     if ! grep -q 'Signature' <<<"$sigs"; then
       # Unsigned upstream RPM: its sha256 came from the release (checked above).
-      zypper -n --quiet install --allow-unsigned-rpm "$tmp/pkg.rpm"
+      zyp -n --quiet install --allow-unsigned-rpm "$tmp/pkg.rpm"
     elif rpm -K "$tmp/pkg.rpm" >/dev/null 2>&1; then
-      zypper -n --quiet install "$tmp/pkg.rpm"
+      zyp -n --quiet install "$tmp/pkg.rpm"
     else
       # Signed by the app's own release key (pinned in the catalog), which the
       # system keyring does not hold. Verify against a throwaway keyring with
@@ -343,7 +440,7 @@ case "$action" in
       rpmkeys "${kr[@]}" --import "$tmp/key.asc" && rpmkeys "${kr[@]}" -K "$tmp/pkg.rpm" >/dev/null \
         || die "$name: signature does not verify against the pinned vendor key"
       # verified above against the pinned key; zypper only lacks that key
-      zypper -n --quiet --no-gpg-checks install "$tmp/pkg.rpm"
+      zyp -n --quiet --no-gpg-checks install "$tmp/pkg.rpm"
     fi
     ;;
   flatpak-install|flatpak-remove)  # <app id from the catalog>: Flathub, system scope
