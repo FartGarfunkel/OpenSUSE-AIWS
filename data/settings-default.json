@@ -88,6 +88,9 @@
     "context_chars": 12000,
     "timeout": 300
   },
+  "welcome": {
+    "on_first_login": false
+  },
   "backup": {
     "enabled": false,
     "target": "",

@@ -3573,6 +3573,14 @@ class AboutPage(Page):
         row.addWidget(c, 1)
         self.lay.addLayout(row)
 
+        c, l = card("Welcome tour", "Keys, signing in to your agent, local AI and AI Hands in five short pages.")
+        self.sw_welcome = ToggleSwitch(bool(cfg.get("welcome.on_first_login", False)))
+        self.sw_welcome.toggled.connect(lambda v: save_setting("welcome.on_first_login", v, win))
+        l.addWidget(setting_row("Show at first login", "For new users of this PC (off by default).", self.sw_welcome))
+        l.addLayout(hbox(button("Open the tour", lambda: subprocess.Popen(
+            aiws_cmd("welcome"), start_new_session=True), kind="primary")))
+        self.lay.addWidget(c)
+
         cred = label("AI features inspired by Omarchy (MIT); built on openSUSE Tumbleweed", "muted", wrap=True)
         cred.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.lay.addSpacing(6)

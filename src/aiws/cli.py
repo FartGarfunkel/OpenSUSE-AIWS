@@ -460,6 +460,13 @@ def _login_tasks() -> None:
     _notifications_router()
     if os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY"):
         try:
+            from . import welcome
+            if welcome.should_autostart():     # off by default (welcome.on_first_login)
+                subprocess.Popen(["aiws", "welcome"], start_new_session=True,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except Exception as e:  # noqa: BLE001
+            util.warn(f"welcome: {e}")
+        try:
             from . import glass
             for item in glass.sync():
                 util.say(f"glass: {item}")
@@ -640,6 +647,8 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--model", action="store_true", help="download the speech model now")
     s.add_argument("--start", action="store_true", help=argparse.SUPPRESS)
     s.add_argument("--stop", action="store_true", help=argparse.SUPPRESS)
+    sub("welcome", lambda a: __import__("aiws.welcome", fromlist=["main"]).main(),
+        "the welcome tour (keys, agent sign-in, local AI, AI Hands)")
     s = sub("backup", lambda a: __import__("aiws.backup", fromlist=["main"]).main(a.rest),
             "home folder backups (off by default): on PATH | off | now | status | list | restore")
     s.add_argument("rest", nargs=argparse.REMAINDER)
