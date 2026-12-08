@@ -326,6 +326,70 @@ def apply_terminals(p: dict) -> list[str]:
     return done
 
 
+# ---- editors (VS Code, Zed): dark, AIWS accent, native (glass) title bars -------------
+
+def _editor_keys(p: dict) -> dict[str, dict]:
+    t, ui = p["terminal"], p["ui"]
+    acc = ui["accent"]
+    return {
+        "vscode": {
+            "workbench.colorTheme": "Default Dark Modern",
+            "window.titleBarStyle": "native",           # the Breeze (glass) window frame
+            "editor.fontFamily": f"'{t['font']}', monospace",
+            "terminal.integrated.fontFamily": f"'{t['font']}'",
+            "workbench.colorCustomizations": {
+                "focusBorder": acc, "button.background": ui["accent_dark"], "progressBar.background": acc,
+                "activityBarBadge.background": ui["accent_dark"], "statusBarItem.remoteBackground": ui["accent_dark"],
+                "tab.activeBorderTop": acc, "panelTitle.activeBorder": acc, "activityBar.activeBorder": acc,
+                "textLink.foreground": ui["link"]},
+        },
+        "zed": {
+            "theme": {"mode": "dark", "light": "One Light", "dark": "One Dark"},
+            "buffer_font_family": t["font"],
+            "terminal": {"font_family": t["font"]},
+            "experimental.theme_overrides": {"border.focused": acc, "text.accent": acc, "icon.accent": acc},
+        },
+    }
+
+
+def _merge_owned(path: Path, wanted: dict, owner_key: str) -> bool:
+    """Add our keys to an editor's settings.json without overriding the user:
+    a key is written if it is absent, or still holds the value AIWS put there."""
+    import json as _json
+    owned = settings.get(owner_key) or {}
+    try:
+        cur = _json.loads(path.read_text()) if path.exists() and path.read_text().strip() else {}
+    except (OSError, ValueError):
+        return False                       # comments / unusual JSON: leave the user's file alone
+    if not isinstance(cur, dict):
+        return False
+    changed = False
+    for k, v in wanted.items():
+        if k not in cur or (k in owned and cur[k] == owned[k]):
+            if cur.get(k) != v:
+                cur[k] = v
+                changed = True
+            owned[k] = v
+    if changed:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(_json.dumps(cur, indent=2) + "\n")
+    settings.set(owner_key, owned)
+    return True
+
+
+def apply_editors(p: dict) -> list[str]:
+    done = []
+    keys = _editor_keys(p)
+    targets = (("vscode", CFG / "Code" / "User" / "settings.json", shutil.which("code"), "VS Code"),
+               ("zed", CFG / "zed" / "settings.json", shutil.which("zeditor") or shutil.which("zed"), "Zed"))
+    for name, path, installed, label in targets:
+        if not installed and not path.exists():
+            continue
+        if _merge_owned(path, keys[name], f"theme.editor_owned.{name}"):
+            done.append(f"{label} (dark, AIWS accent)")
+    return done
+
+
 def apply_btop(p: dict) -> list[str]:
     u, a = p["ui"], p["ansi"]
     d = CFG / "btop" / "themes"
@@ -522,7 +586,7 @@ def make_wallpaper(p: dict) -> Path:
 def apply(targets: list[str] | None = None) -> list[str]:
     p = palette()
     de = desktop.current()
-    want = set(targets or ["wallpaper", "desktop", "terminals", "btop"])
+    want = set(targets or ["wallpaper", "desktop", "terminals", "btop", "editors"])
     done: list[str] = []
     wp = make_wallpaper(p) if "wallpaper" in want else None
     if wp:
@@ -541,5 +605,7 @@ def apply(targets: list[str] | None = None) -> list[str]:
         done += apply_terminals(p)
     if "btop" in want:
         done += apply_btop(p)
+    if "editors" in want:
+        done += apply_editors(p)
     settings.set("theme.applied", p["id"])
     return done
