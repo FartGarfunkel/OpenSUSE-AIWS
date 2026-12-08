@@ -311,8 +311,10 @@ Requires:       %{name}-control-center
 Requires:       %{name}-tui
 # The extra "AIWS Hyprland" login session, whatever desktop was chosen.
 Recommends:     %{name}-hyprland
-# Your phone on the desktop: notifications (reply to RCS chats too), SMS, files, clipboard
-Recommends:     (kdeconnect-kde if (plasma6-workspace or hyprland))
+# Your phone on the desktop: notifications (reply to RCS chats too), SMS, files, clipboard.
+# Plasma installs only: it pulls in Plasma's own libraries (GNOME has GSConnect); the AIWS
+# Hyprland desktop next to Plasma uses the same KDE Connect (aiws-hypr starts its tray icon)
+Recommends:     (kdeconnect-kde if plasma6-workspace)
 # Ready to play, SteamOS style (Steam, Game Mode, Proton, GameMode, MangoHud, drivers)
 Recommends:     %{name}-gaming
 # AI desktop control for every agent (MCP): screen, input, apps, browser
