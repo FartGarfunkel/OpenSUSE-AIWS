@@ -20,7 +20,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from . import desktop, util
+from . import desktop, paths, util
 
 SESSION_DIRS = ("/usr/share/wayland-sessions", "/usr/local/share/wayland-sessions")
 # session name -> candidate .desktop files (Plasma's name changed across versions)
@@ -51,12 +51,58 @@ def other() -> str | None:
     return rest[0] if len(rest) == 1 else None
 
 
+PREVIEWS = paths.USER_HOME / ".cache" / "aiws" / "session"
+DESK_CLASSES = {"aiws-desktop-shell", "aiws-hud", "xwaylandvideobridge"}
+
+
+def snapshot() -> None:
+    """A picture of this desktop as you leave it. A desktop in the background draws
+    nothing, so this is what the switch button on the other one shows when hovered."""
+    cur = current()
+    if not cur:
+        return
+    PREVIEWS.mkdir(parents=True, exist_ok=True)
+    out, tmp = PREVIEWS / f"{cur}.png", PREVIEWS / f".{cur}.tmp.png"
+    if cur == "hyprland" and shutil.which("grim"):
+        cmd = ["grim", "-s", "0.35", "-l", "1", str(tmp)]
+    elif cur == "plasma" and shutil.which("spectacle"):
+        cmd = ["spectacle", "--background", "--nonotify", "--fullscreen", "--output", str(tmp)]
+    else:
+        return
+    try:
+        subprocess.run(cmd, timeout=4, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        os.replace(tmp, out)
+    except (OSError, subprocess.SubprocessError):
+        tmp.unlink(missing_ok=True)
+
+
+def _hyprland_apps() -> list[str]:
+    """Open windows in the running Hyprland desktop (from any desktop: its IPC socket)."""
+    base = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")) / "hypr"
+    try:
+        sig = max(base.iterdir(), key=lambda d: d.stat().st_mtime).name
+        out = subprocess.run(["hyprctl", "clients", "-j"], capture_output=True, text=True, timeout=3,
+                             env={**os.environ, "HYPRLAND_INSTANCE_SIGNATURE": sig}).stdout
+        apps = []
+        for c in json.loads(out or "[]"):
+            if c.get("class") in DESK_CLASSES or not c.get("mapped", True):
+                continue
+            apps.append(c.get("title") or c.get("class") or "?")
+        return apps
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return []
+
+
 def status() -> dict:
     cur, tgt = current(), other()
     running = sorted(_my_sessions())
+    prev = PREVIEWS / f"{tgt}.png" if tgt else None
     return {"current": cur, "target": tgt, "available": sorted(available()), "running": running,
             "seamless": bool(tgt) and (tgt in running or (tgt == "hyprland" and "plasma" in running)),
-            "label": LABEL.get(tgt or "", ""), "current_label": LABEL.get(cur or "", "")}
+            "label": LABEL.get(tgt or "", ""), "current_label": LABEL.get(cur or "", ""),
+            "preview": str(prev) if prev and prev.is_file() else "",
+            "preview_t": int(prev.stat().st_mtime) if prev and prev.is_file() else 0,
+            "apps": _hyprland_apps() if tgt == "hyprland" and "hyprland" in running else []}
 
 
 def _my_sessions() -> dict[str, dict]:
@@ -143,8 +189,10 @@ def switch(target: str | None = None, *, ask: bool = True) -> int:
     if target in running:
         if running[target].get("Active") == "yes":
             return 0
+        snapshot()
         return _activate(running[target]["Id"])
     if target == "hyprland" and "plasma" in running:
+        snapshot()
         return _start_second()
     # Hyprland is the main desktop and Plasma is not running: only a logout gets there
     if ask and not _confirm_logout(target):

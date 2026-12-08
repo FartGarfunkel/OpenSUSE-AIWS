@@ -19,6 +19,7 @@ tar -C "$REPO" --exclude=__pycache__ -cf - bin src data system packaging | "$H/v
   install -Dm0644 $d/data/menus/aiws-artcraft.directory /usr/share/desktop-directories/aiws-artcraft.directory
   install -Dm0644 -t /usr/share/kio/servicemenus $d/data/kio/servicemenus/*.desktop
   install -m0644 $d/data/applications/*.desktop /usr/share/applications/
+  install -Dm0644 $d/data/shell/aiws.fish /usr/share/fish/vendor_conf.d/aiws.fish
   # AIWS Hyprland session (aiws-hyprland package layout)
   install -m0755 $d/bin/aiws-hypr $d/bin/start-aiws-hyprland /usr/bin/
   rm -f /etc/systemd/system/aiws-desktop2@.service

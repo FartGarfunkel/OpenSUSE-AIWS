@@ -42,6 +42,10 @@ export XDG_CURRENT_DESKTOP=${XDG_CURRENT_DESKTOP:-Hyprland}
 # nothing is written into the shared systemd environment.
 if [[ ${1:-} == --second ]]; then
   export AIWS_SECOND_DESKTOP=1
+  # Hyprland writes WAYLAND_DISPLAY, DISPLAY, XDG_CURRENT_DESKTOP... into the systemd user
+  # environment at start-up when it is not under uwsm; that environment is Plasma's, and
+  # everything systemd starts afterwards (even plasmashell) would open on this desktop.
+  export HYPRLAND_NO_SD_VARS=1
   shift
 fi
 

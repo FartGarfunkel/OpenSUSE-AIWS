@@ -52,18 +52,79 @@ PlasmoidItem {
                    : active ? PlasmaCore.Types.ActiveStatus : PlasmaCore.Types.PassiveStatus
 
     toolTipMainText: "AIWS"
-    toolTipSubText: {
-        if (!status) return lastError !== "" ? lastError : i18n("Loading…")
-        var bits = []
+    // hover card: a live glance at what clicking opens
+    toolTipItem: Item {
+        implicitWidth: tip.implicitWidth + Kirigami.Units.largeSpacing * 2
+        implicitHeight: tip.implicitHeight + Kirigami.Units.largeSpacing * 2
+        ColumnLayout {
+            id: tip
+            anchors.centerIn: parent
+            width: Kirigami.Units.gridUnit * 17
+            spacing: Kirigami.Units.smallSpacing
+            RowLayout {
+                spacing: Kirigami.Units.smallSpacing
+                Image {
+                    source: Qt.resolvedUrl("../images/aiws-start.png")
+                    sourceSize.width: Kirigami.Units.iconSizes.medium
+                    Layout.preferredWidth: Kirigami.Units.iconSizes.medium
+                    Layout.preferredHeight: Kirigami.Units.iconSizes.medium
+                }
+                ColumnLayout {
+                    spacing: 0
+                    Kirigami.Heading { level: 4; text: "AIWS" + (root.status ? "  " + root.status.version : "") }
+                    Text {
+                        color: Kirigami.Theme.disabledTextColor
+                        font.pointSize: Kirigami.Theme.smallFont.pointSize
+                        text: root.status && root.status.machine
+                              ? root.status.machine.ram_gib + " GiB RAM · " + (root.status.machine.accel === "cpu" ? i18n("CPU only") : root.status.machine.accel)
+                              : ""
+                    }
+                }
+            }
+            GridLayout {
+                columns: 2
+                columnSpacing: Kirigami.Units.largeSpacing
+                rowSpacing: 2
+                Layout.fillWidth: true
+                Repeater {
+                    model: root.tipRows()
+                    delegate: Text {
+                        required property var modelData
+                        required property int index
+                        Layout.fillWidth: index % 2 === 1
+                        wrapMode: Text.Wrap
+                        text: modelData.t
+                        color: modelData.c || (index % 2 === 0 ? Kirigami.Theme.disabledTextColor : Kirigami.Theme.textColor)
+                    }
+                }
+            }
+            Text {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                color: Kirigami.Theme.disabledTextColor
+                font.pointSize: Kirigami.Theme.smallFont.pointSize
+                text: i18n("Click: the AIWS panel · Middle-click: your agent · Meta+Alt+Space")
+            }
+        }
+    }
+    function human(n) { return n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? (n / 1e3).toFixed(1) + "k" : String(n) }
+    // [label, value] pairs, flattened for the two-column grid
+    function tipRows() {
+        if (!status) return [{ t: i18n("Status") }, { t: lastError !== "" ? lastError : i18n("Loading…") }]
+        var rows = []
+        function row(k, v, c) { rows.push({ t: k }); rows.push({ t: v, c: c }) }
         var d = agentsAll.find(a => a.id === defaultAgent)
-        bits.push(d ? i18n("Agent: %1", d.name) : i18n("No default agent yet"))
+        var used = d && d.usage && d.usage.today && d.usage.today.tokens > 0 ? "  ·  " + i18n("today %1 tokens", human(d.usage.today.tokens)) : ""
+        row(i18n("Agent"), d ? d.name + used : i18n("none yet"))
+        var run = status.agents_running || []
+        if (run.length) row(i18n("Running"), run.map(id => (agentsAll.find(a => a.id === id) || { name: id }).name).join(", "), "#73ba25")
         var loaded = modelsInfo.loaded || []
-        bits.push(loaded.length ? i18n("Running: %1", loaded.join(", "))
-                                : (modelsInfo.ollama_up ? i18n("Ollama on, no model loaded") : i18n("Ollama off")))
-        if (!coreOk) bits.push(i18n("Core: %1", (status.core.problems || []).join("; ")))
-        if (pendingUpdates > 0) bits.push(i18np("1 update pending", "%1 updates pending", pendingUpdates))
-        bits.push(i18n("Middle-click: launch the default agent · Meta+Alt+Space"))
-        return bits.join("\n")
+        row(i18n("Local AI"), loaded.length ? loaded.join(", ") : (modelsInfo.ollama_up ? i18n("on, no model loaded") : i18n("off")))
+        if (status.perf) row(i18n("Performance"), status.perf.on ? i18n("AI Performance ON") : i18n("normal"), status.perf.on ? "#f2b134" : "")
+        row(i18n("Core"), coreOk ? i18n("all good") : (status.core.problems || []).slice(0, 2).join("; "), coreOk ? "" : "#f2b134")
+        if (pendingUpdates > 0) row(i18n("Updates"), i18np("1 pending", "%1 pending", pendingUpdates))
+        if (status.hands && status.hands.in_control) row(i18n("AI Hands"), i18n("using your desktop now"), "#f2b134")
+        return rows
     }
 
     preferredRepresentation: compactRepresentation

@@ -180,3 +180,21 @@ function __aiws_ws_on_exit --on-event fish_exit
     test "$aiws_autosave" = 0; and return
     __aiws_bg ws autosave --quiet
 end
+
+# Desktop Shell greeting: when the desk window is resized (panel or screen changes) before
+# anything was typed, redraw the greeting at the new width instead of leaving the
+# terminal's re-wrapped pieces of it. The first command ends this.
+if set -q AIWS_GREETING; and status is-interactive
+    set -e AIWS_GREETING
+    set -g __aiws_pristine 1
+    function __aiws_greeting_resize --on-signal WINCH
+        set -q __aiws_pristine; or return
+        printf '\e[H\e[2J\e[3J'
+        command aiws banner
+        commandline -f repaint
+    end
+    function __aiws_greeting_done --on-event fish_preexec
+        set -e __aiws_pristine
+        functions -e __aiws_greeting_resize __aiws_greeting_done
+    end
+end
