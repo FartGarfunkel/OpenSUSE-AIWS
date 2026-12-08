@@ -170,6 +170,24 @@ start_bar() {
   fi
   pgrep -u "$UID" -x waybar >/dev/null || launch waybar -c "$D/waybar/config.jsonc" -s "$D/waybar/style.css"
   pgrep -u "$UID" -x mako >/dev/null || launch mako -c "$D/mako/config"
+  bar_watchdog &
+}
+
+# Waybar started before Hyprland had its screen (the desktop next to Plasma comes up on its own
+# VT, under load) keeps running without a bar. For the first 30 s of a session: no waybar
+# surface on screen -> start it again (twice at most).
+bar_watchdog() {
+  [[ $(shell_choice) == omarchy ]] && omarchy_shell_running && return 0
+  local t tries=0
+  for t in $(seq 1 15); do
+    sleep 2
+    hyprctl layers -j 2>/dev/null | grep -q '"namespace": *"waybar"' && return 0
+    if (( t % 5 == 0 && tries < 2 )); then
+      tries=$((tries + 1))
+      pkill -u "$UID" -x waybar; sleep 0.5
+      launch waybar -c "$D/waybar/config.jsonc" -s "$D/waybar/style.css"
+    fi
+  done
 }
 
 cmd_shell() {   # aiws-hypr shell omarchy|waybar|status
