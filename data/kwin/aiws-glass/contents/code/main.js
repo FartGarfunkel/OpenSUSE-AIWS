@@ -1,7 +1,8 @@
 // AIWS Glass: the original Breeze windows, see-through (the frosted blur behind
 // them comes from the blur effect). Usable on purpose:
 //   - fullscreen windows (games, videos, presentations) are fully solid
-//   - media / creative / 3D apps and the AIWS desk stay solid
+//   - media / creative / 3D apps stay solid; the AIWS desk keeps full window opacity
+//     (its see-through background comes from kitty itself, so the text stays crisp)
 //   - only normal windows and dialogs; menus, panels, popups are left alone
 // Tunables (kwinrc [Script-aiws-glass]): activeOpacity, inactiveOpacity (percent),
 // solidClasses (comma-separated window classes, added to the built-in list).
