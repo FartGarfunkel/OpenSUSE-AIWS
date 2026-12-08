@@ -372,9 +372,9 @@ def cmd_desk(a) -> int:
     from . import desk
     sub = a.rest[0] if a.rest else "start"
     return {"start": desk.start, "stop": desk.stop,
-            "restart": desk.restart,
+            "restart": desk.restart, "reset": desk.reset,
             "on": lambda: desk.enable(True), "off": lambda: desk.enable(False)}.get(
-        sub, lambda: util.die("aiws desk start|stop|restart|on|off"))()
+        sub, lambda: util.die("aiws desk start|stop|restart|reset|on|off"))()
 
 
 def cmd_power(a) -> int:
@@ -598,7 +598,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("rest", nargs=argparse.REMAINDER)
     s = sub("theme", cmd_theme, "AIWS Geeko theme: apply [targets] | wallpaper | glass on|off")
     s.add_argument("rest", nargs=argparse.REMAINDER)
-    s = sub("desk", cmd_desk, "pinned desktop shell + HUD: start|stop|restart|on|off")
+    s = sub("desk", cmd_desk, "the AIWS Workstation desk: start|stop|restart|reset|on|off")
     s.add_argument("rest", nargs=argparse.REMAINDER)
     s = sub("power", cmd_power, "power profile: max|balanced|eco (no arg: list)")
     s.add_argument("rest", nargs=argparse.REMAINDER)

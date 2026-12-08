@@ -17,6 +17,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 from . import desktop, paths, settings, util
@@ -207,6 +208,7 @@ def start() -> int:
         util.say("The desk uses kitty (it can split panes and tag windows). Installing it…")
         util.privileged("pkg-install", "kitty")
         _term() or util.die("kitty did not install")
+    STOPPED.unlink(missing_ok=True)
     install_kwin_script()
     install_hypr_desk()
     tidy_desktop()
@@ -221,15 +223,91 @@ def start() -> int:
     return 0
 
 
-def stop() -> int:
+STOPPED = paths.STATE / "desk-stopped"   # the user stopped it: the keep-alive leaves it alone
+
+
+def _kill() -> None:
     for cls in ALL_CLASSES:
         subprocess.call(["pkill", "-u", str(os.getuid()), "-f", f"kitty .*--class[ =]{cls}( |$)"])
+
+
+def stop() -> int:
+    """Close the desk until the next start/login (the keep-alive respects this)."""
+    STOPPED.parent.mkdir(parents=True, exist_ok=True)
+    STOPPED.touch()
+    _kill()
     return 0
 
 
 def restart() -> int:
-    stop()
+    _kill()
+    STOPPED.unlink(missing_ok=True)
     return start()
+
+
+def _reload_kwin_script() -> None:
+    q = shutil.which("qdbus6") or shutil.which("qdbus")
+    if q and desktop.current() == "kde":
+        subprocess.call([q, "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.unloadScript", KWIN_ID],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.call([q, "org.kde.KWin", "/KWin", "reconfigure"], stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL)
+
+
+def reset() -> int:
+    """Something went wrong: close every desk window, rebuild its layout files,
+    reload the KWin placement script and start it fresh."""
+    _kill()
+    time.sleep(1)
+    STOPPED.unlink(missing_ok=True)
+    for f in (SESSION, HUD_SESSION):
+        f.unlink(missing_ok=True)
+    install_kwin_script()
+    _reload_kwin_script()
+    rc = start()
+    util.say("desk: reset (fresh windows, layout and placement)")
+    return rc
+
+
+_respawns: list[float] = []
+
+
+def keepalive() -> None:
+    """Called every few seconds by `aiws core watch` in the user session: the desk
+    is part of the desktop, so bring it back if it was closed or crashed. Gives up
+    (with a notification) if it keeps dying, instead of looping."""
+    if not settings.get("desktop.desk", True) or STOPPED.exists():
+        return
+    if not (os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY")) or not _term():
+        return
+    st = running()
+    if st["shell"] and (st["hud"] or not settings.get("desktop.desk_hud", True)):
+        return
+    now = time.time()
+    _respawns[:] = [t for t in _respawns if now - t < 120]
+    if len(_respawns) >= 3:
+        if len(_respawns) == 3:
+            _respawns.append(now)
+            util.notify("AIWS desk keeps closing", "Use Reset desk in the AIWS panel (or `aiws desk reset`).")
+        return
+    _respawns.append(now)
+    start()
+
+
+ICONS_MARK = "aiws-desk-no-icons"   # Folder View filter the KWin script sets on the desk desktop
+
+
+def show_icons_everywhere() -> None:
+    """Undo the desk desktop's icon filter (only AIWS's own, never a user's filter)."""
+    q = shutil.which("qdbus6") or shutil.which("qdbus")
+    if not q or desktop.current() != "kde":
+        return
+    js = ("desktops().forEach(function (d) { if (d.type !== 'org.kde.plasma.folder') return;"
+          " d.currentConfigGroup = ['General'];"
+          f" if (String(d.readConfig('filterPattern', '')) !== '{ICONS_MARK}') return;"
+          " d.writeConfig('filterMode', 0); d.writeConfig('filterPattern', ''); d.reloadConfig(); });")
+    subprocess.call([q, "org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell.evaluateScript", js],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def enable(on: bool) -> int:
@@ -242,6 +320,7 @@ def enable(on: bool) -> int:
         return start()
     AUTOSTART.unlink(missing_ok=True)
     restore_desktop_icons()
+    show_icons_everywhere()
     install_hypr_desk(False)
     w = shutil.which("kwriteconfig6")
     if w:

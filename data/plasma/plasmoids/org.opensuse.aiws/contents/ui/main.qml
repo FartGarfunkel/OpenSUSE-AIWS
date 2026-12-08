@@ -175,6 +175,11 @@ PlasmoidItem {
             onTriggered: root.aiws("models ui --window")
         },
         PlasmaCore.Action {
+            text: i18n("Reset desk")
+            icon.name: "view-refresh"
+            onTriggered: root.aiws("desk reset")
+        },
+        PlasmaCore.Action {
             text: i18n("AIWS Control Center")
             icon.name: "configure"
             onTriggered: root.aiws("control")

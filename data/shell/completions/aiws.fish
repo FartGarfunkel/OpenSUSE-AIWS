@@ -102,7 +102,7 @@ complete -c aiws -n '__aiws_is 1 core; and test (__aiws_npos) -eq 1' -a events -
 complete -c aiws -n __fish_use_subcommand -a theme -d 'AIWS Geeko theme: apply [targets] | wallpaper | glass on|off'
 complete -c aiws -n '__aiws_is 1 theme; and test (__aiws_npos) -eq 1' -a apply -d 'apply the theme'
 complete -c aiws -n '__aiws_is 1 theme; and test (__aiws_npos) -eq 1' -a wallpaper -d 'render the wallpaper'
-complete -c aiws -n __fish_use_subcommand -a desk -d 'pinned desktop shell + HUD: start|stop|restart|on|off'
+complete -c aiws -n __fish_use_subcommand -a desk -d 'the AIWS Workstation desk: start|stop|restart|reset|on|off'
 complete -c aiws -n '__aiws_is 1 desk; and test (__aiws_npos) -eq 1' -a start -d ''
 complete -c aiws -n '__aiws_is 1 desk; and test (__aiws_npos) -eq 1' -a stop -d ''
 complete -c aiws -n '__aiws_is 1 desk; and test (__aiws_npos) -eq 1' -a restart -d ''

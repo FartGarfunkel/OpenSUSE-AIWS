@@ -141,8 +141,16 @@ def watch() -> int:
     """User session: turn new Core warnings/errors into notifications."""
     seen = CORE_EVENTS.stat().st_size if CORE_EVENTS.exists() else 0
     have_actions = bool(shutil.which("notify-send"))
+    tick = 0
     while True:
         time.sleep(5)
+        tick += 1
+        if tick % 3 == 0:   # every 15 s: the desk is part of the desktop, keep it there
+            try:
+                from . import desk
+                desk.keepalive()
+            except Exception:  # noqa: BLE001 - notifications must keep working
+                pass
         try:
             size = CORE_EVENTS.stat().st_size
         except OSError:

@@ -2969,10 +2969,10 @@ class AppearancePage(Page):
         sc.setSpacing(10)
         self.schematic = DeskSchematic()
         sc.addWidget(self.schematic)
-        self.b_restart = button("Restart desk", self.restart_desk,
+        self.b_restart = button("Reset desk", self.restart_desk,
                                 icon=make_icon(("view-refresh-symbolic",), "⟳", TEXT),
-                                tip="Stop and start the shell and HUD, picking up layout changes")
-        self.desk_note = label("Layout changes apply when the desk restarts.", "small", wrap=True)
+                                tip="Close the desk, rebuild its layout and placement, and start it fresh")
+        self.desk_note = label("Layout changes apply when the desk is reset.", "small", wrap=True)
         sc.addLayout(hbox(self.b_restart))
         sc.addWidget(self.desk_note)
         sc.addStretch(1)
@@ -3152,8 +3152,7 @@ class AppearancePage(Page):
             if action != "off" and desk._term() is None:
                 return "terminal"  # kitty must be installed first: do it visibly
             if action == "restart":
-                desk.stop()
-                desk.start()
+                desk.reset()
             else:
                 desk.enable(action == "on")
             return "ok"
@@ -3189,7 +3188,7 @@ class AppearancePage(Page):
             if r == "terminal":
                 self.win.terminal(aiws_cmd("desk", "restart"), title="AIWS Desk")
                 return
-            self.desk_note.setText("Desk restarted with the current layout.")
+            self.desk_note.setText("Desk reset with the current layout.")
 
         def err(e):
             self.b_restart.setEnabled(self.sw_desk.isChecked())

@@ -393,6 +393,8 @@ Item {
                     { label: i18n("Monitor"), icon: "office-chart-area-stacked", cmd: "monitor --window" },
                     { label: i18n("Models"), icon: "view-process-system", cmd: "models --window ui" },
                     { label: i18n("Control"), icon: "configure-symbolic", cmd: "control", tip: i18n("AIWS Control Center") },
+                    { label: i18n("Reset desk"), icon: "view-refresh-symbolic", cmd: "desk reset",
+                      tip: i18n("Desktop 1's AIWS Workstation desk: close it and start it fresh") },
                     { label: i18n("Update"), icon: "system-software-update-symbolic", cmd: "update --window" },
                     { label: i18n("Doctor"), icon: "dialog-information", cmd: "doctor --window", tip: i18n("Health report") }
                 ]

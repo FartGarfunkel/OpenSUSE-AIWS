@@ -78,6 +78,8 @@ function placeAll() {
 function watch(w) {
     if (!w) return;
     if (w.dock) {
+        iconsHidden = null;     // plasmashell is up (it may not have been at login)
+        syncIcons();
         placeAll();
         w.frameGeometryChanged.connect(placeAll);
     } else if (role(w)) {
@@ -88,6 +90,35 @@ function watch(w) {
         place(w);
     }
 }
+
+// Desktop icons: Plasma has one icon layer for all virtual desktops. The desk
+// desktop shows none (not even while the desk starts or is being reset);
+// the others show them. Done with Folder View's own filter (no files move);
+// a filter the user set themselves is never touched.
+const MARK = "aiws-desk-no-icons";
+function iconsScript(hide) {
+    return "desktops().forEach(function (d) {" +
+        " if (d.type !== 'org.kde.plasma.folder') return;" +
+        " d.currentConfigGroup = ['General'];" +
+        " var mode = Number(d.readConfig('filterMode', 0)), pat = String(d.readConfig('filterPattern', ''));" +
+        " if (mode !== 0 && pat !== '" + MARK + "') return;" +
+        (hide ? " if (mode === 1 && pat === '" + MARK + "') return;" +
+                " d.writeConfig('filterMode', 1); d.writeConfig('filterPattern', '" + MARK + "');"
+              : " if (mode === 0) return;" +
+                " d.writeConfig('filterMode', 0); d.writeConfig('filterPattern', '');") +
+        " d.reloadConfig(); });";
+}
+let iconsHidden = null;
+function syncIcons() {
+    const home = workspace.desktops[Math.max(0, Number(readConfig("desktop", 1)) - 1)] || workspace.desktops[0];
+    const hide = readConfig("hideIcons", true) !== false && String(readConfig("hideIcons", "true")) !== "false"
+                 && workspace.currentDesktop === home;
+    if (hide === iconsHidden) return;
+    iconsHidden = hide;
+    callDBus("org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell", "evaluateScript", iconsScript(hide));
+}
+workspace.currentDesktopChanged.connect(syncIcons);
+syncIcons();
 
 workspace.windowAdded.connect(watch);
 workspace.windowRemoved.connect(function (w) { if (w && w.dock) placeAll(); });
