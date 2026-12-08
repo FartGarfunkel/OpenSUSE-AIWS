@@ -95,6 +95,7 @@ complete -c aiws -n __fish_use_subcommand -a doctor -d 'diagnose problems: repor
 complete -c aiws -n '__aiws_is 1 doctor' -l agent -d 'hand the report to your default agent'
 complete -c aiws -n '__aiws_is 1 doctor' -l local -r -d 'offline summary by a local model'
 complete -c aiws -n '__aiws_is 1 doctor' -l window -s w -d ''
+complete -c aiws -n '__aiws_is 1 doctor' -l crash -r -d 'diagnose one crash (from a crash notification)'
 complete -c aiws -n __fish_use_subcommand -a core -d 'AIWS Core (self-healing): status | watch | events'
 complete -c aiws -n '__aiws_is 1 core; and test (__aiws_npos) -eq 1' -a status -d 'self-healing status'
 complete -c aiws -n '__aiws_is 1 core; and test (__aiws_npos) -eq 1' -a watch -d 'live'
