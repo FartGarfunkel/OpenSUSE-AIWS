@@ -451,7 +451,7 @@ PYTHONPATH=src AIWS_HOME=. python3 -m aiws shell completions > %{buildroot}%{_da
 install -Dm0644 packaging/agama/aiws.yaml %{buildroot}%{_datadir}/agama/products.d/aiws.yaml
 # AIWS Hyprland session (aiws-hyprland), kept out of the main package's tree
 install -d %{buildroot}%{_datadir}/aiws/hypr
-cp -a data/hypr/default data/hypr/user data/hypr/LICENSE.omarchy %{buildroot}%{_datadir}/aiws/hypr/
+cp -a data/hypr/default data/hypr/user data/hypr/LICENSE.omarchy data/hypr/hyprland-mimeapps.list %{buildroot}%{_datadir}/aiws/hypr/
 install -Dm0755 bin/start-aiws-hyprland %{buildroot}%{_bindir}/start-aiws-hyprland
 install -Dm0755 bin/aiws-hypr %{buildroot}%{_bindir}/aiws-hypr
 install -Dm0644 data/hypr/session/aiws-hyprland.desktop %{buildroot}%{_datadir}/wayland-sessions/aiws-hyprland.desktop

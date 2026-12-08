@@ -108,6 +108,18 @@ class HyprlandDefaults(unittest.TestCase):
         self.assertTrue(self.run_())
         self.assertFalse(self.target.exists())
 
+    def test_no_hyprland_files_no_error(self):
+        """Installed without aiws-hyprland (or the file missing): quietly nothing, never an
+        exception (one used to stop the rest of the login's theme step)."""
+        (self.apps / "folio.desktop").write_text("[Desktop Entry]\n")
+        with mock.patch.object(omarchy_apps, "TEMPLATES", (self.cfg / "nope.list",)):
+            self.assertEqual(self.run_(), [])
+
+    def test_packaged_where_the_code_looks(self):
+        spec = (pathlib.Path(__file__).resolve().parents[1] / "packaging" / "aiws.spec").read_text()
+        self.assertIn("data/hypr/hyprland-mimeapps.list %{buildroot}%{_datadir}/aiws/hypr/", spec)
+        self.assertIn(pathlib.Path("/usr/share/aiws/hypr/hyprland-mimeapps.list"), omarchy_apps.TEMPLATES)
+
 
 class ThemeFile(unittest.TestCase):
     KEYS = ("accent", "background", "foreground", "selection", "lighter_background", "dark_background")

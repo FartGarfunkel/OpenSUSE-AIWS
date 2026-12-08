@@ -125,5 +125,31 @@ class Kept(unittest.TestCase):
         self.assertIn("enable aiws-phone.service", (ROOT / "system" / "presets" / "90-aiws-user.preset").read_text())
 
 
+class PromptAndIcons(unittest.TestCase):
+    def test_prompt_has_no_agent_by_default(self):
+        import tempfile
+        from unittest import mock
+        from aiws import shell
+        with tempfile.TemporaryDirectory() as t:
+            with mock.patch.object(shell, "CACHE_DIR", Path(t)), mock.patch.object(shell, "PROMPT_CACHE", Path(t) / "prompt"):
+                shell.write_prompt_cache("opencode", ["qwen3:4b"])
+                self.assertEqual((Path(t) / "prompt").read_text(), "\t●\tqwen3:4b\n")
+
+    def test_store_icons_retry_only_over_the_fallback(self):
+        import tempfile
+        from unittest import mock
+        from aiws import theme
+        with tempfile.TemporaryDirectory() as t:
+            with mock.patch.object(theme, "DATA_HOME", Path(t)):
+                for cur, want in (("breeze-dark", True), ("breeze", True), ("Papirus-Dark", False)):
+                    with mock.patch.object(theme, "current_icons", lambda c=cur: c):
+                        self.assertEqual(theme.store_icons_pending(), want, cur)
+                d = Path(t) / "icons" / "Breeze-openSUSE Dark Icons"
+                d.mkdir(parents=True)
+                (d / "index.theme").write_text("[Icon Theme]\n")
+                with mock.patch.object(theme, "current_icons", lambda: "breeze-dark"):
+                    self.assertFalse(theme.store_icons_pending())
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -192,6 +192,48 @@ def ensure_store_icons(name: str, store_id: int) -> bool:
         return False
 
 
+def _changeicons(icons: str) -> None:
+    changeicons = next((c for c in ("/usr/libexec/plasma-changeicons", "/usr/lib64/libexec/plasma-changeicons",
+                                    "/usr/lib/libexec/plasma-changeicons") if os.path.exists(c)), None)
+    if changeicons:
+        subprocess.call([changeicons, icons], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    elif shutil.which("kwriteconfig6"):
+        subprocess.call(["kwriteconfig6", "--file", "kdeglobals", "--group", "Icons", "--key", "Theme", icons])
+
+
+def current_icons() -> str:
+    if not shutil.which("kreadconfig6"):
+        return ""
+    return util.capture(["kreadconfig6", "--group", "Icons", "--key", "Theme"], timeout=5).strip()
+
+
+def store_icons_pending() -> bool:
+    """The AIWS icons (a KDE Store theme, fetched per user) are still missing because the
+    first login had no network, and the fallback AIWS put in their place is still in use
+    (an icon theme the user picked stays)."""
+    icons = settings.get("theme.kde_icons", "Breeze-openSUSE Dark Icons")
+    if not icons or not settings.get("theme.kde_icons_store_id", 1339434):
+        return False
+    if (DATA_HOME / "icons" / icons / "index.theme").exists():
+        return False
+    return current_icons() in ("", "breeze", settings.get("theme.kde_icons_fallback", "breeze-dark"))
+
+
+def fetch_store_icons() -> list[str]:
+    """`aiws theme icons`: fetch the AIWS icons and use them (login retries this while pending)."""
+    icons = settings.get("theme.kde_icons", "Breeze-openSUSE Dark Icons")
+    store_id = settings.get("theme.kde_icons_store_id", 1339434)
+    if not icons or not store_id:
+        return []
+    from .apps import online
+    if not online():
+        return []
+    if not ensure_store_icons(icons, int(store_id)):
+        return []
+    _changeicons(icons)
+    return [f"KDE icons {icons}"]
+
+
 def apply_kde(p: dict, wp: Path | None) -> list[str]:
     done = []
     d = DATA_HOME / "color-schemes"
@@ -212,13 +254,8 @@ def apply_kde(p: dict, wp: Path | None) -> list[str]:
     store_id = settings.get("theme.kde_icons_store_id", 1339434)
     if icons and store_id and not ensure_store_icons(icons, int(store_id)):
         icons = settings.get("theme.kde_icons_fallback", "breeze-dark")
-    changeicons = next((c for c in ("/usr/libexec/plasma-changeicons", "/usr/lib64/libexec/plasma-changeicons",
-                                    "/usr/lib/libexec/plasma-changeicons") if os.path.exists(c)), None)
     if icons:
-        if changeicons:
-            subprocess.call([changeicons, icons], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        elif shutil.which("kwriteconfig6"):
-            subprocess.call(["kwriteconfig6", "--file", "kdeglobals", "--group", "Icons", "--key", "Theme", icons])
+        _changeicons(icons)
         done.append(f"KDE icons {icons}")
     if wp and shutil.which("plasma-apply-wallpaperimage"):
         subprocess.call(["plasma-apply-wallpaperimage", str(wp)], stdout=subprocess.DEVNULL)

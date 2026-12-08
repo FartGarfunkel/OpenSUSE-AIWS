@@ -434,8 +434,12 @@ def cmd_theme(a) -> int:
         return 0
     if sub == "pick":
         return theme.pick()
+    if sub == "icons":           # the AIWS icons (KDE Store), when the first login was offline
+        for item in theme.fetch_store_icons():
+            util.say(item)
+        return 0
     util.die("aiws theme list | set NAME | pick | apply [wallpaper|desktop|terminals|btop|editors|agents|hyprland]"
-             " | wallpaper | glass on|off|toggle")
+             " | wallpaper | glass on|off|toggle | icons")
 
 
 def cmd_desk(a) -> int:
@@ -529,6 +533,13 @@ def _login_tasks() -> None:
     except Exception as e:  # noqa: BLE001
         util.warn(f"session: {e}")
     if desktop.current() == "kde":
+        try:
+            from . import theme
+            if theme.store_icons_pending():     # first login was offline: fetch them now, in the background
+                subprocess.Popen(["aiws", "theme", "icons"], start_new_session=True,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except Exception as e:  # noqa: BLE001
+            util.warn(f"icons: {e}")
         try:
             from . import plasma
             for n in plasma.ensure_session_widget() + plasma.ensure_desktops_widget():

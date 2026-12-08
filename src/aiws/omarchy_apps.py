@@ -15,7 +15,12 @@ from pathlib import Path
 from . import paths
 
 MARK = "# AIWS: Omarchy's apps are the defaults on the Hyprland desktop (from data/hypr/hyprland-mimeapps.list)"
-TEMPLATE = paths.DATA / "hypr" / "hyprland-mimeapps.list"
+# a git checkout: data/hypr; installed: aiws-hyprland puts the Hyprland files in /usr/share/aiws/hypr
+TEMPLATES = (paths.DATA / "hypr" / "hyprland-mimeapps.list", Path("/usr/share/aiws/hypr/hyprland-mimeapps.list"))
+
+
+def template() -> Path | None:
+    return next((t for t in TEMPLATES if t.is_file()), None)
 APP_DIRS = ("/usr/share/applications", "/usr/local/share/applications")
 
 
@@ -37,8 +42,11 @@ def hyprland_defaults(dirs: tuple[str, ...] = APP_DIRS) -> list[str]:
         current = None
     if current is not None and not current.startswith(MARK):
         return []                                   # the user's own
+    tpl = template()
+    if tpl is None:
+        return []                                   # no AIWS Hyprland desktop here
     entries = []
-    for line in TEMPLATE.read_text(encoding="utf-8").splitlines():
+    for line in tpl.read_text(encoding="utf-8").splitlines():
         if "=" in line and not line.startswith("#"):
             app = line.split("=", 1)[1].strip()
             if installed(app, dirs):

@@ -133,6 +133,7 @@
     "kitty_keys": true,
     "ws_autosave": true,
     "ws_restore_commands": true,
-    "ssh_durable": false
+    "ssh_durable": false,
+    "prompt_agent": false
   }
 }

@@ -4,7 +4,7 @@
 #   Alt+A        ask AI about the command line; on an empty line, explain/fix the
 #                last command (exit status + kitty's captured output)
 #   Alt+Shift+A  turn the English on the line into a command (never runs it)
-#   right prompt default agent, and ● while a local model is loaded
+#   right prompt: ● while a local model is loaded (the default agent too with shell.prompt_agent)
 #   abbreviations a c cx cy cg up top-ai ai (expand as you type)
 #   autosave     the kitty layout is saved every few minutes and when a shell exits
 # Opt out per user in ~/.config/fish/config.fish:
@@ -58,7 +58,7 @@ function __aiws_bg
     end
 end
 
-# ---- right prompt: default agent + ● when a local model is loaded ------------------------
+# ---- right prompt: ● when a local model is loaded (+ the default agent: shell.prompt_agent) --
 # Reads ~/.cache/aiws/prompt (agent<TAB>●<TAB>model), written by `aiws status` and by a
 # background `aiws shell prompt-refresh` when the file is older than 20 s. Builtins only.
 set -g __aiws_prompt_pending ''

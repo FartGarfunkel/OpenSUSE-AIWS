@@ -572,15 +572,21 @@ class PickerTest(unittest.TestCase):
 
 class ShellTest(WithOllama):
     def test_prompt_cache_format(self):
+        shell.write_prompt_cache("claude", ["qwen3:4b"])          # the agent's name: off by default
+        self.assertEqual(shell.PROMPT_CACHE.read_text(), "\t●\tqwen3:4b\n")
+        settings.set("shell.prompt_agent", True)
         shell.write_prompt_cache("claude", ["qwen3:4b"])
         self.assertEqual(shell.PROMPT_CACHE.read_text(), "claude\t●\tqwen3:4b\n")
+        settings.set("shell.prompt_agent", False)
         shell.write_prompt_cache("", {})
         self.assertEqual(shell.PROMPT_CACHE.read_text(), "\t\t\n")
 
     def test_prompt_refresh_reads_ollama_ps(self):
         OllamaStub.loaded = ["qwen3:4b"]
         settings.set("agents.default", "opencode")
+        settings.set("shell.prompt_agent", True)
         shell.prompt_refresh()
+        settings.set("shell.prompt_agent", False)
         OllamaStub.loaded = []
         self.assertEqual(shell.PROMPT_CACHE.read_text(), "opencode\t●\tqwen3:4b\n")
 

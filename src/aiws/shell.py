@@ -5,8 +5,8 @@
     aiws shell completions     print the fish completions (data/shell/completions/aiws.fish)
     aiws shell prompt-refresh  rewrite the prompt cache (the fish prompt runs this in the background)
 
-The fish right prompt shows the default agent and a ● while a local model is
-loaded. It only *reads* ~/.cache/aiws/prompt (one line: agent<TAB>loaded);
+The fish right prompt shows a ● while a local model is loaded (and the default agent's
+name with `aiws settings set shell.prompt_agent true`). It only *reads* ~/.cache/aiws/prompt (one line: agent<TAB>loaded);
 this module and `aiws status --json` write it, so the prompt never waits for
 the network.
 """
@@ -30,7 +30,11 @@ SHELLS = {"fish": ("/usr/bin/fish", "/bin/fish"), "bash": ("/bin/bash", "/usr/bi
 # ---- prompt cache -----------------------------------------------------------------
 
 def write_prompt_cache(agent: str, loaded: list[str] | dict) -> None:
-    """agent<TAB>●|<TAB>first loaded model. Atomic; never raises."""
+    """agent<TAB>●|<TAB>first loaded model. Atomic; never raises. The agent's name only with
+    shell.prompt_agent on (off by default: the same name on every line was noise)."""
+    from . import settings
+    if not settings.get("shell.prompt_agent", False):
+        agent = ""
     names = list(loaded)
     line = f"{agent or ''}\t{'●' if names else ''}\t{names[0] if names else ''}\n"
     try:
