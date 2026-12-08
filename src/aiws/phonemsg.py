@@ -83,7 +83,10 @@ CREATE TABLE IF NOT EXISTS notifs (
 def connect(path: Path | None = None) -> sqlite3.Connection:
     p = path or DB
     p.parent.mkdir(parents=True, exist_ok=True)
-    os.chmod(p.parent, 0o700)
+    try:
+        os.chmod(p.parent, 0o700)              # AIWS's own folder; a shared one (tests) is left as it is
+    except OSError:
+        pass
     new = not p.exists()
     con = sqlite3.connect(str(p), timeout=10)
     if new:

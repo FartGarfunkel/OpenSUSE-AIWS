@@ -158,6 +158,9 @@ Recommends:     hyprland-guiutils
 Requires:       xdg-desktop-portal-hyprland
 Recommends:     xdg-desktop-portal-gtk
 Requires:       uwsm
+# the Hyprland desktop next to Plasma runs on its own session bus (aiws-desktop2@.service);
+# Tumbleweed's default bus is dbus-broker, so the classic daemon's dbus-run-session is not there
+Requires:       /usr/bin/dbus-run-session
 Requires:       waybar
 Recommends:     mako
 Recommends:     libnotify-tools

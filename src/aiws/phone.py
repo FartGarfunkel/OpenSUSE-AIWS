@@ -39,9 +39,11 @@ def firewall_open() -> bool | str | None:
     blocks); "unknown" when it runs but will not tell this login (e.g. over SSH)."""
     if not shutil.which("firewall-cmd"):
         return None
+    if _run(["systemctl", "is-active", "--quiet", "firewalld"])[0] != 0:
+        return None                     # no firewall running: nothing blocks
     rc, out = _run(["firewall-cmd", "--state"])
     if rc != 0:
-        return None
+        return "unknown"
     # the active zone(s) of this PC's network: without root, firewall-cmd may still answer
     # --list-services (polkit allows reading); if it cannot, report unknown
     rc, out = _run(["firewall-cmd", "--list-services"])
@@ -80,6 +82,23 @@ def status() -> dict:
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) == 0
     return {"kdeconnect": bool(shutil.which("kdeconnect-cli")), "firewall_open": firewall_open(),
             "devices": devices(), "messages_browser": bool(_app_browser()), "kept": kept, "watching": watching}
+
+
+def ensure_watch_service() -> list[str]:
+    """Every login: turn aiws-phone.service on once where KDE Connect is installed (a package
+    update does not enable new user services; a fresh install does). If you turn it off
+    later, it stays off."""
+    from . import paths as _paths
+    mark = _paths.STATE / "phone-watch-enabled"
+    if mark.exists() or not shutil.which("kdeconnect-cli"):
+        return []
+    rc = subprocess.call(["systemctl", "--user", "enable", "--now", "aiws-phone.service"],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if rc != 0:
+        return []
+    mark.parent.mkdir(parents=True, exist_ok=True)
+    mark.touch()
+    return ["phone: keeping text and chat notifications for Messages (aiws-phone.service)"]
 
 
 def open_messages() -> int:

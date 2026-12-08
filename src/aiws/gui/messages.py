@@ -113,6 +113,8 @@ class Messages(QMainWindow):
         self.send.clicked.connect(self.do_send)
         box.addWidget(self.send)
         rl.addLayout(box)
+        self.send.setEnabled(False)          # until a conversation is picked
+        self.entry.setEnabled(False)
         self.how = QLabel("")
         self.how.setObjectName("muted")
         self.how.setContentsMargins(14, 0, 14, 10)
@@ -127,7 +129,8 @@ class Messages(QMainWindow):
                                  border-bottom: 1px solid {cc.BORDER}; }}
             QListWidget#convList {{ background: {cc.SIDEBAR}; border: none; border-right: 1px solid {cc.BORDER}; }}
             QListWidget#convList::item {{ padding: 10px 12px; border-bottom: 1px solid {cc.BORDER}; }}
-            QListWidget#convList::item:selected {{ background: {cc.SURFACE2}; }}
+            QListWidget#convList::item {{ color: {cc.TEXT}; }}
+            QListWidget#convList::item:selected {{ background: {cc.SURFACE2}; color: {cc.TEXT}; }}
             QListWidget#thread {{ background: {cc.BG}; border: none; }}
             QFrame#bubbleIn {{ background: {cc.SURFACE2}; border-radius: 14px; }}
             QFrame#bubbleOut {{ background: #1f4a2a; border-radius: 14px; }}
@@ -253,7 +256,7 @@ class Messages(QMainWindow):
             kind = "chat" if c["rcs"] and not c["sms"] else ("text + chat" if c["rcs"] else "text")
             last = (c["last"] or "").replace("\n", " ")
             it = QListWidgetItem(f"{c['title']}{badge}\n{last[:60]}\n{when(c['ts'])} · {kind}")
-            it.setSizeHint(QSize(0, 64))
+            it.setSizeHint(QSize(0, 78))
             self.list.addItem(it)
             if c["key"] == cur:
                 sel = i
@@ -277,8 +280,9 @@ class Messages(QMainWindow):
                          (thread, 0, 200), "(xii)")
             except Exception:  # noqa: BLE001
                 pass
-        if c["rcs"]:
+        if c["rcs"] and c["unread"]:
             pm.mark_read(self.con, c["rcs"])
+            QTimer.singleShot(0, lambda: self.refresh(keep=True))     # the dot goes
         self.render()
 
     def render(self) -> None:
@@ -330,8 +334,10 @@ class Messages(QMainWindow):
                 "sms-thread": "Sends as a text (SMS) through your phone",
                 "sms-number": "This chat's notification is gone on the phone, so this sends as a text (SMS) "
                               "to its number. For a chat reply: Google Messages for Web",
-                None: "This chat's notification is gone on the phone: reply in Google Messages for Web "
-                      "(button above), or allow Contacts for KDE Connect on the phone to text them from here"}
+                None: ("This group chat's notification is gone on the phone: reply in Google Messages for Web "
+                       "(button above)") if c and c.get("group") else
+                      ("This chat's notification is gone on the phone: reply in Google Messages for Web "
+                       "(button above), or allow Contacts for KDE Connect on the phone to text them from here")}
         self.how.setText(text[mode])
         self.send.setEnabled(mode is not None)
         self.entry.setEnabled(mode is not None)

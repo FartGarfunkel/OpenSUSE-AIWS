@@ -532,6 +532,12 @@ def _login_tasks() -> None:
         session.login_done()           # a desktop switch logged straight in: back to normal
     except Exception as e:  # noqa: BLE001
         util.warn(f"session: {e}")
+    try:
+        from . import phone
+        for n in phone.ensure_watch_service():
+            util.say(n)
+    except Exception as e:  # noqa: BLE001
+        util.warn(f"phone: {e}")
     if desktop.current() == "kde":
         try:
             from . import theme

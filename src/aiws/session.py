@@ -140,11 +140,21 @@ def _activate(sid: str) -> int:
 
 def _start_second() -> int:
     import pwd
+    import time
     unit = f"aiws-desktop2@{pwd.getpwuid(os.getuid()).pw_name}.service"
     if subprocess.call(["systemctl", "start", "--no-block", unit], stdout=subprocess.DEVNULL,
-                       stderr=subprocess.DEVNULL) == 0:
-        return 0
-    return util.privileged("desktop2-start", check=False)
+                       stderr=subprocess.DEVNULL) != 0 and util.privileged("desktop2-start", check=False) != 0:
+        util.notify("Hyprland", "Could not start the Hyprland desktop.")
+        return 1
+    # it fails within a second or two when it cannot start at all: say so, never a silent no-op
+    for _ in range(8):
+        time.sleep(0.5)
+        if subprocess.call(["systemctl", "is-failed", "--quiet", unit]) == 0:
+            msg = f"The Hyprland desktop did not start. Details: journalctl -b -u {unit}"
+            util.notify("Hyprland", msg)
+            util.warn(msg)
+            return 1
+    return 0
 
 
 def _confirm_logout(target: str) -> bool:

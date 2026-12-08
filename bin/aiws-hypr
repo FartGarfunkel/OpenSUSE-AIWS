@@ -213,9 +213,11 @@ cmd_session_start() {
   launch wl-paste --type image --watch cliphist store
   titlebars
   cmd_wallpaper
-  # KDE Connect (your phone): its daemon (one per user, shared with Plasma) and its tray icon
-  # in the bar; Plasma shows the phone in its own tray. (comm names are cut at 15 chars)
-  if have kdeconnectd; then
+  # KDE Connect (your phone): its daemon and its tray icon in the bar, when Hyprland is the
+  # main desktop. Next to Plasma (AIWS_SECOND_DESKTOP) this desktop has its own session bus:
+  # a tray icon here would start a second daemon fighting Plasma's over the phone and its
+  # ports, so Plasma's KDE Connect serves both. (comm names are cut at 15 chars)
+  if have kdeconnectd && [[ -z ${AIWS_SECOND_DESKTOP:-} ]]; then
     pgrep -u "$UID" -x kdeconnectd >/dev/null || launch kdeconnectd
     have kdeconnect-indicator && ! pgrep -u "$UID" -x kdeconnect-indi >/dev/null && launch kdeconnect-indicator
   fi
