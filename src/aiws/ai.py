@@ -321,11 +321,12 @@ def transcript(messages: list[dict]) -> str:
 
 
 def _die_with_parent() -> None:
-    """In the child: the kernel sends it SIGTERM when `aiws ai` exits, however
-    that happens (closed terminal window included), so no agent is left behind."""
+    """In the child: the kernel kills it when `aiws ai` exits, however that happens
+    (closed terminal window included), so no agent is left behind. SIGKILL: some
+    agents (opencode) ignore SIGTERM."""
     try:
         import ctypes
-        ctypes.CDLL("libc.so.6", use_errno=True).prctl(1, 15)   # PR_SET_PDEATHSIG, SIGTERM
+        ctypes.CDLL("libc.so.6", use_errno=True).prctl(1, 9)    # PR_SET_PDEATHSIG, SIGKILL
     except Exception:  # noqa: BLE001
         pass
 
@@ -361,6 +362,10 @@ def stream_agent(aid: str, messages: list[dict], cwd: str | None = None) -> Iter
         finally:
             if proc.poll() is None:
                 proc.terminate()
+                try:
+                    proc.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    proc.kill()          # agents that ignore SIGTERM
             proc.stdout.close()
 
 
