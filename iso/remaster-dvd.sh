@@ -100,8 +100,10 @@ rpm -qp --requires --recommends "$W"/rpm/RPMS/noarch/*.rpm 2>/dev/null |
   grep -vE '^(rpmlib\(|/|config\(|aiws|patterns-aiws|agama-products)' | sed -E 's/ (<|>|=|<=|>=) [^ )]+$//' |
   grep -vxF -f <(printf '%s\n' $OURS "__none__") | sort -u >"$M/wanted.txt"
 # their own dependencies must ride along too
+# (minus what they provide each other: fantasi needs omarchy-local-ai, which is one of them)
 rpm -qp --requires $(ls "$W"/rpm/EXTRA/*.rpm 2>/dev/null) 2>/dev/null |
-  grep -vE '^(rpmlib\(|/|config\()' | sed -E 's/ (<|>|=|<=|>=) [^ )]+$//' | sort -u >>"$M/wanted.txt"
+  grep -vE '^(rpmlib\(|/|config\()' | sed -E 's/ (<|>|=|<=|>=) [^ )]+$//' |
+  grep -vxF -f <(printf '%s\n' $OURS "__none__") | sort -u >>"$M/wanted.txt"
 # shellcheck disable=SC2086
 python3 -I "$REPO/iso/resolve_deps.py" "$M/dvd-primary.xml" "$M/oss-primary.xml" "@$M/wanted.txt" $EXTRA_PKGS >"$M/extra.tsv" 2>"$M/unresolved.txt"
 # Judge each unresolved item on its own. Harmless: kernel-module rich deps,
