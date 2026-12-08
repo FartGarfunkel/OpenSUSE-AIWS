@@ -2414,18 +2414,38 @@ class SecurityPage(Page):
         self.win.runner.run(work, done=done, error=err)
 
     def _no_password_help(self, user: str) -> None:
-        box = QMessageBox(self)
-        box.setIcon(QMessageBox.Icon.Warning)
-        box.setWindowTitle("Set a password first")
-        box.setText(f"Your account ({user}) has no password yet.")
-        box.setInformativeText("Turning passwordless mode off would lock you out of admin tasks. Set a password "
-                               "first by running this in a terminal:\n\n    passwd\n\nthen switch passwordless mode "
-                               "off again.")
-        b_term = box.addButton("Open a terminal and run passwd", QMessageBox.ButtonRole.AcceptRole)
-        box.addButton(QMessageBox.StandardButton.Close)
-        box.exec()
-        if box.clickedButton() is b_term:
-            self.win.terminal(["passwd"], title="Set your password")
+        """No password yet (e.g. installed without one): set it here, then switch."""
+        dlg = QDialog(self)
+        dlg.setWindowTitle("Set a password")
+        v = QVBoxLayout(dlg)
+        v.addWidget(label(f"Your account ({user}) has no password yet. Choose one; it will be asked for "
+                          "admin tasks, the lock screen and the login screen.", wrap=True))
+        p1, p2 = QLineEdit(), QLineEdit()
+        for p, ph in ((p1, "New password"), (p2, "Again")):
+            p.setEchoMode(QLineEdit.EchoMode.Password)
+            p.setPlaceholderText(ph)
+            v.addWidget(p)
+        msg = label("", "rowDesc", wrap=True)
+        v.addWidget(msg)
+        bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        v.addWidget(bb)
+
+        def accept() -> None:
+            if not p1.text() or p1.text() != p2.text():
+                msg.setText("The passwords are empty or do not match.")
+                return
+            try:
+                security.set_password(p1.text())
+            except Exception as e:  # noqa: BLE001
+                msg.setText(f"Could not set it: {e}")
+                return
+            dlg.accept()
+
+        bb.accepted.connect(accept)
+        bb.rejected.connect(dlg.reject)
+        if dlg.exec() == QDialog.DialogCode.Accepted:
+            self.win.toast("Password set")
+            self._main_clicked(False)        # now switch passwords on
 
     def _login_clicked(self, want: bool) -> None:
         self.sw_login.set_quiet(not want)

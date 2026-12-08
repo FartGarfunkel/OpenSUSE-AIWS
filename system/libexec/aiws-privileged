@@ -372,6 +372,15 @@ case "$action" in
   claude-desktop-remove)
     python3 -I "$AIWS_HOME/src/aiws/debrepo.py" remove
     ;;
+  set-password)  # [USER]: the caller's own password, read from stdin (one line; never on argv)
+    u=$(target_user "${1:-}")
+    IFS= read -r pw || true
+    [[ -n $pw ]] || die "set-password: empty password"
+    (( ${#pw} <= 512 )) || die "set-password: too long"
+    printf '%s:%s\n' "$u" "$pw" | chpasswd || die "set-password: chpasswd failed"
+    unset pw
+    echo "password set for $u"
+    ;;
   better-blur)  # check|update|status: keep the frosted-Glass effect matched to KWin
     case ${1:-status} in
       check|update|status) /usr/libexec/aiws/aiws-better-blur "$1" ;;
@@ -402,6 +411,6 @@ case "$action" in
     echo "login screen: $dst.$ext"
     ;;
   *)
-    die "unknown action '$action'. Actions: nopass-enable|nopass-disable|autologin-enable|autologin-disable|status|set-shell|ollama-install|ollama-enable|pkg-install|system-update|repo-add|repo-remove|pkg-remove|pkg-install-local|flatpak-install|flatpak-remove|claude-desktop-install|claude-desktop-remove|hands-input-enable|hands-input-disable|login-wallpaper|perf-mode|better-blur"
+    die "unknown action '$action'. Actions: nopass-enable|nopass-disable|autologin-enable|autologin-disable|status|set-shell|ollama-install|ollama-enable|pkg-install|system-update|repo-add|repo-remove|pkg-remove|pkg-install-local|flatpak-install|flatpak-remove|claude-desktop-install|claude-desktop-remove|hands-input-enable|hands-input-disable|login-wallpaper|perf-mode|better-blur|set-password"
     ;;
 esac

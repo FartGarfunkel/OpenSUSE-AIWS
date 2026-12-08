@@ -166,6 +166,11 @@ rm -rf "$W/media/instsys-src/x"
 unsquashfs -q -d "$W/media/instsys-src/x" "$W/media/instsys-src/root.img" "$Q/installation.qss" "$Q/installation_richtext.css" >/dev/null
 python3 -I "$REPO/iso/installer-dark.py" "$W/media/instsys-src/x/$Q/installation.qss" \
   "$W/media/instsys-src/x/$Q/installation_richtext.css" "$DK/$Q"
+# the first user may have no password (AIWS passwordless mode; set one later in Control Center)
+unsquashfs -q -d "$W/media/instsys-src/y" "$W/media/instsys-src/root.img" \
+  usr/share/YaST2/lib/users/dialogs/inst_user_first.rb usr/share/YaST2/lib/y2users/clients/inst_root_first.rb >/dev/null
+python3 -I "$REPO/iso/installer-nopass.py" "$W/media/instsys-src/y" "$DK" ||
+  echo "  warning: installer still requires a user password (YaST changed); everything else is unaffected"
 rm -rf "$W/media/instsys-src"
 
 # 4. mksusecd mounts the ISO itself when it has root; otherwise unpack it ------

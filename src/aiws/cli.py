@@ -258,12 +258,27 @@ def cmd_security(a) -> int:
             for k, v in st.items():
                 print(f"  {k:24} {v}")
         return 0
+    if sub == "password" and len(a.rest) > 1 and a.rest[1] == "set":
+        import getpass as _gp
+        p1 = _gp.getpass("New password: ")
+        if not p1 or p1 != _gp.getpass("Again: "):
+            util.die("the passwords are empty or do not match")
+        security.set_password(p1)
+        util.say("password set")
+        return 0
+    if sub == "password" and len(a.rest) > 1 and a.rest[1] == "on" and security.has_password() is False:
+        util.say("Your account has no password yet: set one first.")
+        import getpass as _gp
+        p1 = _gp.getpass("New password: ")
+        if not p1 or p1 != _gp.getpass("Again: "):
+            util.die("the passwords are empty or do not match")
+        security.set_password(p1)
     if sub == "password" and len(a.rest) > 1 and a.rest[1] in ("on", "off"):
         # "password off" = passwordless mode on
         security.set_passwordless(a.rest[1] == "off", autologin=not a.keep_login,
                                   lockscreen=not a.keep_login)
         return 0
-    util.die("aiws security status | aiws security password on|off [--keep-login]")
+    util.die("aiws security status | aiws security password on|off|set [--keep-login]")
 
 
 def cmd_settings(a) -> int:

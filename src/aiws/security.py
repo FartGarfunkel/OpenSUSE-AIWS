@@ -13,7 +13,7 @@ import re
 import shutil
 import subprocess
 
-from . import desktop, util
+from . import desktop, paths, util
 
 NOPASS_GROUP = "aiws-nopass"
 
@@ -69,6 +69,27 @@ def set_lockscreen(enabled: bool) -> None:
     elif de == "xfce" and shutil.which("xfconf-query"):
         subprocess.call(["xfconf-query", "-c", "xfce4-screensaver", "-p", "/lock/enabled",
                          "-n", "-t", "bool", "-s", v])
+
+
+def has_password(user: str | None = None) -> bool | None:
+    """True/False from `passwd -S` (P/PS = usable password), None if unknown."""
+    out = util.capture(["passwd", "-S", user or getpass.getuser()], timeout=5).split()
+    if len(out) < 2:
+        return None
+    return out[1] in ("P", "PS")
+
+
+def set_password(password: str) -> None:
+    """Set the current user's password through the root helper (stdin, never argv).
+    Works for accounts installed without a password, where `passwd` cannot."""
+    if not password or "\n" in password:
+        raise ValueError("the password must be one non-empty line")
+    cmd = [str(paths.PRIVILEGED), "set-password", getpass.getuser()]
+    if os.geteuid() != 0:
+        cmd = (["sudo", "-n"] if util.can_sudo_silently() else ["pkexec"]) + cmd
+    r = subprocess.run(cmd, input=password + "\n", text=True, capture_output=True, timeout=60)
+    if r.returncode != 0:
+        raise RuntimeError((r.stderr or r.stdout or "could not set the password").strip())
 
 
 def is_passwordless(user: str | None = None) -> bool:
