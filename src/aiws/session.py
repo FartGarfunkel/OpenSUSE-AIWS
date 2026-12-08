@@ -176,6 +176,54 @@ def _logout() -> int:
     return 1
 
 
+CLIP_MAX = 64 << 20
+CLIP_PREFER = ("text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "image/png", "text/uri-list", "text/html")
+
+
+def _display_of(kind: str) -> str | None:
+    """The Wayland display of a running desktop: Plasma owns the systemd user environment;
+    Hyprland lists its instances."""
+    try:
+        if kind == "plasma":
+            out = subprocess.run(["systemctl", "--user", "show-environment"], capture_output=True, text=True,
+                                 timeout=5).stdout
+            return next((x.split("=", 1)[1] for x in out.splitlines() if x.startswith("WAYLAND_DISPLAY=")), None)
+        if kind == "hyprland" and shutil.which("hyprctl"):
+            inst = json.loads(subprocess.run(["hyprctl", "instances", "-j"], capture_output=True, text=True,
+                                             timeout=5).stdout or "[]")
+            return max(inst, key=lambda i: i.get("time", 0)).get("wl_socket") if inst else None
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    return None
+
+
+def _clipboard_take() -> tuple[str, bytes] | None:
+    """What is on this desktop's clipboard (text, an image, files), to take along."""
+    if not shutil.which("wl-paste") or not os.environ.get("WAYLAND_DISPLAY"):
+        return None
+    try:
+        types = subprocess.run(["wl-paste", "--list-types"], capture_output=True, text=True, timeout=2).stdout.split()
+        mime = next((t for t in CLIP_PREFER if t in types), None)
+        if not mime:
+            return None
+        data = subprocess.run(["wl-paste", "--type", mime], capture_output=True, timeout=3).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return (mime, data) if data and len(data) <= CLIP_MAX else None
+
+
+def _clipboard_give(clip: tuple[str, bytes] | None, kind: str) -> None:
+    disp = _display_of(kind) if clip else None
+    if not disp or not shutil.which("wl-copy"):
+        return
+    try:     # wl-copy keeps serving it in the background until something else is copied
+        subprocess.run(["wl-copy", "--type", clip[0]], input=clip[1], timeout=5, start_new_session=True,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                       env={**os.environ, "WAYLAND_DISPLAY": disp})
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
 def switch(target: str | None = None, *, ask: bool = True) -> int:
     """Both desktops run side by side, each on its own screen (VT): the switch brings the
     other one to the front, instantly; nothing closes. The first switch to Hyprland
@@ -189,8 +237,13 @@ def switch(target: str | None = None, *, ask: bool = True) -> int:
     if target in running:
         if running[target].get("Active") == "yes":
             return 0
+        from . import settings
+        clip = _clipboard_take() if settings.get("desktop.share_clipboard", True) else None
         snapshot()
-        return _activate(running[target]["Id"])
+        rc = _activate(running[target]["Id"])
+        if rc == 0:
+            _clipboard_give(clip, target)      # the clipboard comes along
+        return rc
     if target == "hyprland" and "plasma" in running:
         snapshot()
         return _start_second()
