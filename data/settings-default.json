@@ -54,6 +54,7 @@
     "desk_gap": 12,
     "desk_frame": "bezel",
     "desk_opacity": 1.0,
+    "desk_glass": true,
     "desk_hide_icons": false,
     "hide_opensuse_welcome": true
   },

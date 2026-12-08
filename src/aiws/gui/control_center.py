@@ -2974,6 +2974,12 @@ class AppearancePage(Page):
         col.addWidget(setting_row("Window frame",
                                   "How the desk's panes are edged. Applies when the desk restarts.", self.frame_combo))
         col.addWidget(sep())
+        self.sw_desk_glass = ToggleSwitch(bool(cfg.get("desktop.desk_glass", True)))
+        self.sw_desk_glass.toggled.connect(self._desk_glass_toggled)
+        col.addWidget(setting_row("See-through (Glass)",
+                                  "The desk's shell and monitors show the wallpaper blurred behind them, like every "
+                                  "terminal. Off = solid. Only while Glass is on.", self.sw_desk_glass))
+        col.addWidget(sep())
         self.sw_tiling = ToggleSwitch(str(cfg.get("keys.tiling", "off")) not in ("off", "False", "false", "kwin"))
         self.sw_tiling.toggled.connect(self._tiling_toggled)
         col.addWidget(setting_row("Auto-tiling windows",
@@ -3193,6 +3199,11 @@ class AppearancePage(Page):
             self.win.error("Could not change the desk", e)
 
         self.win.runner.run(self._desk_work("on" if on else "off"), done=done, error=err)
+
+    def _desk_glass_toggled(self, on: bool) -> None:
+        save_setting("desktop.desk_glass", bool(on), self.win)
+        if self.sw_desk.isChecked():
+            self.restart_desk()
 
     def restart_desk(self) -> None:
         self.b_restart.setEnabled(False)

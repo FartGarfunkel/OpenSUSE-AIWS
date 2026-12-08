@@ -66,6 +66,17 @@ class WindowIcons(unittest.TestCase):
             self.assertIn(icon, shipped, f.name)
 
 
+class TuiGlass(unittest.TestCase):
+    def test_panel_colours_match_the_tui(self):
+        from aiws import glass
+        src = (ROOT / "src/aiws/tui/monitor.py").read_text()
+        bg = re.search(r'^BG = "(#[0-9a-f]{6})"', src, re.M).group(1)
+        surface = re.search(r'^SURFACE = "(#[0-9a-f]{6})"', src, re.M).group(1)
+        self.assertEqual(glass.TUI_BACKGROUNDS, (bg, surface))
+        self.assertEqual(glass.kitty_tui_glass(1.0), "")
+        self.assertEqual(glass.kitty_tui_glass(0.8), f"{bg}@0.8 {surface}@0.8")
+
+
 class AgentThemes(unittest.TestCase):
     def setUp(self):
         self.fake = FakeSettings()

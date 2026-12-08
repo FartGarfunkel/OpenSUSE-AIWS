@@ -46,6 +46,27 @@ def _running(cls: str) -> bool:
                            stdout=subprocess.DEVNULL) == 0
 
 
+def desk_opacity() -> float:
+    """With Glass on (and desktop.desk_glass, default on) the desk is see-through like
+    every terminal: the wallpaper blurred behind, text and the window itself stay solid.
+    Otherwise desktop.desk_opacity (1.0 = solid)."""
+    from . import glass
+    if glass.enabled() and settings.get("desktop.desk_glass", True):
+        return glass.terminal_opacity()
+    try:
+        return min(1.0, max(0.3, float(settings.get("desktop.desk_opacity", 1.0))))
+    except (TypeError, ValueError):
+        return 1.0
+
+
+def refresh_if_running() -> bool:
+    """Restart a running desk so it picks up a changed look (Glass on/off)."""
+    if STOPPED.exists() or not any(running().values()):
+        return False
+    restart()
+    return True
+
+
 def running() -> dict:
     return {"shell": _running(SHELL_CLASS), "hud": _running(HUD_CLASS)}
 
@@ -102,10 +123,12 @@ def frame_style() -> str:
 def _kitty(cls: str, title: str, *args: str, font: float | None = None) -> None:
     from . import theme
     ui = theme.palette()["ui"]
-    # solid on purpose (also with Glass on): it is the desktop, nothing shows through
-    opacity = float(settings.get("desktop.desk_opacity", 1.0))
+    from . import glass
+    opacity = desk_opacity()
     opts = ["-o", f"background_opacity={opacity}", "-o", f"background_blur={32 if opacity < 1 else 0}",
             "-o", "confirm_os_window_close=0", "-o", "window_padding_width=6"]
+    if opacity < 1:     # the monitor / Core / Strata panes see-through too, not only the shell
+        opts += ["-o", f"transparent_background_colors={glass.kitty_tui_glass(opacity)}"]
     frame = frame_style()
     if frame != "titlebar":
         opts += ["-o", "hide_window_decorations=yes"]

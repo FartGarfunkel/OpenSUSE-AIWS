@@ -332,6 +332,8 @@ def apply_terminals(p: dict) -> list[str]:
         f"foreground {t['foreground']}\ncursor {t['cursor']}\nselection_background {t['selection_bg']}\n"
         f"selection_foreground {t['selection_fg']}\nbackground_opacity {t['opacity']}\n"
         + ("background_blur 32\n" if float(t["opacity"]) < 1 else "")
+        + (f"transparent_background_colors {glass.kitty_tui_glass(float(t['opacity']))}\n"
+           if float(t["opacity"]) < 1 else "")
         + f"active_border_color {p['ui']['accent']}\ninactive_border_color {p['ui']['line']}\n"
         f"active_tab_background {p['ui']['accent_dark']}\ninactive_tab_background {p['ui']['bg2']}\n"
         f"url_color {p['ui']['link']}\nwindow_padding_width 8\nconfirm_os_window_close 0\n"

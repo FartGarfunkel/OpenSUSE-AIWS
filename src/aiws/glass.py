@@ -14,7 +14,7 @@ same file manager. Only the material changes:
                translucent title bar / header colours
   menus        translucent (Breeze application style menu opacity)
   taskbar      translucent panels
-  terminals    kitty, Konsole, foot... see-through (the desk stays solid)
+  terminals    kitty, Konsole, foot... see-through, the desk too (desktop.desk_glass)
 
 Settings: theme.glass (ON by default: the AIWS look), theme.glass_active / theme.glass_inactive
 (window opacity, percent), theme.glass_blur (blur strength), theme.glass_opacity
@@ -47,6 +47,17 @@ def enabled() -> bool:
 
 def frame_opacity() -> float:
     return min(0.95, max(0.35, float(settings.get("theme.glass_opacity", 0.80) or 0.80)))
+
+
+# The panel colours the AIWS TUIs paint (tui/monitor.py BG, SURFACE). kitty renders
+# cells in these colours translucent too (transparent_background_colors), so the
+# monitor / Core / Strata panes show the Glass like a shell does.
+TUI_BACKGROUNDS = ("#0d1117", "#161b22")
+
+
+def kitty_tui_glass(opacity: float) -> str:
+    """kitty transparent_background_colors value for the AIWS TUI panels ('' when solid)."""
+    return " ".join(f"{c}@{opacity:g}" for c in TUI_BACKGROUNDS) if opacity < 1 else ""
 
 
 def terminal_opacity() -> float:
@@ -347,4 +358,10 @@ def set_glass(on: bool) -> list[str]:
     else:
         done.append(f"glass windows are for KDE Plasma (this is {desktop.current() or 'unknown'}); terminals follow")
     done += theme.apply(["terminals"])
+    try:
+        from . import desk
+        if desk.refresh_if_running():
+            done.append("desk (restarted with the new look)")
+    except Exception:  # noqa: BLE001 - the desk keep-alive brings it back anyway
+        pass
     return done
