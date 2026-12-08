@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Bluetooth (bluetui)
+Exec=kitty --class aiws-bluetui bluetui
+Icon=aiws-terminal
+Terminal=false
+NoDisplay=true
+StartupWMClass=aiws-bluetui
+# hidden: gives AIWS's own windows (Wayland app id / X11 class) their icon

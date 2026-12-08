@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=AIWS Local Model Chat
+Exec=aiws models ui --window
+Icon=aiws
+Terminal=false
+NoDisplay=true
+StartupWMClass=aiws-chat
+# hidden: gives AIWS's own windows (Wayland app id / X11 class) their icon

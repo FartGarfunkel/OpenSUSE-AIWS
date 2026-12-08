@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=AIWS Desk Monitors
+Exec=aiws desk start
+Icon=aiws
+Terminal=false
+NoDisplay=true
+StartupWMClass=aiws-hud
+# hidden: gives AIWS's own windows (Wayland app id / X11 class) their icon

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=AIWS Doctor
+Exec=kitty --class aiws-doctor aiws doctor
+Icon=aiws
+Terminal=false
+NoDisplay=true
+StartupWMClass=aiws-doctor
+# hidden: gives AIWS's own windows (Wayland app id / X11 class) their icon

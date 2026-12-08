@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=AIWS Keys
+Exec=kitty --class aiws-keys aiws keys
+Icon=aiws-terminal
+Terminal=false
+NoDisplay=true
+StartupWMClass=aiws-keys
+# hidden: gives AIWS's own windows (Wayland app id / X11 class) their icon

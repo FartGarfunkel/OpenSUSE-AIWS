@@ -312,6 +312,9 @@ install -Dm0644 system/zypp/aiws.repo %{buildroot}%{_sysconfdir}/zypp/repos.d/ai
 install -Dm0644 -t %{buildroot}%{_datadir}/applications data/applications/*.desktop
 install -Dm0644 data/autostart/aiws-setup.desktop %{buildroot}%{_sysconfdir}/xdg/autostart/aiws-setup.desktop
 install -Dm0644 data/icons/aiws.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/aiws.svg
+for n in 16 22 24 32 48 64 128 256 512; do
+  install -Dm0644 data/icons/aiws-terminal/$n.png %{buildroot}%{_datadir}/icons/hicolor/${n}x${n}/apps/aiws-terminal.png
+done
 install -Dm0644 data/shell/aiws.fish %{buildroot}%{_datadir}/fish/vendor_conf.d/aiws.fish
 # fish completions, generated from the argparse tree being packaged (never stale)
 install -d %{buildroot}%{_datadir}/fish/vendor_completions.d
@@ -457,9 +460,11 @@ fi
 %config(noreplace) %{_sysconfdir}/aiws/firstboot.conf
 %config(noreplace) %{_sysconfdir}/zypp/repos.d/aiws.repo
 %config %{_sysconfdir}/xdg/autostart/aiws-setup.desktop
+%{_datadir}/applications/aiws.desktop
 %{_datadir}/applications/aiws-*.desktop
 %exclude %{_datadir}/applications/aiws-control-center.desktop
 %{_datadir}/icons/hicolor/scalable/apps/aiws.svg
+%{_datadir}/icons/hicolor/*/apps/aiws-terminal.png
 %dir %{_datadir}/fish
 %dir %{_datadir}/fish/vendor_conf.d
 %{_datadir}/fish/vendor_conf.d/aiws.fish

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Audio (wiremix)
+Exec=kitty --class aiws-wiremix wiremix
+Icon=aiws-terminal
+Terminal=false
+NoDisplay=true
+StartupWMClass=aiws-wiremix
+# hidden: gives AIWS's own windows (Wayland app id / X11 class) their icon

@@ -18,6 +18,12 @@ tar -C "$REPO" --exclude=__pycache__ -cf - bin src data system packaging | "$H/v
   install -Dm0644 $d/data/menus/aiws-artcraft.menu /etc/xdg/menus/applications-merged/aiws-artcraft.menu
   install -Dm0644 $d/data/menus/aiws-artcraft.directory /usr/share/desktop-directories/aiws-artcraft.directory
   install -Dm0644 -t /usr/share/kio/servicemenus $d/data/kio/servicemenus/*.desktop
+  install -m0644 $d/data/applications/*.desktop /usr/share/applications/
+  install -Dm0644 $d/data/icons/aiws.svg /usr/share/icons/hicolor/scalable/apps/aiws.svg
+  for n in 16 22 24 32 48 64 128 256 512; do
+    install -Dm0644 $d/data/icons/aiws-terminal/$n.png /usr/share/icons/hicolor/${n}x${n}/apps/aiws-terminal.png
+  done
+  gtk-update-icon-cache -qf /usr/share/icons/hicolor 2>/dev/null || true
   [ -d $d/data/plasma ] && { mkdir -p /usr/share/plasma/plasmoids; for p in $d/data/plasma/plasmoids/*/; do [ -d "$p" ] && cp -a "$p" /usr/share/plasma/plasmoids/; done; } || true
   echo deployed'
 if [[ ${1:-} == --session ]]; then

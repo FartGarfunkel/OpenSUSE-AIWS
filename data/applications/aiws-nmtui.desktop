@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Network (nmtui)
+Exec=kitty --class aiws-nmtui nmtui
+Icon=aiws-terminal
+Terminal=false
+NoDisplay=true
+StartupWMClass=aiws-nmtui
+# hidden: gives AIWS's own windows (Wayland app id / X11 class) their icon

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <!-- the AIWS hexagon (data/icons/aiws.svg) without the letters: frame for the chameleon -->
+  <defs>
+    <linearGradient id="g" gradientUnits="userSpaceOnUse" x1="14" y1="6" x2="114" y2="122">
+      <stop offset="0" stop-color="#8fd13a"/>
+      <stop offset="1" stop-color="#35b9ab"/>
+    </linearGradient>
+  </defs>
+  <path d="M64 6 L114 35 L114 93 L64 122 L14 93 L14 35 Z" fill="#0f1419" stroke="url(#g)" stroke-width="STROKE" stroke-linejoin="round"/>
+</svg>

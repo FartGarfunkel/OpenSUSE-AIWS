@@ -179,14 +179,7 @@ QMenu::item:selected {{ background: rgba(115,186,37,0.22); }}
 
 def aiws_cmd(*args: str) -> list[str]:
     """argv for the aiws CLI, also during development when it is not on PATH."""
-    exe = util.which("aiws")
-    if exe:
-        return [exe, *args]
-    pkg_root = str(Path(__file__).resolve().parent.parent.parent)
-    pp = os.environ.get("PYTHONPATH", "")
-    if pkg_root not in pp.split(os.pathsep):
-        os.environ["PYTHONPATH"] = os.pathsep.join(x for x in (pkg_root, pp) if x)
-    return [sys.executable, "-m", "aiws", *args]
+    return util.aiws_argv(*args)
 
 
 def hold(argv: list[str]) -> list[str]:

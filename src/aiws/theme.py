@@ -263,6 +263,61 @@ def _kitty_shell_conf() -> str:
     return CONF
 
 
+TERMINAL_ICON = desktop.TERMINAL_ICON   # the user's chameleon inside the AIWS hexagon
+_OWNED = "X-AIWS-Owned=true"
+
+
+def _terminal_icons() -> bool:
+    """kitty windows (and its menu entry) show the AIWS terminal icon instead of the cat:
+    a per-user copy of kitty's own .desktop entry with only Icon= changed. Rewritten
+    from the package's entry every time (kitty updates carry over); a kitty.desktop
+    the user made is left alone. Also moves older AIWS agent/model launchers off the
+    generic terminal icon (to the AIWS logo, like every AI tool)."""
+    apps = paths.USER_HOME / ".local" / "share" / "applications"
+    dst = apps / "kitty.desktop"
+    dirs = [d for d in os.environ.get("XDG_DATA_DIRS", "/usr/local/share:/usr/share").split(":") if d]
+    src = next((Path(d) / "applications" / "kitty.desktop" for d in dirs
+                if (Path(d) / "applications" / "kitty.desktop").is_file()), None)
+    changed = False
+    try:
+        mine = dst.is_file() and _OWNED in dst.read_text(encoding="utf-8", errors="replace")
+        if dst.exists() and not mine:
+            pass                                            # the user's own entry
+        elif src is None:
+            if mine:
+                dst.unlink()                                # kitty was removed
+                changed = True
+        else:
+            out = []
+            for line in src.read_text(encoding="utf-8").splitlines():
+                out.append(f"Icon={TERMINAL_ICON}" if line.startswith("Icon=") else line)
+                if line.strip() == "[Desktop Entry]":
+                    out.append(_OWNED)
+            new = "\n".join(out) + "\n"
+            if not mine or dst.read_text(encoding="utf-8") != new:
+                apps.mkdir(parents=True, exist_ok=True)
+                dst.write_text(new, encoding="utf-8")
+                changed = True
+        # agent / model launchers AIWS wrote with the generic terminal icon: the AI logo
+        for f in [*apps.glob("aiws-agent-*.desktop"), *apps.glob("aiws-model-*.desktop")]:
+            txt = f.read_text(encoding="utf-8")
+            if "X-AIWS=true" in txt and "\nIcon=utilities-terminal\n" in txt:
+                f.write_text(txt.replace("\nIcon=utilities-terminal\n", f"\nIcon={desktop.AI_ICON}\n"), encoding="utf-8")
+                changed = True
+    except OSError:
+        return False
+    if changed:
+        _refresh_app_cache()
+    return changed
+
+
+def _refresh_app_cache() -> None:
+    """KDE's application cache: windows pick up a changed icon now, not after a re-login."""
+    if shutil.which("kbuildsycoca6"):
+        subprocess.Popen(["kbuildsycoca6"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+
+
 def apply_terminals(p: dict) -> list[str]:
     from . import glass
     t, cols, done = dict(p["terminal"]), _ansi_list(p), []
@@ -284,6 +339,8 @@ def apply_terminals(p: dict) -> list[str]:
         + KITTY_PANES + _kitty_shell_conf())
     _ensure_line(kd / "kitty.conf", "include aiws-geeko.conf", top=True)
     done.append("kitty")
+    if _terminal_icons():
+        done.append("terminal icon (AIWS chameleon)")
     # ghostty
     gd = CFG / "ghostty"
     (gd / "themes").mkdir(parents=True, exist_ok=True)

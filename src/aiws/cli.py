@@ -219,8 +219,8 @@ def cmd_models(a) -> int:
 
 def _tui(which: str, window: bool) -> int:
     if window:
-        return desktop.open_terminal([sys.argv[0], "monitor" if which == "monitor" else "models", *(
-            [] if which == "monitor" else ["ui"])], title=f"AIWS {which}", app_id=f"aiws-{which}")
+        return desktop.open_terminal(util.aiws_argv("monitor") if which == "monitor" else
+                                     util.aiws_argv("models", "ui"), title=f"AIWS {which}", app_id=f"aiws-{which}")
     try:
         if which == "monitor":
             from .tui.monitor import main
@@ -472,6 +472,13 @@ def _login_tasks() -> None:
                 util.say(f"glass: {item}")
         except Exception as e:  # noqa: BLE001 - the look must never block a login
             util.warn(f"glass: {e}")
+    try:
+        # cheap and idempotent: AIWS updates reach existing accounts without `aiws theme apply`
+        from . import theme
+        theme._terminal_icons()
+        theme.apply_agents(theme.palette())
+    except Exception as e:  # noqa: BLE001
+        util.warn(f"theme: {e}")
     from . import apps
     try:
         apps.user_login()

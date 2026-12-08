@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=AIWS Desktop Shell
+Exec=aiws desk start
+Icon=aiws-terminal
+Terminal=false
+NoDisplay=true
+StartupWMClass=aiws-desktop-shell
+# hidden: gives AIWS's own windows (Wayland app id / X11 class) their icon

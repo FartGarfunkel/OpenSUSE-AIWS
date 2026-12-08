@@ -6,6 +6,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 from typing import Sequence
 
 from . import paths
@@ -79,6 +80,19 @@ def as_root(cmd: Sequence[str], *, check: bool = True, quiet: bool = False, gui:
         if shutil.which("pkexec"):
             return run(["pkexec", *cmd], check=check, quiet=quiet)
     return run(["sudo", *cmd], check=check, quiet=quiet)
+
+
+def aiws_argv(*args: str) -> list[str]:
+    """argv that runs this aiws CLI again (in a terminal window, a detached process...).
+    Not sys.argv[0]: /usr/bin/aiws runs `python3 -m aiws`, so that is __main__.py."""
+    exe = which("aiws")
+    if exe:
+        return [exe, *args]
+    root = str(Path(__file__).resolve().parent.parent)          # development checkout
+    pp = os.environ.get("PYTHONPATH", "")
+    if root not in pp.split(os.pathsep):
+        os.environ["PYTHONPATH"] = os.pathsep.join(x for x in (root, pp) if x)
+    return [sys.executable, "-m", "aiws", *args]
 
 
 def privileged(*args: str, gui: bool = False, check: bool = True) -> int:

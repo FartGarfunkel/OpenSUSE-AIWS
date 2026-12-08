@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=AIWS Welcome
+Exec=aiws welcome
+Icon=aiws
+Terminal=false
+NoDisplay=true
+StartupWMClass=aiws-welcome
+# hidden: gives AIWS's own windows (Wayland app id / X11 class) their icon

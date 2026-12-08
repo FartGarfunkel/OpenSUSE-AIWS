@@ -35,6 +35,12 @@ HOTKEYS = {
 }
 
 
+# Icons: the AIWS "AI" logo for the AI tools (agents, models, monitor, Control Center),
+# the user's chameleon in the AIWS hexagon for plain terminals and system utilities.
+AI_ICON = "aiws"
+TERMINAL_ICON = "aiws-terminal"
+
+
 def current() -> str:
     raw = (os.environ.get("XDG_CURRENT_DESKTOP") or os.environ.get("DESKTOP_SESSION") or "").lower()
     if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE") or "hyprland" in raw:
@@ -115,7 +121,7 @@ def write_agent_launcher(agent) -> None:
     APPS.mkdir(parents=True, exist_ok=True)
     (APPS / f"aiws-agent-{agent.id}.desktop").write_text(_desktop_entry(
         agent.name, f"{agent.vendor} coding agent", f"aiws agent --window {agent.id}",
-        "utilities-terminal", keywords=f"ai;agent;{agent.command};",
+        AI_ICON, keywords=f"ai;agent;{agent.command};",
     ))
 
 
@@ -128,7 +134,7 @@ def write_model_launcher(model_id: str) -> None:
     safe = re.sub(r"[^a-z0-9]+", "-", model_id.lower()).strip("-")
     (APPS / f"aiws-model-{safe}.desktop").write_text(_desktop_entry(
         f"{model_id} (local)", "Chat with a local model", f"aiws models run --window {model_id}",
-        "utilities-terminal", keywords="ai;llm;local;ollama;",
+        AI_ICON, keywords="ai;llm;local;ollama;",
     ))
 
 
@@ -189,7 +195,7 @@ def install_hotkeys() -> list[str]:
         for aid, (label, cmd, combo) in binds.items():
             f = APPS / f"{aid}.desktop"
             if not f.exists() or "X-AIWS=true" in f.read_text():
-                f.write_text(_desktop_entry(label, label, cmd, "aiws") + f"X-KDE-Shortcuts={_kde(combo)}\n")
+                f.write_text(_desktop_entry(label, label, cmd, AI_ICON) + f"X-KDE-Shortcuts={_kde(combo)}\n")
             if w:
                 subprocess.call([w, "--file", "kglobalshortcutsrc", "--group", "services",
                                  "--group", f"{aid}.desktop", "--key", "_launch", _kde(combo)])
