@@ -249,7 +249,13 @@ for role in "kde x11 base enhanced_base x11_yast yast2_basis aiws" "gnome base e
       skipped=$(rpm -qp --recommends "$W"/rpm/RPMS/noarch/*.rpm 2>/dev/null | grep -v '^(' | sed 's/ .*//' | sort -u |
         grep -vx 'hyprlock' |      # known: Tumbleweed's hyprlock lags its library (swaylock stands in)
         while read -r n; do [[ $new == *" $n "* ]] || echo "$n"; done | tr '\n' ' ')
-      [[ -n ${skipped// } ]] && echo "  warning: recommended but left out by the offline installer: $skipped"
+      if [[ -n ${skipped// } ]]; then
+        gate_ok=0; echo "  FAILED: recommended but left out by the offline installer: $skipped"
+      fi
+    fi
+    # GNOME (or any other desktop) must not drag Plasma in (Spectacle, the KWin blur effect once did)
+    if [[ $role == gnome* ]] && grep -qw plasma6-workspace "$W/gate.log"; then
+      gate_ok=0; echo "  FAILED: the GNOME install pulls in Plasma (plasma6-workspace)"
     fi
   fi
 done

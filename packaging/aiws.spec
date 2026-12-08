@@ -58,7 +58,8 @@ Recommends:     (spectacle if plasma6-workspace)
 Recommends:     aiws-whisper-cpp
 Recommends:     pipewire-tools
 # frosted windows for AIWS Glass (off until Glass is switched on)
-Recommends:     kwin6-effect-better-blur-dx
+# frosted glass for KWin (Plasma); unconditional it pulled KWin, and with it Plasma, into GNOME installs
+Recommends:     (kwin6-effect-better-blur-dx if kwin6)
 Recommends:     jetbrains-mono-fonts
 Recommends:     rsvg-convert
 # AIWS Shell: pickers (aiws ssh, aiws ws), aiws view --term for URLs, PDFs as text
