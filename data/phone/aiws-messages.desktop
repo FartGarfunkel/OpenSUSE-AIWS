@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
 Name=Messages
-GenericName=Google Messages (RCS and SMS)
-Comment=Your phone's text and RCS chats on the desktop (Google Messages for Web; pair once with the QR code in Messages > Device pairing)
+GenericName=Texts and chats from your phone
+Comment=Your phone's texts and chat (RCS) messages in one window, through KDE Connect; reply from the PC
 Exec=aiws phone messages
 Icon=internet-chat
 Terminal=false

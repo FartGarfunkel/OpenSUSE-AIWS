@@ -1,0 +1,15 @@
+[Unit]
+Description=AIWS: keep your phone's text and chat (RCS) notifications for Messages (KDE Connect)
+Documentation=https://github.com/FartGarfunkel/OpenSUSE-AIWS/blob/main/docs/PHONE.md
+After=graphical-session.target
+PartOf=graphical-session.target
+ConditionPathExists=/usr/bin/kdeconnect-cli
+
+[Service]
+ExecStart=/usr/bin/aiws phone watch
+Restart=on-failure
+RestartSec=15
+Nice=5
+
+[Install]
+WantedBy=graphical-session.target

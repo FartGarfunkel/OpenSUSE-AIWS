@@ -1,17 +1,15 @@
-"""Your phone on the desktop: KDE Connect + Google Messages (RCS).
+"""Your phone on the desktop: KDE Connect, texts and RCS chats.
 
-  aiws phone                 KDE Connect: is the firewall open, which phones are paired/reachable
-  aiws phone messages        Messages: Google Messages for Web in its own app window (RCS chats,
-                             group chats, pictures; pair once with the QR code in the phone's
-                             Messages app > Device pairing)
+  aiws phone                 KDE Connect: firewall, paired phones, chats kept so far
+  aiws phone messages        Messages: texts (SMS) and chats (RCS) in one window, reply from the PC
+  aiws phone web             Google Messages for Web in an app window (full RCS history)
+  aiws phone watch           keep the phone's message notifications (aiws-phone.service)
   aiws phone firewall        open KDE Connect's ports (1714-1764) in the firewall (asks for root)
 
-Why two pieces: Android hands SMS and MMS to other apps, so KDE Connect's SMS window shows
-those, but Google Messages keeps RCS chats ("chat messages", blue bubbles) to itself; no
-app on the phone or the PC can read them. RCS on a PC works two ways, both set up here:
-  * KDE Connect mirrors the phone's notifications, RCS ones included, and its notification
-    has a Reply field: answer any chat without touching the phone.
-  * Messages (Google Messages for Web) shows the full conversations, RCS included.
+KDE Connect's own SMS window shows only what Android shares with other apps (SMS, MMS);
+Google Messages keeps RCS chats to itself, so they reached the PC only as notifications
+that vanish. aiws-phone.service keeps them, and Messages shows them with the texts
+(src/aiws/phonemsg.py, src/aiws/gui/messages.py).
 """
 from __future__ import annotations
 
@@ -69,8 +67,29 @@ def devices() -> list[dict]:
 
 
 def status() -> dict:
+    kept = {"chats": 0, "messages": 0}
+    try:
+        from . import phonemsg
+        if phonemsg.DB.exists():
+            con = phonemsg.connect()
+            kept = {"chats": con.execute("SELECT COUNT(*) FROM convs").fetchone()[0],
+                    "messages": con.execute("SELECT COUNT(*) FROM msgs").fetchone()[0]}
+    except Exception:  # noqa: BLE001
+        pass
+    watching = subprocess.call(["systemctl", "--user", "is-active", "--quiet", "aiws-phone.service"],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) == 0
     return {"kdeconnect": bool(shutil.which("kdeconnect-cli")), "firewall_open": firewall_open(),
-            "devices": devices(), "messages_browser": bool(_app_browser())}
+            "devices": devices(), "messages_browser": bool(_app_browser()), "kept": kept, "watching": watching}
+
+
+def open_messages() -> int:
+    """The Messages window; Google Messages for Web when its pieces (Qt, GObject) are missing."""
+    try:
+        import gi  # noqa: F401
+        from .gui import messages
+    except ImportError:
+        return open_web()
+    return messages.main()
 
 
 def _app_browser() -> list[str] | None:
@@ -85,7 +104,7 @@ def _app_browser() -> list[str] | None:
     return None
 
 
-def open_messages() -> int:
+def open_web() -> int:
     b = _app_browser()
     if b:
         cmd = [*b, f"--app={MESSAGES_URL}", "--class=aiws-messages", "--name=aiws-messages"]
@@ -109,10 +128,11 @@ def _print_status(st: dict) -> None:
         for d in st["devices"]:
             print(f"  {d['name']}: {'paired' if d['paired'] else 'not paired'}"
                   f"{', connected' if d['reachable'] else ', not reachable now'}")
-    print("RCS chats (Google Messages)")
-    print("  reply from the desktop: in the phone's notification (KDE Connect > Notifications sync on)")
-    print("  full conversations: aiws phone messages  (Messages in the app menu; pair once with the QR code"
-          " in Messages > Device pairing)")
+    k = st.get("kept", {})
+    print("Texts and chats")
+    print(f"  chats kept from notifications: {k.get('chats', 0)} ({k.get('messages', 0)} messages); "
+          f"keeping new ones: {'yes' if st.get('watching') else 'no (systemctl --user enable --now aiws-phone)'}")
+    print("  open: Messages in the app menu (aiws phone messages); full RCS history: aiws phone web")
 
 
 def main(argv: list[str]) -> int:
@@ -120,10 +140,15 @@ def main(argv: list[str]) -> int:
     sub = words[0] if words else "status"
     if sub in ("messages", "rcs", "sms"):
         return open_messages()
+    if sub == "web":
+        return open_web()
+    if sub == "watch":
+        from . import phonemsg
+        return phonemsg.watch()
     if sub == "firewall":
         return util.privileged("kdeconnect-firewall", check=False)
     if sub != "status":
-        util.die(f"unknown: aiws phone {sub} (status | messages | firewall)")
+        util.die(f"unknown: aiws phone {sub} (status | messages | web | watch | firewall)")
     st = status()
     if "--json" in argv:
         print(json.dumps(st))

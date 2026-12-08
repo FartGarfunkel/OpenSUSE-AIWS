@@ -18,9 +18,9 @@ class Phone(unittest.TestCase):
         try:
             phone._app_browser = lambda: ["vivaldi"]
             phone.subprocess.Popen = lambda cmd, **kw: calls.append(cmd)
-            phone.open_messages()
+            phone.open_web()
             phone._app_browser = lambda: None
-            phone.open_messages()
+            phone.open_web()
         finally:
             phone._app_browser, phone.subprocess.Popen = orig_b, orig_p
         self.assertEqual(calls[0][:2], ["vivaldi", "--app=https://messages.google.com/web/conversations"])
@@ -38,6 +38,91 @@ class Phone(unittest.TestCase):
         spec = (ROOT / "packaging" / "aiws.spec").read_text()
         self.assertIn("%triggerin -- kdeconnect-kde", spec)
         self.assertTrue(re.search(r"Recommends:\s+\(kdeconnect-kde if", spec))
+
+
+class Kept(unittest.TestCase):
+    """phonemsg: RCS chats kept from the phone's message notifications."""
+
+    def setUp(self):
+        import tempfile
+        from aiws import phonemsg
+        self.pm = phonemsg
+        self.tmp = tempfile.TemporaryDirectory()
+        self.con = phonemsg.connect(Path(self.tmp.name) / "m.sqlite")
+
+    def tearDown(self):
+        self.con.close()
+        self.tmp.cleanup()
+
+    def n(self, text, title="Alex", iid="k1", pid="7", reply="r1", app="Messages", group=False):
+        return {"appName": app, "title": title, "text": text, "internalId": iid, "publicId": pid,
+                "replyId": reply, "isGroupConversation": group}
+
+    def bodies(self, title="Alex"):
+        return [m["body"] for m in self.pm.rcs_messages(self.con, self.pm.conv_key("dev", title))]
+
+    def test_new_lines(self):
+        nl = self.pm.new_lines
+        self.assertEqual(nl([], ["a"]), ["a"])
+        self.assertEqual(nl(["a", "b"], ["a", "b", "c"]), ["c"])
+        self.assertEqual(nl(["a", "b"], ["b", "c"]), ["c"])          # older lines trimmed
+        self.assertEqual(nl(["a", "ok"], ["a", "ok", "ok"]), ["ok"])   # the same text twice
+        self.assertEqual(nl(["a", "b"], ["a", "b"]), [])                # re-sent (reconnect)
+        self.assertEqual(nl(["a", "b"], ["x", "y"]), ["x", "y"])
+
+    def test_keep_update_reconnect(self):
+        self.assertEqual(self.pm.keep_notification(self.con, "dev", self.n("hi")), 1)
+        self.assertEqual(self.pm.keep_notification(self.con, "dev", self.n("hi\nare you there?")), 1)
+        self.assertEqual(self.pm.keep_notification(self.con, "dev", self.n("hi\nare you there?")), 0)
+        self.assertEqual(self.bodies(), ["hi", "are you there?"])
+        c = self.pm.rcs_conversations(self.con)[0]
+        self.assertTrue(c["can_reply_rcs"])
+        self.assertEqual(c["unread"], 2)
+        self.pm.notification_gone(self.con, "dev", "7")
+        self.assertFalse(self.pm.rcs_conversations(self.con)[0]["can_reply_rcs"])
+        self.pm.mark_read(self.con, c["key"])
+        self.assertEqual(self.pm.rcs_conversations(self.con)[0]["unread"], 0)
+
+    def test_other_apps_ignored(self):
+        self.assertEqual(self.pm.keep_notification(self.con, "dev", self.n("mail", app="Outlook")), 0)
+        self.assertEqual(self.pm.rcs_conversations(self.con), [])
+
+    def test_own_reply_not_incoming(self):
+        self.pm.keep_notification(self.con, "dev", self.n("hi"))
+        key = self.pm.conv_key("dev", "Alex")
+        self.pm.add_outgoing(self.con, key, "on my way", "rcs-reply")
+        self.pm.keep_notification(self.con, "dev", self.n("hi\nYou: on my way"))
+        msgs = self.pm.rcs_messages(self.con, key)
+        self.assertEqual([(m["incoming"], m["body"]) for m in msgs], [(True, "hi"), (False, "on my way")])
+
+    def test_group_sender(self):
+        self.pm.keep_notification(self.con, "dev", self.n("Sam: dinner at 7?", title="Family", group=True))
+        m = self.pm.rcs_messages(self.con, self.pm.conv_key("dev", "Family"))[0]
+        self.assertEqual((m["sender"], m["body"]), ("Sam", "dinner at 7?"))
+
+    def test_store_private(self):
+        self.assertEqual(os.stat(Path(self.tmp.name) / "m.sqlite").st_mode & 0o077, 0)
+
+    def test_contacts_and_numbers(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t) / "kdeconnect-dev"
+            d.mkdir()
+            (d / "1.vcf").write_text("BEGIN:VCARD\nVERSION:2.1\nFN:Alex Doe\nTEL;CELL:+1 (555) 010-2030\nEND:VCARD\n")
+            c = self.pm.contacts("dev", base=Path(t))
+            self.assertEqual(c, {"Alex Doe": ["+1 (555) 010-2030"]})
+        self.assertEqual(self.pm.normalize_number("+1 (555) 010-2030"), "5550102030")
+        self.assertEqual(self.pm.normalize_number("555-010-2030"), "5550102030")
+
+    def test_parse_sms_struct(self):
+        m = self.pm.parse_message((0, "hello", [("+15550102030",)], 1700000000000, 1, 0, 42, 9, -1, []))
+        self.assertEqual((m["body"], m["addresses"], m["incoming"], m["thread"], m["read"]),
+                         ("hello", ["+15550102030"], True, 42, False))
+
+    def test_service_wired(self):
+        unit = (ROOT / "system" / "systemd" / "user" / "aiws-phone.service").read_text()
+        self.assertIn("ExecStart=/usr/bin/aiws phone watch", unit)
+        self.assertIn("enable aiws-phone.service", (ROOT / "system" / "presets" / "90-aiws-user.preset").read_text())
 
 
 if __name__ == "__main__":
