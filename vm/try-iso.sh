@@ -18,6 +18,7 @@ VARS=$RUN/OVMF_VARS.fd
 [[ -n ${AIWS_VM_DISK:-} ]] && VARS=${DISK%.qcow2}.OVMF_VARS.fd
 WEB_PORT=6081 VNC_DISPLAY=2
 MEM=${AIWS_VM_MEM:-4G} CPUS=${AIWS_VM_CPUS:-2} RES=${AIWS_VM_RES:-1600x900}
+# AIWS_VM_HEADS=2: two monitors (the browser view shows the first; screendump -p 1 the second)
 URL="http://127.0.0.1:$WEB_PORT/vnc.html?autoconnect=1&resize=scale&reconnect=1"
 say() { printf '\033[38;2;115;186;37m▸\033[0m %s\n' "$*"; }
 die() { printf '\033[31m✗\033[0m %s\n' "$*" >&2; exit 1; }
@@ -55,15 +56,18 @@ fi
 [[ -f $VARS ]] || cp "${CODE/-code.bin/-vars.bin}" "$VARS"
 
 XRES=${RES%x*} YRES=${RES#*x}
+# AIWS_VM_NET=none: no network at all, like installing from a USB stick on a PC offline
+NIC="-nic user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:2223-:22"
+[[ ${AIWS_VM_NET:-} == none ]] && NIC="-nic none"
 say "booting $(basename "$ISO") (UEFI, KVM, $MEM RAM, $CPUS CPUs)"
 qemu-system-x86_64 -name "AIWS install test" -enable-kvm -machine q35 -cpu host -smp "$CPUS" -m "$MEM" \
   -drive if=pflash,format=raw,readonly=on,file="$CODE" -drive if=pflash,format=raw,file="$VARS" \
   -drive file="$DISK",if=virtio,discard=unmap \
   -drive file="$ISO",media=cdrom,readonly=on \
   -boot menu=on,order=dc \
-  -device virtio-vga,xres="$XRES",yres="$YRES" -display none -vnc "127.0.0.1:$VNC_DISPLAY" \
+  -device virtio-vga,max_outputs="${AIWS_VM_HEADS:-1}",xres="$XRES",yres="$YRES" -display none -vnc "127.0.0.1:$VNC_DISPLAY" \
   -device qemu-xhci -device usb-tablet -device usb-kbd \
-  -nic user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:2223-:22 -device virtio-rng-pci \
+  $NIC -device virtio-rng-pci \
   -monitor "unix:$RUN/monitor.sock,server,nowait" \
   -serial "file:$RUN/serial.log" -daemonize -pidfile "$RUN/qemu.pid"
 
