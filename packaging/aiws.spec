@@ -463,6 +463,8 @@ install -Dm0755 bin/aiws-hypr %{buildroot}%{_bindir}/aiws-hypr
 install -Dm0644 data/hypr/session/aiws-hyprland.desktop %{buildroot}%{_datadir}/wayland-sessions/aiws-hyprland.desktop
 # the Hyprland desktop next to Plasma (aiws session switch): its own VT, instant switching
 install -Dm0644 system/systemd/aiws-desktop2@.service %{buildroot}%{_unitdir}/aiws-desktop2@.service
+# the two desktops' document portals hand the shared mount back and forth: a clean exit (21)
+install -Dm0644 system/systemd/user-dropins/xdg-document-portal.service.d/50-aiws.conf %{buildroot}%{_userunitdir}/xdg-document-portal.service.d/50-aiws.conf
 install -Dm0755 system/libexec/aiws-hyprbars %{buildroot}%{_libexecdir}/aiws/aiws-hyprbars
 install -Dm0644 -t %{buildroot}%{_unitdir} system/systemd/aiws-hyprbars.service system/systemd/aiws-hyprbars-rebuild.service
 install -d %{buildroot}%{_libdir}/aiws/hyprland-plugins
@@ -680,6 +682,8 @@ fi
 %dir %{_datadir}/wayland-sessions
 %{_datadir}/wayland-sessions/aiws-hyprland.desktop
 %{_unitdir}/aiws-desktop2@.service
+%dir %{_userunitdir}/xdg-document-portal.service.d
+%{_userunitdir}/xdg-document-portal.service.d/50-aiws.conf
 %{_libexecdir}/aiws/aiws-hyprbars
 %{_unitdir}/aiws-hyprbars.service
 %{_unitdir}/aiws-hyprbars-rebuild.service
