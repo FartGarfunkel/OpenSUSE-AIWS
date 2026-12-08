@@ -7,9 +7,16 @@
 # a new Plasma release the AIWS repo rebuilds it; until then KWin simply does not
 # load it (no crash) and AIWS Glass falls back to KWin's own blur.
 #
+# aiws-better-blur rebuilds this on the user's machine whenever KWin changes:
+#   --define "upstream_version X.Y.Z" (latest upstream release) --define "aiws_release N"
+%{!?upstream_version: %global upstream_version 2.6.0}
+%{!?aiws_release: %global aiws_release 0}
+# the exact KWin / Qt this build is for (checked at every boot and update)
+%global kwin_built %(rpm -q --qf '%%{VERSION}' kwin6 2>/dev/null)
+%global qt_built %(rpm -q --qf '%%{VERSION}' libQt6Core6 2>/dev/null | cut -d. -f1,2)
 Name:           kwin6-effect-better-blur-dx
-Version:        2.6.0
-Release:        0
+Version:        %{upstream_version}
+Release:        %{aiws_release}
 Summary:        KWin blur effect with force blur (frosted see-through windows for AIWS Glass)
 License:        GPL-3.0-or-later
 URL:            https://github.com/xarblu/kwin-effects-better-blur-dx
@@ -40,7 +47,9 @@ BuildRequires:  cmake(Qt6Svg)
 BuildRequires:  cmake(Qt6UiTools)
 BuildRequires:  cmake(Qt6Widgets)
 BuildRequires:  cmake(Qt6Xml)
-# deliberately no versioned Requires: a hard pin on kwin6 would block Tumbleweed updates
+# deliberately no versioned Requires: a hard pin on kwin6 would block Tumbleweed updates.
+# Instead aiws-better-blur (package aiws) sets the effect aside when KWin changes and
+# rebuilds it automatically.
 Requires:       kwin6
 
 %description
@@ -58,6 +67,8 @@ frosted, see-through windows that keep the original Breeze style.
 
 %install
 %cmake_install
+install -d %{buildroot}%{_datadir}/%{name}
+echo "kwin6=%{kwin_built} qt6=%{qt_built}" > %{buildroot}%{_datadir}/%{name}/built-for
 
 %files
 %license LICENSE
@@ -68,5 +79,6 @@ frosted, see-through windows that keep the original Breeze style.
 %dir %{_libdir}/qt6/plugins/kwin/effects/configs
 %{_libdir}/qt6/plugins/kwin/effects/plugins/better_blur_dx.so
 %{_libdir}/qt6/plugins/kwin/effects/configs/kwin_better_blur_dx_config.so
+%{_datadir}/%{name}
 
 %changelog

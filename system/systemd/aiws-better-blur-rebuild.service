@@ -1,0 +1,11 @@
+[Unit]
+Description=AIWS: rebuild the Better Blur effect for the installed KWin
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/aiws/aiws-better-blur rebuild
+Nice=19
+IOSchedulingClass=idle
+TimeoutStartSec=1h

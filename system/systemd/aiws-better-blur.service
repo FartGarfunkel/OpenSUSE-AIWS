@@ -1,0 +1,15 @@
+[Unit]
+Description=AIWS: keep the Better Blur effect matched to KWin (frosted Glass, update-safe)
+Documentation=man:aiws(1)
+# before any login screen: KWin must never load an effect built for another KWin
+Before=display-manager.service sddm.service gdm.service
+After=local-fs.target
+ConditionPathExists=/usr/libexec/aiws/aiws-better-blur
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/aiws/aiws-better-blur check
+TimeoutStartSec=60
+
+[Install]
+WantedBy=multi-user.target

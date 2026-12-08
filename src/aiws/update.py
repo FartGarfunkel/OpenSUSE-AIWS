@@ -51,6 +51,16 @@ def system(yes: bool = False) -> int:
     return util.as_root(["zypper", "dup"], check=False)
 
 
+def better_blur() -> int:
+    """The frosted-Glass KWin effect: matched to KWin, newest upstream release."""
+    from pathlib import Path
+    if not Path("/usr/share/kwin6-effect-better-blur-dx/built-for").exists() and \
+            not Path("/var/lib/aiws/better-blur/quarantine").is_dir():
+        return 0
+    util.say("Glass blur effect (Better Blur DX)")
+    return util.privileged("better-blur", "update", check=False)
+
+
 def flatpak() -> int:
     if not shutil.which("flatpak"):
         return 0
@@ -122,6 +132,7 @@ def run(*, do_system: bool = True, do_agents: bool = True, yes: bool = False,
         results: dict[str, int] = {}
         if do_system:
             results["system"] = system(yes)
+            results["better-blur"] = better_blur()
             if s.get("flatpak", True):
                 results["flatpak"] = flatpak()
         if settings.get("apps.auto_update", True) and (do_system or (triggered and _apps_due())):

@@ -2877,7 +2877,7 @@ class AppearancePage(Page):
         l.addWidget(setting_row("Apply on first setup", "New users get the theme when `aiws setup` runs.",
                                 self.sw_setup))
         l.addWidget(sep())
-        self.sw_glass = ToggleSwitch(bool(cfg.get("theme.glass", False)))
+        self.sw_glass = ToggleSwitch(bool(cfg.get("theme.glass", True)))
         self.sw_glass.toggled.connect(self._glass_toggled)
         l.addWidget(setting_row("Glass",
                                 "Your Breeze Dark look in frosted glass: see-through windows (90% the one you use, "

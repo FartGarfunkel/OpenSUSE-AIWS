@@ -439,6 +439,13 @@ def _login_tasks() -> None:
     """Every login: app integration (ArtCraft tray, Kickoff favourites, default
     browser) and the agents.preinstall retry. Never blocks setup on errors."""
     _notifications_router()
+    if os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY"):
+        try:
+            from . import glass
+            for item in glass.sync():
+                util.say(f"glass: {item}")
+        except Exception as e:  # noqa: BLE001 - the look must never block a login
+            util.warn(f"glass: {e}")
     from . import apps
     try:
         apps.user_login()

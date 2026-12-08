@@ -87,6 +87,15 @@ def trigger():
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
 
 
+def blur_check():
+    """KWin or Qt may have changed: aiws-better-blur sets a mismatched effect aside
+    at once and rebuilds it in the background (never blocks the transaction)."""
+    if in_chroot_or_installer() or not os.path.exists("/usr/libexec/aiws/aiws-better-blur"):
+        return
+    subprocess.run(["systemctl", "start", "--no-block", "aiws-better-blur.service"],
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+
+
 def main():
     while True:
         frame = read_frame()
@@ -96,6 +105,7 @@ def main():
         if cmd == "COMMITEND":
             try:
                 if changed(body):
+                    blur_check()
                     trigger()
             except Exception:  # noqa: BLE001 - never break a package transaction
                 pass

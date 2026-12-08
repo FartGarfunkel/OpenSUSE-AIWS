@@ -16,7 +16,7 @@ same file manager. Only the material changes:
   taskbar      translucent panels
   terminals    kitty, Konsole, foot... see-through (the desk stays solid)
 
-Settings: theme.glass (off by default), theme.glass_active / theme.glass_inactive
+Settings: theme.glass (ON by default: the AIWS look), theme.glass_active / theme.glass_inactive
 (window opacity, percent), theme.glass_blur (blur strength), theme.glass_opacity
 (title bars), theme.glass_terminal_opacity. Everything it changes is recorded in
 settings theme.glass_saved first, and `off` puts exactly that back.
@@ -42,7 +42,7 @@ DECO_KEYS = ("library", "theme", "BorderSize", "BorderSizeAuto")
 
 
 def enabled() -> bool:
-    return bool(settings.get("theme.glass", False))
+    return bool(settings.get("theme.glass", True))
 
 
 def frame_opacity() -> float:
@@ -277,6 +277,7 @@ def apply_kde(on: bool) -> list[str]:
                     "blur on menus and the taskbar (frosted windows need kwin6-effect-better-blur-dx)")
         _panels("translucent")
         done.append("translucent menus and taskbar")
+        settings.set("theme.glass_frost", frost)
         q = _qdbus()
         if q:   # (re)start the glass script so new opacities apply now
             subprocess.call([q, "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.unloadScript", GLASS_SCRIPT],
@@ -319,6 +320,21 @@ def _undo_older_glass(saved: dict, done: list[str]) -> None:
                 f.write_text(text)
             done.append("original Breeze application style")
     settings.set("theme.glass_saved", saved)
+
+
+def sync() -> list[str]:
+    """Every login: if the frosted effect became available or was set aside (KWin
+    updated, effect being rebuilt by aiws-better-blur), re-apply Glass to match."""
+    if not enabled():
+        return []
+    from . import desktop
+    if desktop.current() != "kde":
+        return []
+    frost = better_blur_installed()
+    if settings.get("theme.glass_frost") == frost and _read("kwinrc", ["Plugins"], f"{GLASS_SCRIPT}Enabled") == "true":
+        return []
+    settings.set("theme.glass_frost", frost)
+    return apply_kde(True)
 
 
 def set_glass(on: bool) -> list[str]:

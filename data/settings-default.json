@@ -62,7 +62,8 @@
     "kde_icons": "Breeze-openSUSE Dark Icons",
     "kde_icons_store_id": 1339434,
     "kde_icons_fallback": "breeze-dark",
-    "apply_on_setup": true
+    "apply_on_setup": true,
+    "glass": true
   },
   "keys": {
     "omarchy": true,

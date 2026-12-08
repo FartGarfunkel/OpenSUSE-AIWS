@@ -3,7 +3,7 @@
 #   vm/deploy.sh            code + data
 #   vm/deploy.sh --session  also re-run per-user setup in the live session
 H=$(cd "$(dirname "$0")" && pwd); REPO=$(dirname "$H")
-tar -C "$REPO" --exclude=__pycache__ -cf - bin src data system | "$H/vmssh.sh" '
+tar -C "$REPO" --exclude=__pycache__ -cf - bin src data system packaging | "$H/vmssh.sh" '
   set -e; d=/usr/lib/aiws; st=/var/tmp/aiws-deploy; rm -rf $st; mkdir -p $st; tar -C $st -xf -
   # only changed files, each swapped in atomically: rewriting a file in place
   # (e.g. the wallpaper) makes Plasma reload a half-written image
@@ -11,6 +11,8 @@ tar -C "$REPO" --exclude=__pycache__ -cf - bin src data system | "$H/vmssh.sh" '
   install -m0755 $d/system/libexec/aiws-privileged /usr/libexec/aiws/aiws-privileged
   install -m0755 $d/system/libexec/aiws-core /usr/libexec/aiws/aiws-core
   install -m0755 $d/system/libexec/aiws-notifications /usr/libexec/aiws/aiws-notifications
+  install -m0755 $d/system/libexec/aiws-better-blur /usr/libexec/aiws/aiws-better-blur
+  install -m0644 $d/system/systemd/aiws-better-blur*.service /usr/lib/systemd/system/ && systemctl daemon-reload
   cp -a $d/data/kwin/aiws-desk $d/data/kwin/aiws-glass /usr/share/kwin/scripts/ 2>/dev/null || true
   install -Dm0644 $d/data/menus/aiws-artcraft.menu /etc/xdg/menus/applications-merged/aiws-artcraft.menu
   install -Dm0644 $d/data/menus/aiws-artcraft.directory /usr/share/desktop-directories/aiws-artcraft.directory

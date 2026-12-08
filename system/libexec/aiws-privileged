@@ -372,6 +372,12 @@ case "$action" in
   claude-desktop-remove)
     python3 -I "$AIWS_HOME/src/aiws/debrepo.py" remove
     ;;
+  better-blur)  # check|update|status: keep the frosted-Glass effect matched to KWin
+    case ${1:-status} in
+      check|update|status) /usr/libexec/aiws/aiws-better-blur "$1" ;;
+      *) die "better-blur: check|update|status" ;;
+    esac
+    ;;
   perf-mode)  # on|off: AI Performance mode (AIWS Core applies it; see src/aiws/perfmode.py)
     case ${1:-} in
       on)  AIWS_BY=$(caller) /usr/libexec/aiws/aiws-core perf-on >/dev/null ;;
@@ -396,6 +402,6 @@ case "$action" in
     echo "login screen: $dst.$ext"
     ;;
   *)
-    die "unknown action '$action'. Actions: nopass-enable|nopass-disable|autologin-enable|autologin-disable|status|set-shell|ollama-install|ollama-enable|pkg-install|system-update|repo-add|repo-remove|pkg-remove|pkg-install-local|flatpak-install|flatpak-remove|claude-desktop-install|claude-desktop-remove|hands-input-enable|hands-input-disable|login-wallpaper|perf-mode"
+    die "unknown action '$action'. Actions: nopass-enable|nopass-disable|autologin-enable|autologin-disable|status|set-shell|ollama-install|ollama-enable|pkg-install|system-update|repo-add|repo-remove|pkg-remove|pkg-install-local|flatpak-install|flatpak-remove|claude-desktop-install|claude-desktop-remove|hands-input-enable|hands-input-disable|login-wallpaper|perf-mode|better-blur"
     ;;
 esac

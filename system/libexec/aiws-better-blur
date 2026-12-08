@@ -1,0 +1,133 @@
+#!/bin/bash
+# aiws-better-blur: keep the Better Blur KWin effect (frosted AIWS Glass) matched to
+# the installed KWin, so a Tumbleweed update can never break the desktop.
+#
+#   check     (boot, before the login screen; after every zypper transaction)
+#             the effect is built for exactly one KWin. If KWin changed, move the
+#             effect aside at once (KWin can then never load a mismatched build;
+#             AIWS Glass falls back to KWin's own blur) and start a rebuild.
+#   rebuild   build the latest upstream release (or the packaged version) against
+#             the installed KWin, as the unprivileged aiws-build user, at idle
+#             priority, and install it. On failure stay on KWin's blur; the next
+#             update / boot retries.
+#   update    rebuild only if upstream published a newer release (`aiws update`).
+#   status    one line for humans and `aiws doctor`.
+#
+# Runs as root (aiws-better-blur.service / aiws-privileged better-blur).
+set -uo pipefail
+PKG=kwin6-effect-better-blur-dx
+UPSTREAM=https://github.com/xarblu/kwin-effects-better-blur-dx
+STATE=/var/lib/aiws/better-blur
+QUAR=$STATE/quarantine
+LOG=/var/log/aiws-better-blur.log
+AIWS_HOME=${AIWS_HOME:-/usr/lib/aiws}
+SPEC=$AIWS_HOME/packaging/$PKG.spec
+BUILT_FOR=/usr/share/$PKG/built-for
+PLUGINS=(/usr/lib64/qt6/plugins/kwin/effects/plugins/better_blur_dx.so
+         /usr/lib64/qt6/plugins/kwin/effects/configs/kwin_better_blur_dx_config.so)
+BUILD_DEPS=(cmake gcc-c++ rpm-build kf6-extra-cmake-modules kwin6-devel libepoxy-devel
+  "cmake(KF6Config)" "cmake(KF6ConfigWidgets)" "cmake(KF6CoreAddons)" "cmake(KF6Crash)"
+  "cmake(KF6FrameworkIntegration)" "cmake(KF6GlobalAccel)" "cmake(KF6GuiAddons)" "cmake(KF6I18n)"
+  "cmake(KF6KCMUtils)" "cmake(KF6KIO)" "cmake(KF6KirigamiPlatform)" "cmake(KF6Notifications)"
+  "cmake(KF6Service)" "cmake(KF6WindowSystem)" "cmake(Qt6Core)" "cmake(Qt6DBus)" "cmake(Qt6Quick)"
+  "cmake(Qt6Svg)" "cmake(Qt6UiTools)" "cmake(Qt6Widgets)" "cmake(Qt6Xml)")
+
+log() { printf '%s %s\n' "$(date '+%F %T')" "$*" | tee -a "$LOG" >&2; }
+die() { log "error: $*"; exit 1; }
+[[ $EUID -eq 0 ]] || { echo "aiws-better-blur: must run as root" >&2; exit 1; }
+mkdir -p "$STATE" "$QUAR"
+
+# What the effect must be built for: KWin's exact version + Qt's minor version.
+abi_now() {
+  local k q
+  k=$(rpm -q --qf '%{VERSION}' kwin6 2>/dev/null) || return 1
+  q=$(rpm -q --qf '%{VERSION}' libQt6Core6 2>/dev/null | cut -d. -f1,2)
+  echo "kwin6=$k qt6=$q"
+}
+abi_built() { cat "$BUILT_FOR" 2>/dev/null; }
+installed() { rpm -q "$PKG" >/dev/null 2>&1; }
+
+quarantine() {   # move the effect where KWin does not look; the next install restores it
+  local moved=0 f
+  for f in "${PLUGINS[@]}"; do
+    [[ -f $f ]] && mv -f "$f" "$QUAR/" && moved=1
+  done
+  (( moved )) && log "KWin is now $(abi_now), the effect was built for $(abi_built): set aside until rebuilt (Glass uses KWin's blur meanwhile)"
+  return 0
+}
+quarantined() { [[ -n $(ls -A "$QUAR" 2>/dev/null) ]] && ! [[ -f ${PLUGINS[0]} ]]; }
+
+latest_tag() {   # /releases/latest redirects to the tag (no API quota)
+  curl -fsSI --max-time 20 "$UPSTREAM/releases/latest" | tr -d '\r' |
+    awk 'tolower($1)=="location:" {n=split($2,a,"/"); print a[n]}' | tail -1
+}
+
+rebuild() {
+  local want tag ver rel top src rpmf user=aiws-build
+  [[ -f $SPEC ]] || die "missing $SPEC"
+  want=$(abi_now) || die "kwin6 is not installed"
+  tag=$(latest_tag); ver=${tag#v}
+  [[ $ver =~ ^[0-9]+(\.[0-9]+)+$ ]] || { ver=$(awk '/^Version:/ {print $2; exit}' "$SPEC"); tag=v$ver
+    log "could not read the latest upstream release; using $ver"; }
+  log "rebuilding Better Blur DX $ver for $want"
+  # build dependencies (kept installed, so the next rebuild is quick); zypper waits for its lock
+  ZYPP_LOCK_TIMEOUT=600 zypper -n --quiet install --no-recommends "${BUILD_DEPS[@]}" >>"$LOG" 2>&1 ||
+    die "could not install the build dependencies"
+  getent passwd "$user" >/dev/null ||
+    useradd -r -M -d "$STATE/home" -s /usr/sbin/nologin -c "AIWS package builds" "$user" || die "useradd failed"
+  top=$STATE/rpmbuild; rm -rf "$top"; mkdir -p "$top"/{SOURCES,SPECS} "$STATE/home"
+  src=$top/SOURCES/kwin-effects-better-blur-dx-$ver.tar.gz
+  curl -fsSL --max-time 300 -o "$src" "$UPSTREAM/archive/refs/tags/$tag.tar.gz" || die "download of $tag failed"
+  log "source $tag sha256 $(sha256sum "$src" | cut -d' ' -f1)"
+  cp "$SPEC" "$top/SPECS/"
+  chown -R "$user:" "$top" "$STATE/home"
+  rel=$(date +%Y%m%d%H%M)
+  # unprivileged, idle priority, bounded memory: never slows the desktop
+  if ! systemd-run --quiet --wait --pipe --collect -p User="$user" -p Nice=19 -p IOSchedulingClass=idle \
+      -p MemoryMax=2G -p CPUQuota=150% -p ProtectSystem=full -p ProtectHome=yes -p PrivateTmp=yes \
+      -p PrivateNetwork=yes -p NoNewPrivileges=yes -E HOME="$STATE/home" -E TMPDIR=/tmp \
+      rpmbuild -bb --define "_topdir $top" --define "_smp_mflags -j2" \
+        --define "upstream_version $ver" --define "aiws_release $rel" "$top/SPECS/$PKG.spec" \
+      >>"$LOG" 2>&1; then
+    die "build failed (upstream may not support this Plasma yet); staying on KWin's blur, will retry"
+  fi
+  rpmf=$(ls "$top"/RPMS/*/"$PKG-$ver-$rel".*.rpm 2>/dev/null | head -1)
+  [[ -f $rpmf ]] || die "no package was built"
+  ZYPP_LOCK_TIMEOUT=600 zypper -n --quiet install --allow-unsigned-rpm --force "$rpmf" >>"$LOG" 2>&1 ||
+    die "install of the rebuilt package failed"
+  rm -f "$QUAR"/*.so
+  [[ $(abi_built) == "$want" ]] || die "rebuilt package reports $(abi_built), expected $want"
+  log "Better Blur DX $ver installed for $want (frosted Glass back at the next login)"
+  rm -rf "$top"
+}
+
+case ${1:-status} in
+  check)
+    installed || exit 0
+    want=$(abi_now) || exit 0
+    if [[ $(abi_built) != "$want" ]]; then
+      quarantine
+      systemctl start --no-block aiws-better-blur-rebuild.service 2>/dev/null || true
+    elif quarantined; then   # matched again (e.g. KWin rolled back with snapper)
+      mv -f "$QUAR"/better_blur_dx.so "${PLUGINS[0]}" 2>/dev/null
+      mv -f "$QUAR"/kwin_better_blur_dx_config.so "${PLUGINS[1]}" 2>/dev/null
+      log "KWin matches the effect again ($want): restored"
+    fi
+    ;;
+  rebuild) rebuild ;;
+  update)
+    installed || exit 0
+    tag=$(latest_tag); have=$(rpm -q --qf '%{VERSION}' "$PKG")
+    if [[ -n $tag && ${tag#v} != "$have" ]] && [[ $(printf '%s\n%s\n' "$have" "${tag#v}" | sort -V | tail -1) == "${tag#v}" ]]; then
+      rebuild
+    else
+      echo "Better Blur DX $have is current"
+    fi
+    ;;
+  status)
+    if ! installed; then echo "Better Blur: not installed (Glass uses KWin's blur)"
+    elif quarantined || [[ $(abi_built) != "$(abi_now)" ]]; then echo "Better Blur: rebuilding for $(abi_now) (Glass uses KWin's blur meanwhile)"
+    else echo "Better Blur $(rpm -q --qf '%{VERSION}' "$PKG"): matched to $(abi_now)"; fi
+    ;;
+  *) echo "usage: aiws-better-blur check|rebuild|update|status" >&2; exit 2 ;;
+esac
