@@ -161,7 +161,8 @@ def _hypr(combo: str) -> str:
     """Hyprland Lua key string: Meta+Ctrl+Shift+A -> "SUPER + CTRL + SHIFT + A"."""
     mods, key = _parts(combo)
     m = {"meta": "SUPER", "super": "SUPER", "ctrl": "CTRL", "control": "CTRL", "shift": "SHIFT", "alt": "ALT"}
-    return " + ".join([m.get(x, x.upper()) for x in mods] + [{"`": "grave"}.get(key, key.upper())])
+    # ` by key position (code:49, as Omarchy does), so it is the key above Tab on any layout
+    return " + ".join([m.get(x, x.upper()) for x in mods] + [{"`": "code:49"}.get(key, key.upper())])
 
 
 HYPR_AIWS = Path(os.environ.get("XDG_CONFIG_HOME", paths.USER_HOME / ".config")) / "hypr" / "aiws"

@@ -2,7 +2,7 @@
 -- Loaded from ~/.config/hypr/aiws/hyprland.lua. Don't edit these files: they are
 -- replaced on package updates. Put overrides in ~/.config/hypr/aiws/*.lua.
 --
--- Based on Omarchy (https://github.com/basecamp/omarchy), MIT License,
+-- Based on Omarchy (https://github.com/omacom/omarchy), MIT License,
 -- Copyright (c) David Heinemeier Hansson. See LICENSE.omarchy next to this directory.
 
 require("default.helpers")

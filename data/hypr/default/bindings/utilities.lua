@@ -1,8 +1,9 @@
 -- Menus, captures, notifications and toggles.
 -- Ported from Omarchy's default/hypr/bindings/utilities.lua (MIT). Omarchy's
 -- shell panels and omarchy-* scripts become fuzzel menus, makoctl, grim/slurp/
--- swappy, hyprpicker and `aiws-hypr` subcommands. Super + Ctrl + X / L / M belong
--- to AIWS (see bindings/aiws.lua), so locking moves to Super + Ctrl + Alt + L.
+-- swappy, hyprpicker and `aiws-hypr` subcommands. Keys follow Omarchy 4.6 (Super + Ctrl
+-- + N network, Super + Ctrl + L lock, the Super + comma notification family); Super +
+-- Ctrl + X is the AIWS Control Center (Omarchy's agents panel, see bindings/aiws.lua).
 
 local bind = aiws.bind
 
@@ -25,11 +26,12 @@ bind("SUPER + SHIFT + BACKSPACE", "Toggle window gaps", function()
 end)
 
 -- Notifications (mako)
-bind("SUPER + comma", "Dismiss last notification", "makoctl dismiss")
+bind("SUPER + comma", "Act on (or dismiss) the last notification", "makoctl invoke || makoctl dismiss")
 bind("SUPER + SHIFT + comma", "Dismiss all notifications", "makoctl dismiss --all")
-bind("SUPER + CTRL + comma", "Toggle silencing notifications", "aiws-hypr dnd")
-bind("SUPER + ALT + comma", "Invoke last notification", "makoctl invoke")
-bind("SUPER + SHIFT + ALT + comma", "Restore last notification", "makoctl restore")
+bind("SUPER + CTRL + comma", "Pick a notification action", "makoctl menu fuzzel --dmenu --prompt 'Action: '")
+bind("SUPER + ALT + comma", "Dismiss last notification", "makoctl dismiss")
+bind("SUPER + SHIFT + ALT + comma", "Bring back the last notification", "makoctl restore")
+bind("SUPER + CTRL + ALT + comma", "Toggle silencing notifications", "aiws-hypr dnd")
 
 -- Toggles
 bind("SUPER + CTRL + I", "Toggle locking/dimming on idle", "aiws-hypr idle toggle")
@@ -47,7 +49,7 @@ bind("SUPER + CTRL + ALT + B", "Show battery remaining", "aiws-hypr notify batte
 -- Control panels
 bind("SUPER + CTRL + A", "Audio controls", "aiws-hypr audio")
 bind("SUPER + CTRL + B", "Bluetooth controls", "aiws-hypr bluetooth")
-bind("SUPER + CTRL + W", "Network controls", "aiws-hypr network")
+bind("SUPER + CTRL + N", "Network controls", "aiws-hypr network")
 bind("SUPER + SHIFT + T", "Activity (btop)", aiws.launch("kitty --class aiws-btop btop"))
 
 -- Zoom
@@ -60,4 +62,4 @@ bind("SUPER + CTRL + ALT + Z", "Reset zoom", function()
 end)
 
 -- Lock (in passwordless mode this only turns the screens off; see aiws-hypr lock)
-bind("SUPER + CTRL + ALT + L", "Lock system", "aiws-hypr lock")
+bind("SUPER + CTRL + L", "Lock system", "aiws-hypr lock")

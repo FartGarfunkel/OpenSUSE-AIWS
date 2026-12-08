@@ -5,7 +5,7 @@ the desktop you picked in the installer. The display manager's session menu then
 offers e.g. *Plasma (Wayland)* and *AIWS Hyprland*. Plasma (or GNOME, Xfce, ...)
 stays the default; Hyprland is something you choose at the login screen.
 
-The session is [Omarchy](https://github.com/basecamp/omarchy)'s Hyprland desktop
+The session is [Omarchy](https://github.com/omacom/omarchy)'s Hyprland desktop
 (its Super-key bindings, look, window rules, waybar, mako, hyprlock and hypridle),
 ported from Arch to stock Tumbleweed packages and wired into AIWS.
 
@@ -66,7 +66,7 @@ remember it as your last session.
 
 | | |
 |---|---|
-| **Hotkeys** | From your AIWS settings (`desktop.hotkey_*`, Control Center > Desktop), written to `hotkeys.lua` on first login and whenever the hotkeys are changed, from any desktop. Defaults (`data/settings-default.json`): `Super+Ctrl+Shift+A` default agent (`aiws agent --window`), ``Super+` `` agent console (`aiws console`), `Super+Shift+T` monitor (`aiws monitor --window`), `Super+Shift+L` local models (`aiws models ui --window`), `Super+Ctrl+X` Control Center (`aiws control`). If `hotkeys.lua` is missing, `default/bindings/aiws.lua` binds the same defaults. An AIWS hotkey replaces any Omarchy binding on the same chord (`Super+Shift+T` was Omarchy's btop). |
+| **Hotkeys** | From your AIWS settings (`desktop.hotkey_*`, Control Center > Desktop), written to `hotkeys.lua` on first login and whenever the hotkeys are changed, from any desktop. Defaults (`data/settings-default.json`): `Super+Ctrl+Shift+A` default agent (`aiws agent --window`), ``Super+` `` agent console (`aiws console`), `Super+Shift+T` monitor (`aiws monitor --window`), `Super+Shift+L` local models (`aiws models ui --window`), `Super+Ctrl+X` Control Center (`aiws control`), `Super+Shift+A` / `+O` / `+D` ask AI about a screen area / copy its text / dictation, `Super+Ctrl+Escape` the AI kill switch (`aiws hands stop`). If `hotkeys.lua` is missing, `default/bindings/aiws.lua` binds the same defaults. An AIWS hotkey replaces any Omarchy binding on the same chord (`Super+Shift+T` was Omarchy's btop). |
 | **AIWS Desk** | Workspace 1 uses the Lua layout `lua:aiws-desk`: the Desktop Shell (`aiws-desktop-shell`) on the left at `desktop.desk_ratio` of the width (fallback 0.68), and the HUD panels `aiws-hud-cpu` / `-gpu` / `-mem` stacked 26/24/50 % on the right (the legacy `aiws-hud` takes the whole column). This is the arrangement the KWin script makes on Plasma. The windows open there silently and tiled, whatever order they start in. `Super+Ctrl+D` brings the desk back. |
 | **Colours** | AIWS Geeko palette (`data/theme/aiws-geeko.json`). `aiws theme apply` (or `aiws theme apply hyprland` from any desktop) regenerates the colour files for Hyprland borders, waybar, mako, fuzzel and hyprlock, and links the AIWS wallpaper. |
 | **Waybar** | Omarchy's bar with workspaces, clock, cpu, memory, network, audio, power profile and battery, plus the **AIWS module** (`aiws desktop waybar`, every 10 s). It shows the default agent, the models Ollama has loaded (`/api/ps`) and a green **PASSWORDLESS** badge when you are in group `aiws-nopass`. Click: Control Center; right click: agent console; middle click: monitor. |
@@ -85,17 +85,20 @@ remember it as your last session.
 | `Super+T` / `Super+F` / `Super+O` | float / fullscreen / pop out (float + pin) |
 | `Super+J` / `Super+L` / `Super+G` | toggle split / cycle layout / group |
 | `Super+S` / `Super+M` | scratchpad / minimise |
-| `Super+C` / `Super+V` / `Super+Ctrl+V` | universal copy / paste / clipboard history |
+| `Super+C` / `Super+V` / `Super+X` / `Super+A` / `Super+Ctrl+V` | universal copy / paste / cut / select all (Ctrl+Shift+C/V in terminals) / clipboard history |
 | `Print` / `Shift+Print` / `Super+Print` | region screenshot (swappy) / whole screen / colour picker |
-| `Super+Escape` / `Super+Ctrl+Alt+L` | system menu / lock |
+| `Super+Escape` / `Super+Ctrl+L` | system menu / lock |
 | `Super+K` | every binding with its description |
-| `Super+Ctrl+A` / `+B` / `+W` | audio / Bluetooth / network settings |
+| `Super+Ctrl+A` / `+B` / `+N` | audio / Bluetooth / network settings |
 | `Super+Ctrl+I` | idle dimming/locking on or off |
-| `Super+,` (with Shift/Alt/Ctrl) | dismiss / dismiss all / invoke / silence notifications |
+| `Super+,` / `+Shift` / `+Ctrl` / `+Alt` / `+Shift+Alt` / `+Ctrl+Alt` | act on the last notification / dismiss all / pick an action / dismiss last / bring back the last / silence |
 
-Omarchy put lock on `Super+Ctrl+L` and its agents panel on `Super+Ctrl+X`. Both chords
-belong to AIWS here, so lock moved to `Super+Ctrl+Alt+L`. Omarchy's Quake console on
-``Super+` `` is the AIWS agent console.
+The keys follow Omarchy 4.6. Its agents panel on `Super+Ctrl+X` is the AIWS Control
+Center, and its Quake console on ``Super+` `` (bound by key position, `code:49`, so it is
+the key above Tab on every layout) is the AIWS agent console. Where AIWS has its own
+tools, they take Omarchy's chord: `Super+Shift+A` / `+O` / `+D` (Omarchy: ChatGPT web app,
+Obsidian, lazydocker) are Ask AI, OCR and dictation, and `Super+Shift+T` is the AIWS
+monitor instead of btop.
 
 ## Package availability (Tumbleweed OSS, checked 2026-12-07)
 
@@ -181,7 +184,7 @@ metadata to 48 more packages on the medium (106 in total), with no new unresolve
 ## Credits
 
 The Hyprland configuration, key bindings, window rules, waybar, mako, hyprlock and
-hypridle configs are adapted from [Omarchy](https://github.com/basecamp/omarchy) by
+hypridle configs are adapted from [Omarchy](https://github.com/omacom/omarchy) by
 David Heinemeier Hansson and contributors, MIT License. Its copyright notice is kept
 in `data/hypr/LICENSE.omarchy` (installed as `/usr/share/aiws/hypr/LICENSE.omarchy`
 and in the `aiws-hyprland` package's licence directory).

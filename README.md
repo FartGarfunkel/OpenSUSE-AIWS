@@ -5,7 +5,7 @@ with the normal Tumbleweed installer (Agama), and you pick any desktop: KDE Plas
 GNOME, Hyprland, Sway, XFCE or LXQt. Every choice gets the same AI layer, built natively
 into that desktop.
 
-The AI features come from [Omarchy](https://github.com/basecamp/omarchy) (MIT) and are
+The AI features come from [Omarchy](https://github.com/omacom/omarchy) (MIT) and are
 rebuilt for openSUSE: no Arch, no pacman, and no lock-in to one desktop.
 
 ## What you get
@@ -93,7 +93,7 @@ openSUSE Tumbleweed (unchanged: kernel, desktop, zypper, snapper)
 
 ## Credits
 
-AI agent features inspired by [Omarchy](https://github.com/basecamp/omarchy) by DHH and
+AI agent features inspired by [Omarchy](https://github.com/omacom/omarchy) by DHH and
 contributors (MIT). The AIWS Hyprland session's configs (Hyprland key bindings, look and
 window rules, waybar, mako, hyprlock, hypridle) are adapted from Omarchy, MIT License,
 Copyright (c) David Heinemeier Hansson; the notice is kept in
