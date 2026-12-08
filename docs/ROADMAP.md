@@ -18,21 +18,30 @@
 - [x] Monitor TUI, model manager TUI, Control Center GUI
 - [x] RPM spec + pattern + Agama product, ISO description from upstream Agama
 
-## Milestone 2: publish
+## Milestone 2: the desktop and the Omarchy features (done in this release)
 
-- [ ] OBS project `home:FartGarfunkel:AIWS`: packages build and the repo is signed
-- [ ] First ISO build on OBS, tested in QEMU for each desktop choice
-- [ ] GitHub Actions: lint, unit tests, `iso/make-product.py` against the latest Agama
+- [x] AIWS Workstation desk on virtual desktop 1 (keep-alive, reset), Omarchy keys on Plasma,
+      drop-down console (Yakuake), auto-tiling as an option, AIWS Hyprland session
+- [x] Plasma panel widget (agents panel) + AI Performance toggle; Waybar module on Hyprland
+- [x] Agent usage meters from the agents' local logs (today, 5 h, 7 days)
+- [x] Crash capture -> "Diagnose with AI" notification (AIWS Core watches systemd-coredump)
+- [x] Dictation (whisper.cpp, offline) and text extraction / "Ask AI about this" (Tesseract)
+- [x] Glass (frosted Breeze Dark, default), theme for terminals, btop, VS Code, Zed, GTK via Plasma
+- [x] AIWS Core: memory guard, self-healing, automatic rollback, AI Performance mode
+- [x] Passwordless by default incl. KDE Wallet and the installer (no password needed)
+- [x] Control Center pages for AI Hands, Apps, Health; Dolphin "Ask AI"; welcome tour (opt-in);
+      home backups (opt-in)
+
+## Milestone 3: publish
+
+- [ ] Signed AIWS package repository so installed systems update AIWS itself (`aiws update`)
+- [ ] OBS project `home:FartGarfunkel:AIWS`: automatic rebuilds against each Tumbleweed snapshot
+- [ ] GitHub Actions: lint, unit tests
 - [ ] Release notes and screenshots
 
-## Milestone 3: the Omarchy features still missing
+## Later
 
-- [ ] Drop-down agent console that toggles per desktop (Yakuake on KDE, special workspace on
-      Hyprland, scratchpad on Sway, a Ghostty quick terminal elsewhere)
-- [ ] Agent usage meters (session/weekly limits per subscription), like Omarchy's agents panel
-- [ ] Multiple accounts per agent (`aiws agent account add/use`)
-- [ ] Crash capture → "diagnose with your agent" notification (coredumpctl watcher)
-- [ ] Tray / panel widget per desktop (Plasma applet, GNOME extension, Waybar module)
-- [ ] Voice dictation and text extraction (whisper.cpp / Tesseract from the TW repos)
+- [ ] Multiple accounts per agent (`aiws agent account add/use`); plan limits in the usage meters
 - [ ] Share local models on a tailnet (Tailscale is in the TW repos)
-- [ ] AIWS theme set (Plasma colour scheme, GTK, terminal, btop) that matches the Control Center
+- [ ] Agent sandboxing profiles (bubblewrap / distrobox) for unattended agents
+- [ ] Local semantic search over your files (Ollama embeddings) in KRunner

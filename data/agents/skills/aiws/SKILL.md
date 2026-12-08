@@ -41,6 +41,30 @@ user picked their desktop at install time: check `echo $XDG_CURRENT_DESKTOP` or 
 | Re-register desktop hotkeys | `aiws desktop hotkeys` |
 | GUI settings | `aiws control` (Control Center) |
 | Monitor | `aiws monitor` |
+| Health report / diagnose a problem or one crash | `aiws doctor` / `aiws doctor --agent` / `aiws doctor --crash <pid>` |
+| AIWS Core (memory guard, self-healing, auto-rollback) | `aiws core status / events` (state: `/var/lib/aiws/core/`) |
+| AI Performance mode (full speed for local AI, and back) | `aiws perf on / off / status` |
+| Desk (Desktop Shell + monitors, the desktop of virtual desktop 1) | `aiws desk start / stop / reset / on / off` |
+| Look: Glass (frosted Breeze Dark, on by default), wallpaper, theme | `aiws theme glass on / off`, `aiws theme apply [targets]` |
+| Omarchy keys on Plasma | `aiws keys` (list), `aiws keys apply` |
+| Ask AI about a screen area / copy its text (OCR) | `aiws look` (Meta+Shift+A) / `aiws look --ocr` (Meta+Shift+O) |
+| Summarize / explain files (Dolphin: right-click > Ask AI) | `aiws files summarize|explain|agent <file>...` |
+| Dictation, offline (whisper.cpp) | `aiws dictate` (Meta+Shift+D: press, speak, press again) |
+| Quick AI answers in the terminal | `aiws ai "question"`, `aiws ai --file f "summarize"`, `aiws ai fix` |
+| AI desktop control (Hands, MCP) | `aiws hands status / stop / resume / setup / log` (kill switch Meta+Ctrl+Escape) |
+| Agent token usage | `aiws agent usage` |
+| Home backups (off by default) | `aiws backup on <folder> / off / now / status / list / restore` |
+| Passwordless KDE wallet | `aiws wallet status / ensure` |
+| Set a password (accounts installed without one) | `aiws security password set` |
+| Welcome tour | `aiws welcome` |
+
+Root-level work goes through one audited helper, `/usr/libexec/aiws/aiws-privileged`
+(run with `sudo -n` in passwordless mode). Never edit `/etc/sudoers.d/50-aiws-nopass` or
+`/etc/polkit-1/rules.d/40-aiws-nopass.rules` by hand; `aiws security` manages them.
+System services: `aiws-core` (Core), `aiws-better-blur` (keeps the Glass blur effect
+matched to KWin after updates; log `/var/log/aiws-better-blur.log`), `aiws-firstboot`,
+`aiws-apps-firstboot`. User services: `aiws-core-notify` (notifications + desk keep-alive),
+`aiws-wallet`, `aiws-backup.timer`, `aiws-agents-update.timer`, `aiws-update-check.timer`.
 
 Local models are served by Ollama at `http://127.0.0.1:11434`, which is OpenAI-compatible
 under `/v1`. Its service is `ollama.service` (system), and AIWS overrides it in
