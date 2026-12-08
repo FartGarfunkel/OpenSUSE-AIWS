@@ -1,0 +1,19 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "OpenSUSE AIWS"
+            }
+        ],
+        "Category": "Windows and Tasks",
+        "Description": "The virtual desktops in one compact row (boxes, dots or numbers), like Omarchy's workspaces",
+        "EnabledByDefault": true,
+        "Icon": "virtual-desktops",
+        "Id": "org.opensuse.aiws.desktops",
+        "License": "MIT",
+        "Name": "Desktops (compact)",
+        "Version": "1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

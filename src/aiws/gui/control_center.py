@@ -3013,6 +3013,17 @@ class AppearancePage(Page):
         ol.addWidget(setting_row("Omarchy style", "All of the below at once: auto-tiling, no title bars on tiled "
                                  "windows, the top bar, the taskbar out of the way.", self.sw_omarchy))
         ol.addWidget(sep())
+        self.desktops_combo = QComboBox()
+        for key, text in (("boxes", "Small boxes"), ("dots", "Dots"), ("numbers", "Numbers (like Omarchy)"),
+                          ("pager", "openSUSE pager")):
+            self.desktops_combo.addItem(text, key)
+        i = self.desktops_combo.findData(str(cfg.get("plasma.desktops", "boxes")))
+        self.desktops_combo.setCurrentIndex(max(0, i))
+        self.desktops_combo.setMinimumWidth(190)
+        self.desktops_combo.activated.connect(self._desktops_changed)
+        ol.addWidget(setting_row("Desktops in the panel", "One compact row: small boxes or dots without numbers, "
+                                 "or numbers like Omarchy's bar. Size and more: right-click it > Configure. "
+                                 "openSUSE pager: the big grid with window outlines.", self.desktops_combo))
         self.sw_topbar = ToggleSwitch(bool(cfg.get("plasma.top_bar", False)))
         self.sw_topbar.toggled.connect(lambda v: self._plasma_bar(top=v))
         ol.addWidget(setting_row("Top bar", "Like Omarchy's Waybar: workspaces, the clock, AIWS and the tray.",
@@ -3273,6 +3284,19 @@ class AppearancePage(Page):
 
         self.win.runner.run(work, done=done, error=lambda e: (self.sw_omarchy.setEnabled(True),
                                                                self.win.error("Could not switch the style", e)))
+
+    def _desktops_changed(self, _i: int) -> None:
+        style = self.desktops_combo.currentData()
+
+        def work():
+            from .. import plasma
+            notes = plasma.desktops_style(style)
+            errors = [n for n in notes if n.startswith("error")]
+            if errors:
+                raise RuntimeError("; ".join(errors))
+            return notes
+        self.win.runner.run(work, done=lambda _r: self.win.toast("Desktops: " + self.desktops_combo.currentText()),
+                            error=lambda e: self.win.error("Could not change the desktops widget", e))
 
     def _plasma_bar(self, top: bool | None = None, hide: bool | None = None) -> None:
         def work():

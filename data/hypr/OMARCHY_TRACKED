@@ -1,5 +1,6 @@
 {
   "keys": "v4.0.6",
   "configs": "v3.8.4",
-  "note": "keys: the Omarchy release the AIWS key bindings fully follow (Hyprland Lua + Plasma); since 2026-12-07 the main 4.5/4.6 keys are in too (copy/paste, lock, network, notifications, console by key position), the rest is listed by packaging/omarchy-watch.py. configs: waybar/mako/hyprlock/hypridle come from v3.8.4, the last release before omarchy-shell."
+  "note": "keys: the Omarchy release the AIWS key bindings fully follow (Hyprland Lua + Plasma); since 2026-12-07 the main 4.5/4.6 keys are in too (copy/paste, lock, network, notifications, console by key position), the rest is listed by packaging/omarchy-watch.py. configs: waybar/mako/hyprlock/hypridle come from v3.8.4, the last release before omarchy-shell.",
+  "themes": "v4.6.0"
 }

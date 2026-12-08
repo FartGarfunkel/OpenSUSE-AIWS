@@ -22,8 +22,60 @@ DATA_HOME = Path(os.environ.get("XDG_DATA_HOME", paths.USER_HOME / ".local" / "s
 
 def palette(name: str | None = None) -> dict:
     name = name or settings.get("theme.name", "aiws-geeko")
-    with open(paths.DATA / "theme" / f"{name}.json", encoding="utf-8") as f:
-        return json.load(f)
+    f = paths.DATA / "theme" / f"{name}.json"
+    if not f.is_file():
+        f = paths.DATA / "theme" / "aiws-geeko.json"       # a theme that is gone: the default
+    with open(f, encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def themes() -> list[dict]:
+    """Every colour theme: AIWS Geeko first, then Omarchy's (packaging/omarchy-themes.py)."""
+    out = []
+    for f in sorted((paths.DATA / "theme").glob("*.json")):
+        try:
+            p = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        out.append({"id": p.get("id", f.stem), "name": p.get("name", f.stem), "mode": p.get("mode", "dark"),
+                    "accent": p.get("ui", {}).get("accent", "")})
+    return sorted(out, key=lambda t: (t["id"] != "aiws-geeko", t["name"].lower()))
+
+
+def set_theme(theme_id: str) -> list[str]:
+    """Switch the colour theme everywhere AIWS themes, both desktops included."""
+    if not (paths.DATA / "theme" / f"{theme_id}.json").is_file():
+        util.die(f"no theme {theme_id} (aiws theme list)")
+    settings.set("theme.name", theme_id)
+    targets = ["wallpaper", "desktop", "terminals", "btop", "editors", "agents"]
+    if any(Path(d, "wayland-sessions", "aiws-hyprland.desktop").is_file() for d in ("/usr/share", "/usr/local/share")):
+        targets.append("hyprland")         # the AIWS Hyprland desktop matches too
+    return apply(targets)
+
+
+def pick() -> int:
+    """The theme menu (Super + Ctrl + Shift + Space, like Omarchy's): fuzzel on Hyprland,
+    a list dialog elsewhere."""
+    ts = themes()
+    cur = settings.get("theme.name", "aiws-geeko")
+    labels = [f"{t['name']}{'  (light)' if t['mode'] == 'light' else ''}" for t in ts]
+    choice = ""
+    if desktop.current() in ("hyprland", "sway") and shutil.which("fuzzel"):
+        r = subprocess.run(["fuzzel", "--dmenu", "--prompt", "Theme ❯ ", "--select",
+                            labels[next((i for i, t in enumerate(ts) if t["id"] == cur), 0)]],
+                           input="\n".join(labels) + "\n", capture_output=True, text=True)
+        choice = r.stdout.strip()
+    elif shutil.which("kdialog"):
+        r = subprocess.run(["kdialog", "--title", "Theme", "--combobox", "Colour theme for AIWS "
+                            "(terminals, wallpaper, accent; the whole Hyprland desktop)", *labels,
+                            "--default", labels[next((i for i, t in enumerate(ts) if t["id"] == cur), 0)]],
+                           capture_output=True, text=True)
+        choice = r.stdout.strip()
+    if not choice or choice not in labels:
+        return 1
+    for item in set_theme(ts[labels.index(choice)]["id"]):
+        util.say(item)
+    return 0
 
 
 def _rgb(hex_: str) -> str:
@@ -755,10 +807,11 @@ def make_wallpaper(p: dict) -> Path:
             return custom
         want = "aiws"
     branded = paths.DATA / "branding" / "wallpaper.png"
-    if want == "aiws" and branded.is_file():
+    # the chameleon artwork belongs to AIWS Geeko; any other theme gets the swirl in its colours
+    if want == "aiws" and branded.is_file() and p.get("id", "aiws-geeko") == "aiws-geeko":
         return branded
     w, h = screen_size()
-    return wallpaper.render(w, h, paths.SHARE / "wallpapers" / f"aiws-geeko-{w}x{h}.png", p)
+    return wallpaper.render(w, h, paths.SHARE / "wallpapers" / f"{p.get('id', 'aiws-geeko')}-{w}x{h}.png", p)
 
 
 def apply(targets: list[str] | None = None) -> list[str]:

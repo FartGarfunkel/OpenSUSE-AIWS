@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0 http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
+  <kcfgfile name=""/>
+  <group name="General">
+    <!-- boxes: small screens in a row; dots: a pill for the current desktop, dots
+         for the others; numbers: 1 2 3 4 like Omarchy's bar. (The stock openSUSE
+         pager is the other choice: `aiws desktop desktops pager`.) -->
+    <entry name="style" type="String">
+      <default>boxes</default>
+    </entry>
+    <!-- desktops with windows on them stand out -->
+    <entry name="showOccupied" type="Bool">
+      <default>true</default>
+    </entry>
+    <!-- size in the panel, percent of the normal size -->
+    <entry name="scale" type="Int">
+      <default>100</default>
+    </entry>
+  </group>
+</kcfg>

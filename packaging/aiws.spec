@@ -304,7 +304,7 @@ install -Dm0644 data/menus/aiws-artcraft.menu %{buildroot}%{_sysconfdir}/xdg/men
 install -Dm0644 data/menus/aiws-artcraft.directory %{buildroot}%{_datadir}/desktop-directories/aiws-artcraft.directory
 # Dolphin: right-click > Ask AI
 install -Dm0644 -t %{buildroot}%{_datadir}/kio/servicemenus data/kio/servicemenus/aiws-ask-ai.desktop data/kio/servicemenus/aiws-ask-ai-image.desktop
-cp -a data/plasma/plasmoids/org.opensuse.aiws data/plasma/plasmoids/org.opensuse.aiws.perf data/plasma/plasmoids/org.opensuse.aiws.session %{buildroot}%{_datadir}/plasma/plasmoids/
+cp -a data/plasma/plasmoids/org.opensuse.aiws data/plasma/plasmoids/org.opensuse.aiws.perf data/plasma/plasmoids/org.opensuse.aiws.session data/plasma/plasmoids/org.opensuse.aiws.desktops %{buildroot}%{_datadir}/plasma/plasmoids/
 install -Dm0644 data/branding/start-icon-256.png %{buildroot}%{_datadir}/icons/hicolor/256x256/apps/aiws-start.png
 install -d %{buildroot}%{_datadir}/wallpapers
 cp -aL data/wallpapers/AIWS %{buildroot}%{_datadir}/wallpapers/
@@ -457,6 +457,7 @@ fi
 %{_datadir}/plasma/plasmoids/org.opensuse.aiws
 %{_datadir}/plasma/plasmoids/org.opensuse.aiws.perf
 %{_datadir}/plasma/plasmoids/org.opensuse.aiws.session
+%{_datadir}/plasma/plasmoids/org.opensuse.aiws.desktops
 %dir %{_sysconfdir}/xdg/menus
 %dir %{_sysconfdir}/xdg/menus/applications-merged
 %config(noreplace) %{_sysconfdir}/xdg/menus/applications-merged/aiws-artcraft.menu

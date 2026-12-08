@@ -189,6 +189,91 @@ def ensure_session_widget() -> list[str]:
     return ["Switch Desktop button added next to AIWS"] if res.get("added") else []
 
 
+DESKTOPS_PLUGIN = "org.opensuse.aiws.desktops"
+STOCK_PAGER = "org.kde.plasma.pager"
+DESKTOP_STYLES = ("boxes", "dots", "numbers", "pager")
+DESKTOPS_SCRIPT = r"""
+var STYLE = %(style)s, OURS = %(ours)s, STOCK = %(stock)s, out = {swapped: 0, styled: 0, errors: []};
+panels().forEach(function (p) {
+    try {
+        var stock = p.widgets(STOCK), ours = p.widgets(OURS);
+        if (STYLE === "pager") {                     // back to openSUSE's pager, same spot
+            ours.forEach(function (w) {
+                var n = p.addWidget(STOCK);
+                if (!n || !n.type) { out.errors.push("could not create " + STOCK); return; }
+                n.index = w.index;
+                if (p.location === "top") {          // the slim top bar: one row, numbers
+                    n.currentConfigGroup = ["General"];
+                    n.writeConfig("displayedText", "Number");
+                    n.writeConfig("showWindowIcons", false);
+                }
+                w.remove(); out.swapped++;           // (not touched again after remove)
+            });
+            return;
+        }
+        stock.forEach(function (w) {                 // the compact row where the pager was
+            var n = p.addWidget(OURS);
+            if (!n || !n.type) { out.errors.push("could not create " + OURS); return; }
+            n.index = w.index;
+            w.remove(); ours.push(n); out.swapped++;
+        });
+        ours.forEach(function (w) {
+            w.currentConfigGroup = ["General"];
+            w.writeConfig("style", STYLE);
+            w.reloadConfig();
+            out.styled++;
+        });
+    } catch (e) { out.errors.push(String(e)); }
+});
+print(JSON.stringify(out));
+"""
+
+
+def desktops_installed() -> bool:
+    return any((Path(d) / "plasma" / "plasmoids" / DESKTOPS_PLUGIN / "metadata.json").exists()
+               for d in ("/usr/share", str(Path.home() / ".local" / "share")))
+
+
+def desktops_style(style: str | None = None) -> list[str]:
+    """How the panels show the virtual desktops: "boxes" (default), "dots" or "numbers"
+    in one compact row (the AIWS Desktops widget, like Omarchy's workspaces), or
+    "pager", openSUSE's stock pager with window outlines."""
+    style = style or str(settings.get("plasma.desktops", "boxes"))
+    if style not in DESKTOP_STYLES:
+        return [f"error: desktops style is one of {', '.join(DESKTOP_STYLES)}"]
+    q = _qdbus()
+    if not q:
+        return ["error: qdbus6 not found"]
+    if style != "pager" and not desktops_installed():
+        return [f"error: the {DESKTOPS_PLUGIN} widget is not installed"]
+    script_ = DESKTOPS_SCRIPT % {"style": json.dumps(style), "ours": json.dumps(DESKTOPS_PLUGIN),
+                                 "stock": json.dumps(STOCK_PAGER)}
+    try:
+        r = subprocess.run([q, "org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell.evaluateScript", script_],
+                           capture_output=True, text=True, timeout=20)
+        res = json.loads(next((x for x in reversed(r.stdout.splitlines()) if x.startswith("{")), "{}"))
+    except (OSError, subprocess.SubprocessError, ValueError) as e:
+        return [f"error: plasmashell scripting failed: {e}"]
+    if not res:
+        return ["error: plasmashell is not reachable"]
+    settings.set("plasma.desktops", style)
+    settings.set("plasma.desktops_applied", True)
+    notes = [f"error: {e}" for e in res.get("errors", [])]
+    names = {"boxes": "small boxes in a row", "dots": "dots (a pill for the current one)",
+             "numbers": "numbers like Omarchy's bar", "pager": "openSUSE's pager"}
+    notes.append(f"desktops in the panel: {names[style]}")
+    return notes
+
+
+def ensure_desktops_widget() -> list[str]:
+    """Once per account (at login, so updates bring it): the compact desktops row
+    instead of the stock pager. A later choice (`aiws desktop desktops ...`) stays."""
+    if settings.get("plasma.desktops_applied") or not desktops_installed():
+        return []
+    notes = desktops_style()
+    return [] if any(n.startswith("error") for n in notes) else notes
+
+
 TOP_BAR_SCRIPT = r"""
 var ON = %(on)s, ID = %(id)s, HIDE = %(hide)s, out = {id: ID, created: false, removed: false, taskbars: 0};
 // the bottom taskbar(s) first: hidden until pointed at, or back to always shown.
@@ -208,10 +293,16 @@ if (ON && !old) {
     p.height = Math.round(gridUnit * 1.6);
     p.hiding = "none";
     try { p.floating = false; } catch (e) {}
-    var pager = p.addWidget("org.kde.plasma.pager");
-    pager.currentConfigGroup = ["General"];
-    pager.writeConfig("displayedText", "Number");
-    pager.writeConfig("showWindowIcons", false);
+    if (%(desktops)s === "pager") {
+        var pager = p.addWidget("org.kde.plasma.pager");
+        pager.currentConfigGroup = ["General"];
+        pager.writeConfig("displayedText", "Number");
+        pager.writeConfig("showWindowIcons", false);
+    } else {
+        var d = p.addWidget("org.opensuse.aiws.desktops");
+        d.currentConfigGroup = ["General"];
+        d.writeConfig("style", %(desktops)s);
+    }
     p.addWidget("org.kde.plasma.panelspacer");
     var clock = p.addWidget("org.kde.plasma.digitalclock");
     clock.currentConfigGroup = ["Appearance"];
@@ -236,7 +327,9 @@ def omarchy_bar(on: bool | None = None, hide_taskbar: bool | None = None) -> lis
         return ["qdbus6 not found"]
     from . import session
     script = TOP_BAR_SCRIPT % {"on": json.dumps(on), "id": int(settings.get("plasma.top_bar_id", -1) or -1),
-                               "hide": json.dumps(hide), "session": json.dumps(len(session.available()) > 1)}
+                               "hide": json.dumps(hide), "session": json.dumps(len(session.available()) > 1),
+                               "desktops": json.dumps(str(settings.get("plasma.desktops", "boxes"))
+                                                      if desktops_installed() else "pager")}
     try:
         r = subprocess.run([q, "org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell.evaluateScript", script],
                            capture_output=True, text=True, timeout=20)

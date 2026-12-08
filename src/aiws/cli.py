@@ -352,7 +352,7 @@ def cmd_desktop(a) -> int:
         util.say(f"hotkeys registered for {desktop.current()}")
     elif sub == "waybar":  # the AIWS module in the Hyprland session's waybar
         print(json.dumps(desktop.waybar_status()))
-    elif sub in ("style", "topbar"):   # Omarchy-style options for KDE Plasma
+    elif sub in ("style", "topbar", "desktops"):   # Omarchy-style options for KDE Plasma
         from . import plasma
         arg = a.rest[1] if len(a.rest) > 1 else ""
         if desktop.current() != "kde":
@@ -361,8 +361,11 @@ def cmd_desktop(a) -> int:
             notes = plasma.omarchy_style(arg == "omarchy")
         elif sub == "topbar" and arg in ("on", "off"):
             notes = plasma.omarchy_bar(arg == "on")
+        elif sub == "desktops" and arg in plasma.DESKTOP_STYLES:
+            notes = plasma.desktops_style(arg)
         else:
-            util.die("aiws desktop style omarchy|opensuse  ·  aiws desktop topbar on|off")
+            util.die("aiws desktop style omarchy|opensuse  ·  aiws desktop topbar on|off"
+                     "  ·  aiws desktop desktops boxes|dots|numbers|pager")
         for n in notes:
             util.say(n)
     else:
@@ -419,7 +422,20 @@ def cmd_theme(a) -> int:
         print(f"glass: {'on' if glass.enabled() else 'off'} (title bars {glass.frame_opacity():.0%}, "
               f"terminals {glass.terminal_opacity():.0%})")
         return 0
-    util.die("aiws theme apply [wallpaper|desktop|terminals|btop|editors|agents|hyprland] | wallpaper | glass on|off|toggle")
+    if sub == "list":
+        cur = __import__("aiws.settings", fromlist=["get"]).get("theme.name", "aiws-geeko")
+        for t in theme.themes():
+            print(f"{'●' if t['id'] == cur else '○'} {t['id']:28} {t['name']}{'  (light)' if t['mode'] == 'light' else ''}")
+        return 0
+    if sub == "set" and len(a.rest) > 1:
+        tid = a.rest[1] if a.rest[1].startswith(("aiws-", "omarchy-")) else f"omarchy-{a.rest[1]}"
+        for item in theme.set_theme(tid):
+            util.say(item)
+        return 0
+    if sub == "pick":
+        return theme.pick()
+    util.die("aiws theme list | set NAME | pick | apply [wallpaper|desktop|terminals|btop|editors|agents|hyprland]"
+             " | wallpaper | glass on|off|toggle")
 
 
 def cmd_desk(a) -> int:
@@ -515,7 +531,7 @@ def _login_tasks() -> None:
     if desktop.current() == "kde":
         try:
             from . import plasma
-            for n in plasma.ensure_session_widget():
+            for n in plasma.ensure_session_widget() + plasma.ensure_desktops_widget():
                 util.say(f"plasma: {n}")
         except Exception as e:  # noqa: BLE001
             util.warn(f"plasma: {e}")

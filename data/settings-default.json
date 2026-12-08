@@ -96,7 +96,9 @@
     "taskbar_autohide": false,
     "top_bar_id": -1,
     "tile_gaps": 8,
-    "tile_no_titlebars": false
+    "tile_no_titlebars": false,
+    "desktops": "boxes",
+    "desktops_applied": false
   },
   "welcome": {
     "on_first_login": false
