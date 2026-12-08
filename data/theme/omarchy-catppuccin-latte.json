@@ -1,7 +1,7 @@
 {
   "id": "omarchy-catppuccin-latte",
   "name": "Catppuccin Latte",
-  "description": "Omarchy's catppuccin-latte theme (light)",
+  "description": "Omarchy's Catppuccin Latte theme (light)",
   "source": "Omarchy v4.6.0 themes/catppuccin-latte/colors.toml (MIT, (c) David Heinemeier Hansson)",
   "mode": "light",
   "ui": {

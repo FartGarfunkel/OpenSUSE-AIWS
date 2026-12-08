@@ -2641,13 +2641,16 @@ class DesktopPage(Page):
 
 # 7b ---- Appearance & desk -------------------------------------------------------
 
-def render_wallpaper_preview(w: int, h: int) -> tuple[QImage | None, dict]:
-    """Worker: the AIWS wallpaper as a QImage (None when QtSvg is missing)."""
+def render_wallpaper_preview(w: int, h: int, theme_id: str | None = None) -> tuple[QImage | None, dict]:
+    """Worker: the wallpaper a theme applies as a QImage (None when QtSvg is missing)."""
     from .. import theme, wallpaper
-    pal = theme.palette()
+    pal = theme.palette(theme_id)
     # show the image the theme really applies (the branded wallpaper or the
-    # user's own picture); only the "generated" choice is the rendered swirl
+    # user's own picture); only the "generated" choice is the rendered swirl,
+    # and every theme but AIWS Geeko gets the swirl in its colours
     want = str(cfg.get("theme.wallpaper", "aiws") or "aiws")
+    if want == "aiws" and pal.get("id", "aiws-geeko") != "aiws-geeko":
+        want = "generated"
     pic = None
     if want != "generated":
         custom = Path(os.path.expanduser(want)) if want != "aiws" else None
@@ -2867,7 +2870,8 @@ def _hypr_shell_switch(choice: str) -> str:
 
 class AppearancePage(Page):
     title = "Appearance & desk"
-    subtitle = ("The AIWS Geeko look for your desktop, terminals and btop, the pinned desktop shell with its "
+    subtitle = ("Your colour theme (AIWS Geeko, or one of Omarchy's) for the desktop, terminals, btop and "
+                "Omarchy's apps, the pinned desktop shell with its "
                 "live HUD, and the power profile.")
 
     TARGETS = [("wallpaper", "Wallpaper"), ("desktop", "Desktop colours"), ("terminals", "Terminals"),
@@ -2890,6 +2894,15 @@ class AppearancePage(Page):
         self.theme_applied = badge("", "ok")
         self.theme_applied.hide()
         right.addLayout(hbox(self.theme_name, self.theme_applied))
+        # AIWS Geeko and Omarchy's themes (`aiws theme list`)
+        from .. import theme as _theme
+        self.theme_combo = QComboBox()
+        for t in _theme.themes():
+            self.theme_combo.addItem(t["name"] + ("  (light)" if t["mode"] == "light" else ""), t["id"])
+        self.theme_combo.setCurrentIndex(max(0, self.theme_combo.findData(str(cfg.get("theme.name", "aiws-geeko")))))
+        self.theme_combo.setMinimumWidth(240)
+        self.theme_combo.activated.connect(self._theme_picked)
+        right.addLayout(hbox(label("Theme", "kvKey"), self.theme_combo))
         self.theme_desc = label("", "cardSub", wrap=True)
         right.addWidget(self.theme_desc)
         right.addSpacing(4)
@@ -3128,7 +3141,8 @@ class AppearancePage(Page):
         if not self._preview_started:
             self._preview_started = True
             dpr = 2
-            self.win.runner.run(render_wallpaper_preview, 384 * dpr, 216 * dpr, done=self._preview_done,
+            self.win.runner.run(render_wallpaper_preview, 384 * dpr, 216 * dpr, self.theme_combo.currentData(),
+                                done=self._preview_done,
                                 error=lambda e: (self.preview.set_image(None),
                                                  setattr(self.preview, "placeholder", f"No preview: {e}"),
                                                  self.preview.update()))
@@ -3151,6 +3165,18 @@ class AppearancePage(Page):
         self.schematic.set_state(bg=img)
         self.theme_name.setText(pal.get("name", "AIWS Geeko"))
         self.theme_desc.setText(pal.get("description", ""))
+        while self.sw_rows.count():                      # (a theme picked: the rows again)
+            it = self.sw_rows.takeAt(0)
+            w = it.widget() or None
+            if w:
+                w.deleteLater()
+            elif it.layout():
+                lay = it.layout()
+                while lay.count():
+                    c = lay.takeAt(0)
+                    if c.widget():
+                        c.widget().deleteLater()
+        self.b_theme.setText(f"Apply {pal.get('name', 'AIWS Geeko')} theme")
         u, a = pal.get("ui", {}), pal.get("ansi", {})
         rows = [
             ("Accents", [(u.get(k), k.replace("_", " ")) for k in ("accent", "accent_bright", "accent_dark",
@@ -3190,6 +3216,12 @@ class AppearancePage(Page):
                 b.setToolTip(f"{Power.NAMES[prof]} is not offered by this hardware")
 
     # -- theme
+    def _theme_picked(self, _i: int) -> None:
+        self.preview.set_image(None)
+        self.win.runner.run(render_wallpaper_preview, 384 * 2, 216 * 2, self.theme_combo.currentData(),
+                            done=self._preview_done, error=lambda e: None)
+        self.theme_applied.setVisible(self.theme_combo.currentData() == cfg.get("theme.applied", ""))
+
     def _targets_changed(self) -> None:
         self.b_theme.setEnabled(any(cb.isChecked() for cb in self.targets.values()))
 
@@ -3201,16 +3233,23 @@ class AppearancePage(Page):
         self.theme_result.setText("Applying…")
         self.theme_result.show()
 
+        theme_id = self.theme_combo.currentData() or "aiws-geeko"
+        name = self.theme_combo.currentText().replace("  (light)", "")
+
         def work():
             from .. import theme
-            return theme.apply(targets)
+            cfg.set("theme.name", theme_id)
+            want = list(targets)
+            if shutil.which("start-aiws-hyprland"):
+                want.append("hyprland")          # the AIWS Hyprland desktop matches too
+            return theme.apply(want)
 
         def done(items):
             self._targets_changed()
             self.theme_result.setText("Applied:  " + "   ".join(f"✓ {i}" for i in items) if items else
                                       "Nothing to change for the selected targets on this desktop.")
             self.theme_applied.show()
-            self.win.toast("AIWS Geeko theme applied")
+            self.win.toast(f"{name} theme applied")
 
         def err(e):
             self._targets_changed()

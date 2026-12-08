@@ -1,7 +1,7 @@
 {
   "id": "omarchy-white",
   "name": "White",
-  "description": "Omarchy's white theme (light)",
+  "description": "Omarchy's White theme (light)",
   "source": "Omarchy v4.6.0 themes/white/colors.toml (MIT, (c) David Heinemeier Hansson)",
   "mode": "light",
   "ui": {

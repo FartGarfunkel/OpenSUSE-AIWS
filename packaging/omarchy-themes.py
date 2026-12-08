@@ -49,8 +49,8 @@ def convert(name: str, c: dict, tag: str) -> dict:
     acc = c.get("accent", c.get("blue", "#5f87ff"))
     pal = {
         "id": f"omarchy-{name}",
-        "name": name.replace("-", " ").title().replace("Bluechip", "Bluechip"),
-        "description": f"Omarchy's {name} theme ({'light' if light else 'dark'})",
+        "name": name.replace("-", " ").title(),
+        "description": f"Omarchy's {name.replace('-', ' ').title()} theme ({'light' if light else 'dark'})",
         "source": f"Omarchy {tag} themes/{name}/colors.toml (MIT, (c) David Heinemeier Hansson)",
         "mode": "light" if light else "dark",
         "ui": {

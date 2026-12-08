@@ -1,7 +1,7 @@
 {
   "id": "omarchy-lupine",
   "name": "Lupine",
-  "description": "Omarchy's lupine theme (light)",
+  "description": "Omarchy's Lupine theme (light)",
   "source": "Omarchy v4.6.0 themes/lupine/colors.toml (MIT, (c) David Heinemeier Hansson)",
   "mode": "light",
   "ui": {

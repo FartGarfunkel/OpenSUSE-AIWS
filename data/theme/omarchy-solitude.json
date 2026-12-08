@@ -1,7 +1,7 @@
 {
   "id": "omarchy-solitude",
   "name": "Solitude",
-  "description": "Omarchy's solitude theme (dark)",
+  "description": "Omarchy's Solitude theme (dark)",
   "source": "Omarchy v4.6.0 themes/solitude/colors.toml (MIT, (c) David Heinemeier Hansson)",
   "mode": "dark",
   "ui": {

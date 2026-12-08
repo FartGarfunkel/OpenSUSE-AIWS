@@ -1,7 +1,7 @@
 {
   "id": "omarchy-flexoki-light",
   "name": "Flexoki Light",
-  "description": "Omarchy's flexoki-light theme (light)",
+  "description": "Omarchy's Flexoki Light theme (light)",
   "source": "Omarchy v4.6.0 themes/flexoki-light/colors.toml (MIT, (c) David Heinemeier Hansson)",
   "mode": "light",
   "ui": {

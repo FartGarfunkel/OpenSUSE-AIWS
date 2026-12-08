@@ -1,7 +1,7 @@
 {
   "id": "omarchy-ethereal",
   "name": "Ethereal",
-  "description": "Omarchy's ethereal theme (dark)",
+  "description": "Omarchy's Ethereal theme (dark)",
   "source": "Omarchy v4.6.0 themes/ethereal/colors.toml (MIT, (c) David Heinemeier Hansson)",
   "mode": "dark",
   "ui": {

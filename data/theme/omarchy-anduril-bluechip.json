@@ -1,7 +1,7 @@
 {
   "id": "omarchy-anduril-bluechip",
   "name": "Anduril Bluechip",
-  "description": "Omarchy's anduril-bluechip theme (dark)",
+  "description": "Omarchy's Anduril Bluechip theme (dark)",
   "source": "Omarchy v4.6.0 themes/anduril-bluechip/colors.toml (MIT, (c) David Heinemeier Hansson)",
   "mode": "dark",
   "ui": {

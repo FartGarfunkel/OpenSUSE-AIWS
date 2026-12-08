@@ -1,7 +1,7 @@
 {
   "id": "omarchy-catppuccin",
   "name": "Catppuccin",
-  "description": "Omarchy's catppuccin theme (dark)",
+  "description": "Omarchy's Catppuccin theme (dark)",
   "source": "Omarchy v4.6.0 themes/catppuccin/colors.toml (MIT, (c) David Heinemeier Hansson)",
   "mode": "dark",
   "ui": {

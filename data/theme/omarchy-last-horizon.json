@@ -1,7 +1,7 @@
 {
   "id": "omarchy-last-horizon",
   "name": "Last Horizon",
-  "description": "Omarchy's last-horizon theme (dark)",
+  "description": "Omarchy's Last Horizon theme (dark)",
   "source": "Omarchy v4.6.0 themes/last-horizon/colors.toml (MIT, (c) David Heinemeier Hansson)",
   "mode": "dark",
   "ui": {

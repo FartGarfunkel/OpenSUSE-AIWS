@@ -1,7 +1,7 @@
 {
   "id": "omarchy-vantablack",
   "name": "Vantablack",
-  "description": "Omarchy's vantablack theme (dark)",
+  "description": "Omarchy's Vantablack theme (dark)",
   "source": "Omarchy v4.6.0 themes/vantablack/colors.toml (MIT, (c) David Heinemeier Hansson)",
   "mode": "dark",
   "ui": {

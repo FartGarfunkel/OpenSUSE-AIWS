@@ -1,7 +1,7 @@
 {
   "id": "omarchy-jade-horse",
   "name": "Jade Horse",
-  "description": "Omarchy's jade-horse theme (dark)",
+  "description": "Omarchy's Jade Horse theme (dark)",
   "source": "Omarchy v4.6.0 themes/jade-horse/colors.toml (MIT, (c) David Heinemeier Hansson)",
   "mode": "dark",
   "ui": {

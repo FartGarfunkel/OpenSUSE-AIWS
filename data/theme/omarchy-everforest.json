@@ -1,7 +1,7 @@
 {
   "id": "omarchy-everforest",
   "name": "Everforest",
-  "description": "Omarchy's everforest theme (dark)",
+  "description": "Omarchy's Everforest theme (dark)",
   "source": "Omarchy v4.6.0 themes/everforest/colors.toml (MIT, (c) David Heinemeier Hansson)",
   "mode": "dark",
   "ui": {

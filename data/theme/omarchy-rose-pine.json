@@ -1,7 +1,7 @@
 {
   "id": "omarchy-rose-pine",
   "name": "Rose Pine",
-  "description": "Omarchy's rose-pine theme (light)",
+  "description": "Omarchy's Rose Pine theme (light)",
   "source": "Omarchy v4.6.0 themes/rose-pine/colors.toml (MIT, (c) David Heinemeier Hansson)",
   "mode": "light",
   "ui": {

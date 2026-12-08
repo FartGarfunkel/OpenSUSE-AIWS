@@ -1,7 +1,7 @@
 {
   "id": "omarchy-nord",
   "name": "Nord",
-  "description": "Omarchy's nord theme (dark)",
+  "description": "Omarchy's Nord theme (dark)",
   "source": "Omarchy v4.6.0 themes/nord/colors.toml (MIT, (c) David Heinemeier Hansson)",
   "mode": "dark",
   "ui": {

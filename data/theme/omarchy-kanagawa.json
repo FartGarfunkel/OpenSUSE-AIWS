@@ -1,7 +1,7 @@
 {
   "id": "omarchy-kanagawa",
   "name": "Kanagawa",
-  "description": "Omarchy's kanagawa theme (dark)",
+  "description": "Omarchy's Kanagawa theme (dark)",
   "source": "Omarchy v4.6.0 themes/kanagawa/colors.toml (MIT, (c) David Heinemeier Hansson)",
   "mode": "dark",
   "ui": {
