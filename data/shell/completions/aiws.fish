@@ -115,6 +115,8 @@ complete -c aiws -n '__aiws_is 1 power; and test (__aiws_npos) -eq 1' -a balance
 complete -c aiws -n '__aiws_is 1 power; and test (__aiws_npos) -eq 1' -a eco -d 'power saver'
 complete -c aiws -n __fish_use_subcommand -a look -d 'ask AI about a screen area (--ocr: copy its text) [IMAGE]'
 complete -c aiws -n '__aiws_is 1 look' -l ocr -d 'only copy the text of the area to the clipboard'
+complete -c aiws -n __fish_use_subcommand -a files -d 'Dolphin\'s Ask AI menu: summarize|explain|agent FILE...'
+complete -c aiws -n '__aiws_is 1 files' -a 'summarize explain agent'
 complete -c aiws -n __fish_use_subcommand -a perf -d 'AI Performance mode: on|off|toggle|status [--json]'
 complete -c aiws -n __fish_use_subcommand -a performance -d 'alias of perf'
 complete -c aiws -n __fish_use_subcommand -a banner -d 'the desktop-shell greeting'

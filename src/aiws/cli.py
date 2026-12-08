@@ -615,6 +615,10 @@ def main(argv: list[str] | None = None) -> int:
             "ask AI about a screen area (--ocr: copy its text) [IMAGE]")
     s.add_argument("--ocr", action="store_true", help="only copy the text of the area to the clipboard")
     s.add_argument("image", nargs="*", help="an image file instead of selecting an area")
+    s = sub("files", lambda a: __import__("aiws.look", fromlist=["files_main"]).files_main(a.action, a.files),
+            "Dolphin's Ask AI menu: summarize|explain|agent FILE...")
+    s.add_argument("action", choices=["summarize", "explain", "agent"])
+    s.add_argument("files", nargs="+")
     s = sub("perf", cmd_perf, "AI Performance mode: on|off|toggle|status [--json]", "performance")
     s.add_argument("rest", nargs=argparse.REMAINDER)
     sub("banner", lambda a: __import__("aiws.banner", fromlist=["main"]).main(), "the desktop-shell greeting")

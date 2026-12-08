@@ -1,0 +1,18 @@
+[Desktop Entry]
+Type=Service
+MimeType=image/png;image/jpeg;image/webp;image/gif;image/bmp;image/tiff;
+Actions=look;ocr;
+X-KDE-Submenu=Ask AI
+X-KDE-Submenu[de]=KI fragen
+X-KDE-Priority=TopLevel
+Icon=aiws
+
+[Desktop Action look]
+Name=Ask about this image
+Icon=aiws
+Exec=aiws look %f
+
+[Desktop Action ocr]
+Name=Copy text from image
+Icon=edit-copy
+Exec=aiws look --ocr %f

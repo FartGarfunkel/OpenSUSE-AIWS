@@ -60,6 +60,8 @@ def terminal() -> str:
     if want and want != "auto" and shutil.which(want):
         return want
     order = TERMINALS
+    if shutil.which("kitty"):          # the AIWS terminal (AIWS Shell features live in kitty)
+        return "kitty"
     if shutil.which("ghostty"):
         return "ghostty"
     pref = PREFERRED.get(current())

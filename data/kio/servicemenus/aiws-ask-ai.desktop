@@ -1,0 +1,23 @@
+[Desktop Entry]
+Type=Service
+MimeType=all/allfiles;
+Actions=summarize;explain;agent;
+X-KDE-Submenu=Ask AI
+X-KDE-Submenu[de]=KI fragen
+X-KDE-Priority=TopLevel
+Icon=aiws
+
+[Desktop Action summarize]
+Name=Summarize
+Icon=view-list-text
+Exec=aiws files summarize %F
+
+[Desktop Action explain]
+Name=Explain
+Icon=help-about
+Exec=aiws files explain %F
+
+[Desktop Action agent]
+Name=Open in my agent
+Icon=utilities-terminal
+Exec=aiws files agent %F

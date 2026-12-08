@@ -16,6 +16,7 @@ tar -C "$REPO" --exclude=__pycache__ -cf - bin src data system packaging | "$H/v
   cp -a $d/data/kwin/aiws-desk $d/data/kwin/aiws-glass /usr/share/kwin/scripts/ 2>/dev/null || true
   install -Dm0644 $d/data/menus/aiws-artcraft.menu /etc/xdg/menus/applications-merged/aiws-artcraft.menu
   install -Dm0644 $d/data/menus/aiws-artcraft.directory /usr/share/desktop-directories/aiws-artcraft.directory
+  install -Dm0644 -t /usr/share/kio/servicemenus $d/data/kio/servicemenus/*.desktop
   [ -d $d/data/plasma ] && { mkdir -p /usr/share/plasma/plasmoids; for p in $d/data/plasma/plasmoids/*/; do [ -d "$p" ] && cp -a "$p" /usr/share/plasma/plasmoids/; done; } || true
   echo deployed'
 if [[ ${1:-} == --session ]]; then

@@ -6,6 +6,7 @@
                      agent; "Copy text" and "Open in my agent" too   (Meta+Shift+A)
   aiws look --ocr    select an area -> its text is on the clipboard   (Meta+Shift+O)
   aiws look FILE     the same window for an existing image (Dolphin's "Ask AI")
+  aiws files summarize|explain|agent FILE...   Dolphin's "Ask AI" menu for any files
 
 KDE: Spectacle selects the area; Hyprland/Sway: slurp + grim. Text: tesseract.
 """
@@ -269,3 +270,34 @@ def main(argv: list[str]) -> int:
             print(text)
         return 0 if ok else 1
     return window(image, text)
+
+
+# ---- Dolphin "Ask AI" (data/kio/servicemenus) -----------------------------------------
+
+FILE_PROMPTS = {
+    "summarize": "Summarize {what} briefly: the main points first, then anything that needs attention.",
+    "explain": "Explain {what} in plain words: what it is, what it does or says, and anything unusual.",
+}
+
+
+def files_main(action: str, files: list[str]) -> int:
+    from . import agents
+    paths_ = [str(Path(f).expanduser().resolve()) for f in files if Path(f).expanduser().exists()]
+    if not paths_:
+        util.die("no such file")
+    what = "this file" if len(paths_) == 1 else "these files"
+    title = f"AIWS · {action.capitalize()} · {Path(paths_[0]).name}" + (f" +{len(paths_) - 1}" if len(paths_) > 1 else "")
+    cwd = str(Path(paths_[0]).parent)
+    if action == "agent":
+        if not agents.default_id():
+            util.notify("No default agent yet", "Pick one in the AIWS panel or: aiws agent default <name>")
+            return 1
+        argv = agents.command_line(None, "Here are the files I want to work on:\n" + "\n".join(paths_)
+                                   + "\nRead them, tell me briefly what they are, then ask what I want to do.")
+        return desktop.open_terminal(argv, cwd=cwd, title=title, app_id="aiws-files")
+    if action not in FILE_PROMPTS:
+        util.die("aiws files summarize|explain|agent FILE...")
+    args = ["aiws", "ai"] + [x for p in paths_ for x in ("--file", p)] + [FILE_PROMPTS[action].format(what=what)]
+    import shlex
+    script = shlex.join(args) + "; printf '\\n\\033[2m(press Enter to close)\\033[0m'; read _"
+    return desktop.open_terminal(["sh", "-c", script], cwd=cwd, title=title, app_id="aiws-files")

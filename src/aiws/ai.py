@@ -320,6 +320,16 @@ def transcript(messages: list[dict]) -> str:
     return ((sys_ + "\n\n") if sys_ else "") + f"Conversation so far:\n{convo[-20000:]}\n\nUser: {turns[-1]['content']}"
 
 
+def _die_with_parent() -> None:
+    """In the child: the kernel sends it SIGTERM when `aiws ai` exits, however
+    that happens (closed terminal window included), so no agent is left behind."""
+    try:
+        import ctypes
+        ctypes.CDLL("libc.so.6", use_errno=True).prctl(1, 15)   # PR_SET_PDEATHSIG, SIGTERM
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def stream_agent(aid: str, messages: list[dict], cwd: str | None = None) -> Iterator[str]:
     argv = agent_print_argv(aid, transcript(messages))
     if not argv:
@@ -329,6 +339,8 @@ def stream_agent(aid: str, messages: list[dict], cwd: str | None = None) -> Iter
     # stderr goes to a file: progress chatter (codex exec) must never fill a pipe and stall us
     with tempfile.TemporaryFile() as errf:
         proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=errf, stdin=subprocess.DEVNULL,
+                                start_new_session=True,   # no controlling tty: agents must never prompt there
+                                preexec_fn=_die_with_parent,
                                 cwd=cwd or os.getcwd(), env={**os.environ, "NO_COLOR": "1"})
         assert proc.stdout is not None
         dec = codecs.getincrementaldecoder("utf-8")("replace")
