@@ -20,7 +20,7 @@ from . import paths
 JSON = "start-icon-term.json"
 SIZES = (30, 26, 22)
 ALPHA_MIN = 110            # 0-255: softer edge pixels count as background
-ASPECT = 0.84              # half-block "pixels" are a bit taller than wide in typical fonts
+ASPECT = 1.0               # square pixel grid: the emblem a touch taller and narrower (the look the user picked)
 
 
 def _pixels(png: Path, n: int) -> list[list[str]]:
