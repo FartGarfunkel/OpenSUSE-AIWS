@@ -20,26 +20,22 @@ from . import paths
 JSON = "start-icon-term.json"
 SIZES = (30, 26, 22)
 ALPHA_MIN = 110            # 0-255: softer edge pixels count as background
+ASPECT = 0.84              # half-block "pixels" are a bit taller than wide in typical fonts
 
 
 def _pixels(png: Path, n: int) -> list[list[str]]:
-    """n x n grid of '#rrggbb' or '' (transparent), via ImageMagick."""
-    out = subprocess.run(["magick", str(png), "-filter", "Box", "-resize", f"{n}x{n}!", "-depth", "8", "txt:-"],
-                         capture_output=True, text=True, check=True).stdout
-    grid = [["" for _ in range(n)] for _ in range(n)]
-    for line in out.splitlines():
-        if line.startswith("#"):
-            continue
-        pos, _, rest = line.partition(":")
-        try:
-            x, y = (int(v) for v in pos.split(","))
-            vals = rest.split("(")[1].split(")")[0].split(",")
-            r, g, b = (round(float(v)) for v in vals[:3])
-            a = round(float(vals[3])) if len(vals) > 3 else 255
-        except (ValueError, IndexError):
-            continue
+    """n wide x (n*ASPECT, even) tall grid of '#rrggbb' or '' (transparent), so the
+    round emblem stays round in the terminal; via ImageMagick's raw RGBA output."""
+    h = max(2, round(n * ASPECT / 2) * 2)
+    raw = subprocess.run(["magick", str(png), "-filter", "Box", "-resize", f"{n}x{h}!", "-depth", "8", "rgba:-"],
+                         capture_output=True, check=True).stdout
+    if len(raw) != n * h * 4:
+        raise ValueError(f"unexpected image data ({len(raw)} bytes for {n}x{h})")
+    grid = [["" for _ in range(n)] for _ in range(h)]
+    for i in range(n * h):
+        r, g, b, a = raw[i * 4: i * 4 + 4]
         if a >= ALPHA_MIN:
-            grid[y][x] = "#%02x%02x%02x" % (r, g, b)
+            grid[i // n][i % n] = "#%02x%02x%02x" % (r, g, b)
     return grid
 
 
