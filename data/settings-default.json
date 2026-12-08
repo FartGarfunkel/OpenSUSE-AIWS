@@ -55,6 +55,8 @@
     "desk_frame": "bezel",
     "desk_opacity": 1.0,
     "desk_glass": true,
+    "share_terminals": true,
+    "share_clipboard": true,
     "desk_hide_icons": false,
     "hide_opensuse_welcome": true
   },
@@ -88,6 +90,13 @@
     "agent": "",
     "context_chars": 12000,
     "timeout": 300
+  },
+  "plasma": {
+    "top_bar": false,
+    "taskbar_autohide": false,
+    "top_bar_id": -1,
+    "tile_gaps": 8,
+    "tile_no_titlebars": false
   },
   "welcome": {
     "on_first_login": false

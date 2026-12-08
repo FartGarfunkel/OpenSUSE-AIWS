@@ -545,8 +545,11 @@ def configure_kwin(tiling: bool) -> list[str]:
                   "spreadLayoutOrder": 0, "stairLayoutOrder": 0, "cascadeLayoutOrder": 0}
         for k, v in orders.items():
             _kwrite("kwinrc", g, k, str(v))
+        gap = str(max(0, min(48, int(settings.get("plasma.tile_gaps", 8) or 0))))
         for k in ("screenGapLeft", "screenGapRight", "screenGapTop", "screenGapBottom", "screenGapBetween"):
-            _kwrite("kwinrc", g, k, "8")
+            _kwrite("kwinrc", g, k, gap)
+        # Omarchy: tiled windows have no title bar (floating ones keep theirs)
+        _kwrite("kwinrc", g, "noTileBorder", "true" if settings.get("plasma.tile_no_titlebars", False) else "false")
         _kwrite("kwinrc", g, "monocleMaximize", "false")
         done.append("auto-tiling (Krohnkite)")
     else:

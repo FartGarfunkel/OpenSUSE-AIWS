@@ -44,7 +44,9 @@ PlasmoidItem {
     readonly property bool active: status !== null && ((modelsInfo.loaded || []).length > 0 || (status.agents_running || []).length > 0)
     readonly property int pendingUpdates: status && status.updates ? (status.updates.pending || 0) : 0
     readonly property bool coreOk: !status || !status.core || status.core.ok
-    readonly property bool attention: status !== null && (!coreOk || pendingUpdates > 0)
+    // NeedsAttention also pops up an auto-hidden panel, so only for real problems
+    // (Core); pending updates show in the tooltip and the panel, not by unhiding it
+    readonly property bool attention: status !== null && !coreOk
 
     Plasmoid.icon: Qt.resolvedUrl("../images/aiws-start.png")
     Plasmoid.title: "AIWS"

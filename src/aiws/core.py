@@ -280,9 +280,13 @@ class Health:
         self.last = 0.0
         self.report: dict = {}
 
+    # crash-report helpers (one per crash): failing to process a crash is not a system problem
+    IGNORE_FAILED = ("drkonqi-coredump-processor@", "systemd-coredump@")
+
     def failed_units(self) -> list[str]:
         rc, out = sh("systemctl", "list-units", "--state=failed", "--no-legend", "--plain", timeout=10)
-        return [line.split()[0] for line in out.splitlines() if line.strip()]
+        units = [line.split()[0] for line in out.splitlines() if line.strip()]
+        return [u for u in units if not u.startswith(self.IGNORE_FAILED)]
 
     def heal_services(self, c: dict, failed: list[str]) -> None:
         for u in failed:

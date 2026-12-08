@@ -3002,6 +3002,38 @@ class AppearancePage(Page):
         l.addLayout(row)
         self.lay.addWidget(c)
 
+        # -- Omarchy style in KDE Plasma (each piece on its own switch)
+        oc, ol = card("Omarchy style in KDE Plasma",
+                      "The keyboard-driven tiling feel of Omarchy without leaving Plasma: nothing restarts, "
+                      "your windows stay where they are. The full Omarchy desktop is the Switch Desktop button "
+                      "next to AIWS.")
+        tiling_on = str(cfg.get("keys.tiling", "off")) not in ("off", "False", "false", "kwin")
+        self.sw_omarchy = ToggleSwitch(tiling_on and bool(cfg.get("plasma.top_bar", False)))
+        self.sw_omarchy.toggled.connect(self._omarchy_toggled)
+        ol.addWidget(setting_row("Omarchy style", "All of the below at once: auto-tiling, no title bars on tiled "
+                                 "windows, the top bar, the taskbar out of the way.", self.sw_omarchy))
+        ol.addWidget(sep())
+        self.sw_topbar = ToggleSwitch(bool(cfg.get("plasma.top_bar", False)))
+        self.sw_topbar.toggled.connect(lambda v: self._plasma_bar(top=v))
+        ol.addWidget(setting_row("Top bar", "Like Omarchy's Waybar: workspaces, the clock, AIWS and the tray.",
+                                 self.sw_topbar))
+        self.sw_autohide = ToggleSwitch(bool(cfg.get("plasma.taskbar_autohide", False)))
+        self.sw_autohide.toggled.connect(lambda v: self._plasma_bar(hide=v))
+        ol.addWidget(setting_row("Hide the taskbar", "It slides in when you point at the bottom edge.",
+                                 self.sw_autohide))
+        self.sw_tilebars = ToggleSwitch(bool(cfg.get("plasma.tile_no_titlebars", False)))
+        self.sw_tilebars.toggled.connect(lambda v: self._tile_option("plasma.tile_no_titlebars", v))
+        ol.addWidget(setting_row("No title bars on tiled windows", "With auto-tiling. Floating windows keep "
+                                 "theirs.", self.sw_tilebars))
+        self.sp_gaps = QSpinBox()
+        self.sp_gaps.setRange(0, 48)
+        self.sp_gaps.setSuffix(" px")
+        self.sp_gaps.setValue(int(cfg.get("plasma.tile_gaps", 8) or 0))
+        self.sp_gaps.setMinimumWidth(110)
+        self.sp_gaps.editingFinished.connect(lambda: self._tile_option("plasma.tile_gaps", self.sp_gaps.value()))
+        ol.addWidget(setting_row("Gaps between tiled windows", "With auto-tiling.", self.sp_gaps))
+        self.lay.addWidget(oc)
+
         # -- AI Performance mode
         pc, pl = card("AI Performance mode",
                       "Everything at full speed for local AI. Switch it off for normal settings. "
@@ -3224,6 +3256,40 @@ class AppearancePage(Page):
         self.win.runner.run(self._desk_work("restart"), done=done, error=err)
 
     # -- tiling
+    def _omarchy_toggled(self, on: bool) -> None:
+        self.sw_omarchy.setEnabled(False)
+
+        def work():
+            from .. import plasma
+            return plasma.omarchy_style(on)
+
+        def done(_r) -> None:
+            self.sw_omarchy.setEnabled(True)
+            for sw, v in ((self.sw_tiling, on), (self.sw_topbar, on), (self.sw_autohide, on), (self.sw_tilebars, on)):
+                sw.blockSignals(True)
+                sw.setChecked(v)
+                sw.blockSignals(False)
+            self.win.toast("Omarchy style " + ("on" if on else "off: the openSUSE layout"))
+
+        self.win.runner.run(work, done=done, error=lambda e: (self.sw_omarchy.setEnabled(True),
+                                                               self.win.error("Could not switch the style", e)))
+
+    def _plasma_bar(self, top: bool | None = None, hide: bool | None = None) -> None:
+        def work():
+            from .. import plasma
+            return plasma.omarchy_bar(top, hide)
+        self.win.runner.run(work, done=lambda _r: self.win.toast("Panels updated"),
+                            error=lambda e: self.win.error("Could not change the panels", e))
+
+    def _tile_option(self, key: str, value) -> None:
+        save_setting(key, value, self.win)
+
+        def work():
+            from .. import keys
+            return keys.apply(with_hotkeys=False, quiet=True)
+        self.win.runner.run(work, done=lambda _r: self.win.toast("Tiling updated"),
+                            error=lambda e: self.win.error("Could not update tiling", e))
+
     def _tiling_toggled(self, on: bool) -> None:
         self.sw_tiling.setEnabled(False)
         save_setting("keys.tiling", "auto" if on else "off", self.win)

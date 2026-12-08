@@ -352,6 +352,19 @@ def cmd_desktop(a) -> int:
         util.say(f"hotkeys registered for {desktop.current()}")
     elif sub == "waybar":  # the AIWS module in the Hyprland session's waybar
         print(json.dumps(desktop.waybar_status()))
+    elif sub in ("style", "topbar"):   # Omarchy-style options for KDE Plasma
+        from . import plasma
+        arg = a.rest[1] if len(a.rest) > 1 else ""
+        if desktop.current() != "kde":
+            util.die("these are options for KDE Plasma (the Hyprland desktop is Omarchy's own)")
+        if sub == "style" and arg in ("omarchy", "opensuse"):
+            notes = plasma.omarchy_style(arg == "omarchy")
+        elif sub == "topbar" and arg in ("on", "off"):
+            notes = plasma.omarchy_bar(arg == "on")
+        else:
+            util.die("aiws desktop style omarchy|opensuse  ·  aiws desktop topbar on|off")
+        for n in notes:
+            util.say(n)
     else:
         print(f"desktop={desktop.current()} terminal={desktop.terminal()}")
     return 0

@@ -189,6 +189,83 @@ def ensure_session_widget() -> list[str]:
     return ["Switch Desktop button added next to AIWS"] if res.get("added") else []
 
 
+TOP_BAR_SCRIPT = r"""
+var ON = %(on)s, ID = %(id)s, HIDE = %(hide)s, out = {id: ID, created: false, removed: false, taskbars: 0};
+// the bottom taskbar(s) first: hidden until pointed at, or back to always shown.
+// (Before adding/removing the top bar: touching a panel that was just removed in the
+// same script crashes plasmashell.)
+panels().forEach(function (q) {
+    if (q.id === ID || q.location !== "bottom") return;
+    q.hiding = HIDE ? "autohide" : "none";
+    out.taskbars++;
+});
+var old = ID >= 0 ? panelById(ID) : null;
+if (!ON && old) { old.remove(); out.removed = true; out.id = -1; }
+if (ON && !old) {
+    // Omarchy's Waybar, the Plasma way: workspaces | clock + AIWS + Switch Desktop | tray
+    var p = new Panel("org.kde.panel");
+    p.location = "top";
+    p.height = Math.round(gridUnit * 1.6);
+    p.hiding = "none";
+    try { p.floating = false; } catch (e) {}
+    var pager = p.addWidget("org.kde.plasma.pager");
+    pager.currentConfigGroup = ["General"];
+    pager.writeConfig("displayedText", "Number");
+    pager.writeConfig("showWindowIcons", false);
+    p.addWidget("org.kde.plasma.panelspacer");
+    var clock = p.addWidget("org.kde.plasma.digitalclock");
+    clock.currentConfigGroup = ["Appearance"];
+    clock.writeConfig("showDate", false);
+    p.addWidget("org.opensuse.aiws");
+    if (%(session)s) p.addWidget("org.opensuse.aiws.session");
+    p.addWidget("org.kde.plasma.panelspacer");
+    p.addWidget("org.kde.plasma.systemtray");
+    out.id = p.id; out.created = true;
+}
+print(JSON.stringify(out));
+"""
+
+
+def omarchy_bar(on: bool | None = None, hide_taskbar: bool | None = None) -> list[str]:
+    """Omarchy-style options for Plasma (Control Center > Appearance & Desk): a slim top
+    bar like Waybar, and the taskbar hidden until you point at it."""
+    on = bool(settings.get("plasma.top_bar", False)) if on is None else on
+    hide = bool(settings.get("plasma.taskbar_autohide", False)) if hide_taskbar is None else hide_taskbar
+    q = _qdbus()
+    if not q:
+        return ["qdbus6 not found"]
+    from . import session
+    script = TOP_BAR_SCRIPT % {"on": json.dumps(on), "id": int(settings.get("plasma.top_bar_id", -1) or -1),
+                               "hide": json.dumps(hide), "session": json.dumps(len(session.available()) > 1)}
+    try:
+        r = subprocess.run([q, "org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell.evaluateScript", script],
+                           capture_output=True, text=True, timeout=20)
+        res = json.loads(next((x for x in reversed(r.stdout.splitlines()) if x.startswith("{")), "{}"))
+    except (OSError, subprocess.SubprocessError, ValueError) as e:
+        return [f"plasmashell scripting failed: {e}"]
+    settings.set("plasma.top_bar", on)
+    settings.set("plasma.taskbar_autohide", hide)
+    if res:                      # (no reply: plasmashell gone; keep what we knew)
+        settings.set("plasma.top_bar_id", res.get("id", -1))
+    notes = []
+    if res.get("created"):
+        notes.append("top bar added (workspaces · clock · AIWS · tray)")
+    if res.get("removed"):
+        notes.append("top bar removed")
+    notes.append("taskbar hidden until you point at it" if hide else "taskbar always shown")
+    return notes
+
+
+def omarchy_style(on: bool) -> list[str]:
+    """One switch for the Omarchy feel in Plasma: auto-tiling with gaps and no title bars
+    on tiled windows, the top bar, the taskbar out of the way (and back)."""
+    from . import keys
+    settings.set("keys.tiling", "auto" if on else "off")
+    settings.set("plasma.tile_no_titlebars", on)
+    notes = keys.apply(with_hotkeys=False, quiet=True)
+    return notes + omarchy_bar(on, on)
+
+
 FAVORITES_SCRIPT = r"""
 var FAVES = %(faves)s, LAUNCHERS = %(launchers)s, n = 0;
 panels().forEach(function (p) {

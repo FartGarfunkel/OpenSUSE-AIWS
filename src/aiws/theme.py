@@ -337,6 +337,9 @@ def apply_terminals(p: dict) -> list[str]:
         + f"active_border_color {p['ui']['accent']}\ninactive_border_color {p['ui']['line']}\n"
         f"active_tab_background {p['ui']['accent_dark']}\ninactive_tab_background {p['ui']['bg2']}\n"
         f"url_color {p['ui']['link']}\nwindow_padding_width 8\nconfirm_os_window_close 0\n"
+        # kitty would reopen every window maximized after one was closed maximized, and
+        # auto-tiling (Krohnkite, Omarchy style) leaves maximized windows alone
+        "remember_window_size no\ninitial_window_width 110c\ninitial_window_height 32c\n"
         + "".join(f"color{i} {c}\n" for i, c in enumerate(cols))
         + KITTY_PANES + _kitty_shell_conf())
     _ensure_line(kd / "kitty.conf", "include aiws-geeko.conf", top=True)

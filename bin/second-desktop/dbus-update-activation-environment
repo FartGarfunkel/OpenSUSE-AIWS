@@ -1,0 +1,9 @@
+#!/bin/sh
+# AIWS second desktop: its own D-Bus bus only, never the systemd user environment
+# (which belongs to Plasma; see ./systemctl).
+n=$#
+while [ "$n" -gt 0 ]; do
+  a=$1; shift; n=$((n - 1))
+  [ "$a" = "--systemd" ] || set -- "$@" "$a"
+done
+exec /usr/bin/dbus-update-activation-environment "$@"

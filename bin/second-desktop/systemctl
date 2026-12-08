@@ -1,0 +1,11 @@
+#!/bin/sh
+# AIWS second desktop (Hyprland next to Plasma, aiws-desktop2@.service): first on its
+# PATH. The systemd user environment belongs to Plasma; Hyprland and its helpers would
+# put this desktop's WAYLAND_DISPLAY / DISPLAY there (with HYPRLAND_NO_SD_VARS too, when
+# Xwayland starts), and everything systemd starts later, plasmashell included, would
+# then open on the wrong desktop. Those calls do nothing here; everything else is the
+# real systemctl.
+for a in "$@"; do
+  case $a in import-environment|set-environment|unset-environment) exit 0 ;; esac
+done
+exec /usr/bin/systemctl "$@"

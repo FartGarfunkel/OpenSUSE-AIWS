@@ -46,6 +46,11 @@ if [[ ${1:-} == --second ]]; then
   # environment at start-up when it is not under uwsm; that environment is Plasma's, and
   # everything systemd starts afterwards (even plasmashell) would open on this desktop.
   export HYPRLAND_NO_SD_VARS=1
+  # ...and it does not catch every path (Xwayland start-up): wrappers that keep this
+  # desktop out of the systemd user environment come first on its PATH
+  for d in "${AIWS_HOME:-/usr/lib/aiws}/bin/second-desktop" /usr/lib/aiws/bin/second-desktop; do
+    [[ -x $d/systemctl ]] && { export PATH="$d:$PATH"; break; }
+  done
   shift
 fi
 
