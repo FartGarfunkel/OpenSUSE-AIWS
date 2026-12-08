@@ -31,8 +31,11 @@ aiws.window({
 }, { tag = "+floating-window" })
 aiws.window("polkit-kde-authentication-agent-1|hyprpolkitagent", { float = true, center = true, pin = true })
 
--- AIWS: the agent console drops in over everything, like Omarchy's Quake console.
+-- AIWS: the agent console drops in over everything, like Omarchy's Quake console: it
+-- lives on the special workspace "qconsole", which Super + ` shows and hides
+-- (`aiws console` toggles it, or starts the default agent there the first time).
 aiws.window("aiws-console", {
+  workspace = "special:qconsole",
   float = true,
   center = true,
   size = { "(monitor_w*0.8)", "(monitor_h*0.6)" },
@@ -49,6 +52,10 @@ aiws.window({ title = "(Picture.?in.?[Pp]icture)" }, {
   border_size = 0,
   move = { "(monitor_w-window_w-40)", "(monitor_h*0.04)" },
 })
+
+-- KDE's Xwayland screen-share helper (started by XDG autostart when Plasma is also
+-- installed) is never a visible tile.
+aiws.window("xwaylandvideobridge", { workspace = "special:xwaylandvideobridge silent", float = true }, { no_focus = true })
 
 -- Hide screen-sharing indicator windows.
 aiws.window({ title = ".*is sharing.*" }, { workspace = "special silent" })

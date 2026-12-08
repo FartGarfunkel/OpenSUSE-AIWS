@@ -19,6 +19,10 @@ tar -C "$REPO" --exclude=__pycache__ -cf - bin src data system packaging | "$H/v
   install -Dm0644 $d/data/menus/aiws-artcraft.directory /usr/share/desktop-directories/aiws-artcraft.directory
   install -Dm0644 -t /usr/share/kio/servicemenus $d/data/kio/servicemenus/*.desktop
   install -m0644 $d/data/applications/*.desktop /usr/share/applications/
+  # AIWS Hyprland session (aiws-hyprland package layout)
+  install -m0755 $d/bin/aiws-hypr $d/bin/start-aiws-hyprland /usr/bin/
+  mkdir -p /usr/share/aiws/hypr && rm -rf /usr/share/aiws/hypr/default /usr/share/aiws/hypr/user &&
+    cp -a $d/data/hypr/default $d/data/hypr/user $d/data/hypr/LICENSE.omarchy /usr/share/aiws/hypr/
   install -Dm0644 $d/data/icons/aiws.svg /usr/share/icons/hicolor/scalable/apps/aiws.svg
   for n in 16 22 24 32 48 64 128 256 512; do
     install -Dm0644 $d/data/icons/aiws-terminal/$n.png /usr/share/icons/hicolor/${n}x${n}/apps/aiws-terminal.png

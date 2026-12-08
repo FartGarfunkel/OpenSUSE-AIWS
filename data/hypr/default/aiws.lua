@@ -10,6 +10,7 @@ require("default.envs")
 require("default.looknfeel")
 require("default.input")
 require("default.windows")
+require("default.titlebars")
 require("default.desk")
 require("default.autostart")
 

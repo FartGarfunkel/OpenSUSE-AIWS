@@ -63,6 +63,21 @@ pid_cwd() {
 
 # ---- session -------------------------------------------------------------------
 
+# Title bars on floating windows (default/titlebars.lua) come from Tumbleweed's hyprbars
+# plugin. A plugin only loads into the exact Hyprland build it was compiled against;
+# when Tumbleweed has not rebuilt it yet, Hyprland refuses it ("Version mismatch") and
+# windows just have no bar until the next update brings a matching one.
+titlebars() {
+  local hb=/usr/lib64/hyprland/plugins/hyprbars.so out
+  [[ -f $hb && ! -e $D/no-titlebars ]] || return 0
+  out=$(hyprctl plugin load "$hb" 2>&1)
+  if [[ $out == *"could not be loaded"* || $out == *rror* ]]; then
+    echo "$(date '+%F %T') title bars: hyprbars not loaded: $out" >>"$STATE/hyprland-session.log"
+  else
+    hyprctl reload >/dev/null 2>&1    # titlebars.lua configures it on this pass
+  fi
+}
+
 cmd_session_start() {
   # Activation environment first: everything below (and uwsm) needs WAYLAND_DISPLAY.
   if [[ ${AIWS_UWSM:-} == 1 ]] && have uwsm; then
@@ -80,6 +95,7 @@ cmd_session_start() {
   [[ -e $STATE/hypr-idle-off ]] || pgrep -u "$UID" -x hypridle >/dev/null || launch hypridle -c "$D/hypridle.conf"
   launch wl-paste --type text --watch cliphist store
   launch wl-paste --type image --watch cliphist store
+  titlebars
   cmd_wallpaper
 
   # uwsm runs XDG autostart (aiws setup, the AIWS Desk) itself; plain Hyprland does not.
@@ -121,7 +137,16 @@ cmd_lock() {
     return 0
   fi
   pgrep -u "$UID" -x hyprlock >/dev/null && return 0
-  exec hyprlock -c "$D/hyprlock.conf"
+  pgrep -u "$UID" -x swaylock >/dev/null && return 0
+  command -v hyprlock >/dev/null && exec hyprlock -c "$D/hyprlock.conf"
+  # Tumbleweed's hyprlock is sometimes uninstallable for a while (built against an older
+  # libhyprgraphics); swaylock locks Hyprland through the same session-lock protocol.
+  command -v swaylock >/dev/null && exec swaylock -f -c 0a0f0c --inside-color 0a0f0cee \
+    --ring-color 73ba25 --key-hl-color 35b9ab --text-color e6e6e6 --indicator-radius 90
+  # never pretend to lock: say so, and at least blank the screens
+  notify -u critical "Cannot lock the screen" "No screen locker installed: sudo zypper in hyprlock (or swaylock)"
+  dpms off
+  return 1
 }
 
 cmd_idle() {

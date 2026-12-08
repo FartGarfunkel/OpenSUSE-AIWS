@@ -152,9 +152,14 @@ Requires:       waybar
 Recommends:     mako
 Recommends:     libnotify-tools
 Recommends:     fuzzel
+# lock screen (when a password is set): hyprlock, or swaylock when Tumbleweed's hyprlock
+# cannot be installed (it lags behind its libraries now and then); never a hard Requires
 Recommends:     hyprlock
+Recommends:     swaylock
 Recommends:     hypridle
 Recommends:     hyprpicker
+# title bars with min/max/close on floating windows (default/titlebars.lua)
+Recommends:     hyprland-plugin-hyprbars
 Recommends:     hyprpolkitagent
 Recommends:     swaybg
 Recommends:     wl-clipboard

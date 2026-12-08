@@ -23,7 +23,7 @@ W=${AIWS_BUILD:-$HOME/.cache/aiws-build}          # no spaces: rpmbuild needs th
 EXTRA_PKGS="ollama python313-textual python313-pyside6 kitty nvtop btop fastfetch jetbrains-mono-fonts
   rsvg-convert zram-generator nodejs-default npm-default ripgrep fd fzf git-lfs podman krohnkite yakuake
   hyprland hyprland-guiutils xdg-desktop-portal-hyprland xdg-desktop-portal-gtk uwsm waybar mako
-  libnotify-tools fuzzel hyprlock hypridle hyprpicker hyprpolkitagent swaybg wl-clipboard cliphist
+  libnotify-tools fuzzel hyprlock swaylock hypridle hyprland-plugin-hyprbars hyprpicker hyprpolkitagent swaybg wl-clipboard cliphist
   grim slurp swappy brightnessctl playerctl wireplumber nerdfonts-symbolsonly-fonts xdg-utils
   xdg-user-dirs glib2-tools pavucontrol NetworkManager-connection-editor
   zed blender godot krita gimp inkscape kdenlive obs-studio audacity tiled pixelorama distrobox gpg2

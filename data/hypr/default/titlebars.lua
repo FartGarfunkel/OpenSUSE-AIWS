@@ -1,0 +1,64 @@
+-- Title bars on floating windows, with minimize / maximize / close buttons; drag the
+-- bar to move the window, double-click to maximize. Like Omarchy 4.6, whose bars come
+-- from its own hyprbars fork (omarchy-hyprland-titlebars): tiled windows stay bare
+-- (tiling takes the bar away, Super + T floats a window and brings it back).
+-- This uses Tumbleweed's hyprland-plugin-hyprbars, which openSUSE rebuilds with every
+-- Hyprland update. Without it (or if it does not load) windows simply have no bar.
+
+local PLUGIN = "/usr/lib64/hyprland/plugins/hyprbars.so"
+
+local function installed()
+  local f = io.open(PLUGIN, "r")
+  if f then
+    f:close()
+    return true
+  end
+  return false
+end
+
+-- The first config pass loads the plugin; it reloads the config once it is in, and
+-- that pass finds hl.plugin.hyprbars and configures it.
+if installed() and hl.plugin and hl.plugin.load and not hl.plugin.hyprbars then
+  pcall(hl.plugin.load, PLUGIN)
+end
+
+if hl.plugin and hl.plugin.hyprbars then
+  local BAR = "rgb(131b16)"        -- AIWS Geeko ui.bg2
+  local TEXT = "rgb(d7e0d9)"
+  hl.config({
+    plugin = {
+      hyprbars = {
+        enabled = true,
+        bar_height = 28,
+        bar_color = BAR,
+        col = { text = TEXT },
+        bar_text_font = "JetBrains Mono",
+        bar_text_size = 11,
+        bar_text_align = "left",
+        bar_title_enabled = true,
+        bar_buttons_alignment = "right",
+        bar_part_of_window = true,
+        bar_precedence_over_border = true,
+        bar_padding = 10,
+        bar_button_padding = 8,
+        icon_on_hover = false,
+        on_double_click = "hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = \"maximized\", action = \"toggle\" })'",
+      },
+    },
+  })
+
+  -- Floating windows only: a tiled window gets its bar back when it is floated again.
+  hl.window_rule({ match = { float = false }, ["hyprbars:no_bar"] = true })
+  -- The desk and overlays never get one.
+  hl.window_rule({ match = { class = "^(aiws-desktop-shell|aiws-hud|aiws-console|xwaylandvideobridge)$" }, ["hyprbars:no_bar"] = true })
+  hl.window_rule({ match = { title = "(Picture.?in.?[Pp]icture)" }, ["hyprbars:no_bar"] = true })
+
+  -- Right to left: close, maximize, minimize (Super + Shift + M shows minimized windows).
+  for _, b in ipairs({
+    { icon = "×", action = "hyprctl dispatch 'hl.dsp.window.close()'" },
+    { icon = "□", action = "hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = \"maximized\", action = \"toggle\" })'" },
+    { icon = "−", action = "hyprctl dispatch 'hl.dsp.window.move({ workspace = \"special:minimized\", follow = false })'" },
+  }) do
+    hl.plugin.hyprbars.add_button({ bg_color = "rgba(00000000)", fg_color = TEXT, size = 16, icon = b.icon, action = b.action })
+  end
+end

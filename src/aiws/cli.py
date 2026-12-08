@@ -318,8 +318,25 @@ def cmd_console(_a) -> int:
     if desktop.current() == "kde":          # yakuake (or a pinned kitty), toggled
         from . import keys
         return keys.console()
+    if desktop.current() == "hyprland" and _hypr_console_toggle():
+        return 0
     argv = agents.command_line(None)
     return desktop.open_terminal(argv, cwd=agents._start_dir(), title="AIWS Console", app_id="aiws-console")
+
+
+def _hypr_console_toggle() -> bool:
+    """Omarchy's Quake console on Hyprland: the AIWS console lives on the special
+    workspace qconsole (windows.lua); with one running, the key shows / hides it.
+    False = none yet, so the caller starts one (the rule puts it there, shown)."""
+    try:
+        out = subprocess.run(["hyprctl", "clients", "-j"], capture_output=True, text=True, timeout=5).stdout
+        running = any(c.get("class") == "aiws-console" for c in json.loads(out or "[]"))
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return False
+    if running:
+        subprocess.call(["hyprctl", "dispatch", 'hl.dsp.workspace.toggle_special("qconsole")'],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return running
 
 
 def cmd_desktop(a) -> int:

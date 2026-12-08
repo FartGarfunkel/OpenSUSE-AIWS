@@ -65,6 +65,8 @@ for workspace = 1, 10 do
     hl.dsp.window.move({ workspace = workspace, follow = false }))
 end
 
+bind("SUPER + SHIFT + code:49", "Move window to the agent console",
+  hl.dsp.window.move({ workspace = "special:qconsole", follow = false }))
 bind("SUPER + S", "Toggle scratchpad", hl.dsp.workspace.toggle_special("scratchpad"))
 bind("SUPER + ALT + S", "Move window to scratchpad", hl.dsp.window.move({ workspace = "special:scratchpad", follow = false }))
 bind("SUPER + M", "Minimize window", hl.dsp.window.move({ workspace = "special:minimized", follow = false }))
