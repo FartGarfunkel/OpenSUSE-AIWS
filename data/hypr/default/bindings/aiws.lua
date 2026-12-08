@@ -10,6 +10,8 @@ if aiws.require_optional("hypr.aiws.hotkeys") == nil then
   aiws.rebind("SUPER + SHIFT + T", "AIWS: Monitor", "aiws monitor --window")   -- replaces btop
   aiws.rebind("SUPER + SHIFT + L", "AIWS: Local models", "aiws models ui --window")
   aiws.rebind("SUPER + CTRL + X", "AIWS: Control Center", "aiws control")
+  aiws.rebind("SUPER + SHIFT + A", "AIWS: Ask AI about a screen area", "aiws look")
+  aiws.rebind("SUPER + SHIFT + O", "AIWS: Copy text from a screen area", "aiws look --ocr")
 end
 
 -- Bring the AIWS Desk (Desktop Shell + HUD on workspace 1) back.

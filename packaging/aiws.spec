@@ -43,6 +43,10 @@ Recommends:     nodejs-default
 Recommends:     npm-default
 Recommends:     libnotify-tools
 Recommends:     kitty
+# aiws look: select a screen area, read its text, ask AI about it
+Recommends:     tesseract-ocr
+Recommends:     tesseract-ocr-traineddata-eng
+Recommends:     spectacle
 # frosted windows for AIWS Glass (off until Glass is switched on)
 Recommends:     kwin6-effect-better-blur-dx
 Recommends:     jetbrains-mono-fonts

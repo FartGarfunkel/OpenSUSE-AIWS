@@ -42,6 +42,8 @@
     "hotkey_monitor": "Meta+Shift+T",
     "hotkey_models": "Meta+Shift+L",
     "hotkey_control": "Meta+Ctrl+X",
+    "hotkey_look": "Meta+Shift+A",
+    "hotkey_ocr": "Meta+Shift+O",
     "hotkey_hands_stop": "Meta+Ctrl+Escape",
     "desk": true,
     "desk_shell": "shell",
@@ -84,6 +86,9 @@
     "agent": "",
     "context_chars": 12000,
     "timeout": 300
+  },
+  "look": {
+    "ocr_languages": "eng"
   },
   "hands": {
     "enabled": true,

@@ -611,6 +611,10 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("rest", nargs=argparse.REMAINDER)
     s = sub("power", cmd_power, "power profile: max|balanced|eco (no arg: list)")
     s.add_argument("rest", nargs=argparse.REMAINDER)
+    s = sub("look", lambda a: __import__("aiws.look", fromlist=["main"]).main((["--ocr"] if a.ocr else []) + a.image),
+            "ask AI about a screen area (--ocr: copy its text) [IMAGE]")
+    s.add_argument("--ocr", action="store_true", help="only copy the text of the area to the clipboard")
+    s.add_argument("image", nargs="*", help="an image file instead of selecting an area")
     s = sub("perf", cmd_perf, "AI Performance mode: on|off|toggle|status [--json]", "performance")
     s.add_argument("rest", nargs=argparse.REMAINDER)
     sub("banner", lambda a: __import__("aiws.banner", fromlist=["main"]).main(), "the desktop-shell greeting")

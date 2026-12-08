@@ -27,6 +27,8 @@ HOTKEYS = {
     "hotkey_monitor": ("aiws-monitor", "AIWS: Monitor", "aiws monitor --window"),
     "hotkey_models": ("aiws-models", "AIWS: Local models", "aiws models ui --window"),
     "hotkey_control": ("aiws-control-center", "AIWS: Control Center", "aiws control"),
+    "hotkey_look": ("aiws-look", "AIWS: Ask AI about a screen area", "aiws look"),
+    "hotkey_ocr": ("aiws-ocr", "AIWS: Copy text from a screen area", "aiws look --ocr"),
     # AIWS Hands kill switch: cancel and block all AI desktop control (aiws hands resume)
     "hotkey_hands_stop": ("aiws-hands-stop", "AIWS: Stop the AI (kill switch)", "aiws hands stop"),
 }
