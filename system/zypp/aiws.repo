@@ -1,9 +1,14 @@
 [aiws]
 name=OpenSUSE AIWS
-# Enable once the OBS project is published: zypper mr -e aiws
-enabled=0
+# AIWS itself (aiws, aiws-*, patterns-aiws, aiws-whisper-cpp). Signed with the AIWS
+# build key, which ships in the aiws package (/usr/lib/aiws/data/keys/aiws-build.asc)
+# and is imported at install, so `zypper dup` / `aiws update` never ask about it.
+enabled=1
 autorefresh=1
-baseurl=https://download.opensuse.org/repositories/home:/FartGarfunkel:/AIWS/openSUSE_Tumbleweed/
+priority=90
+baseurl=https://fartgarfunkel.github.io/OpenSUSE-AIWS/repo/tumbleweed/
 type=rpm-md
 gpgcheck=1
-gpgkey=https://download.opensuse.org/repositories/home:/FartGarfunkel:/AIWS/openSUSE_Tumbleweed/repodata/repomd.xml.key
+repo_gpgcheck=1
+pkg_gpgcheck=1
+gpgkey=file:///usr/lib/aiws/data/keys/aiws-build.asc

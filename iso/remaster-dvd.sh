@@ -48,7 +48,7 @@ git -C "$REPO" archive --format=tar.gz --prefix="aiws-$VERSION/" -o "$W/rpm/SOUR
 [[ -z $(git -C "$REPO" status --porcelain -- src data system packaging bin) ]] ||
   echo "  note: uncommitted changes are NOT included (git HEAD is packaged)"
 cp "$REPO/packaging/aiws-rpmlintrc" "$W/rpm/SOURCES/"; cp "$REPO/packaging/aiws.spec" "$W/rpm/SPECS/"
-rpmbuild -bb --nodeps --define "_topdir $W/rpm" "$W/rpm/SPECS/aiws.spec" >"$W/rpm/build.log" 2>&1 ||
+rpmbuild -bb --nodeps --define "_topdir $W/rpm" --define "aiws_release $(git -C "$REPO" rev-list --count HEAD)" "$W/rpm/SPECS/aiws.spec" >"$W/rpm/build.log" 2>&1 ||
   { tail -20 "$W/rpm/build.log"; die "rpmbuild failed"; }
 # Sign our RPMs (the installer rejects unsigned packages: "integrity check
 # failed"). A persistent AIWS build key lives outside the repo; mksusecd signs

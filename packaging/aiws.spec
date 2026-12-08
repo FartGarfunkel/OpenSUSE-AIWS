@@ -12,7 +12,8 @@
 
 Name:           aiws
 Version:        2.0.0
-Release:        0
+# the publish script passes a growing number so installed systems see every update
+Release:        %{?aiws_release}%{!?aiws_release:0}
 Summary:        AI workstation layer for openSUSE Tumbleweed
 License:        MIT
 URL:            https://github.com/FartGarfunkel/OpenSUSE-AIWS
@@ -347,6 +348,10 @@ getent group aiws-admin >/dev/null || groupadd -r aiws-admin
 %service_add_pre aiws-better-blur.service aiws-firstboot.service aiws-apps-firstboot.service aiws-core.service aiws-core-boot.service aiws-core-boot-ok.service
 
 %post
+# trust the AIWS build key (it signs the AIWS update repository) without asking
+if [ -f %{_prefix}/lib/aiws/data/keys/aiws-build.asc ] && ! rpm -q gpg-pubkey-d07653ba >/dev/null 2>&1; then
+  rpm --import %{_prefix}/lib/aiws/data/keys/aiws-build.asc || :
+fi
 %tmpfiles_create %{_tmpfilesdir}/aiws.conf
 %service_add_post aiws-better-blur.service aiws-firstboot.service aiws-apps-firstboot.service aiws-core.service aiws-core-boot.service aiws-core-boot-ok.service
 %systemd_user_post aiws-agents-update.timer aiws-update-check.timer aiws-core-notify.service aiws-wallet.service

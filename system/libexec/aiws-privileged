@@ -178,6 +178,11 @@ for a in apps:
 sys.exit(1)
 PY
 }
+trust_aiws_key() {  # the AIWS update repository's signing key, from the installed package (never the network)
+  local k=$AIWS_HOME/data/keys/aiws-build.asc
+  [[ -f $k ]] || return 0
+  rpm -q gpg-pubkey-d07653ba >/dev/null 2>&1 || rpm --import "$k" || true
+}
 # <<< validators
 
 # zypper commands from parallel AIWS jobs (first boot vs. a user's `aiws apps`) wait
@@ -254,6 +259,7 @@ case "$action" in
     zypper -n --quiet install --no-recommends "$@"
     ;;
   system-update)
+    trust_aiws_key
     zypper -n refresh
     zypper -n dup --no-allow-vendor-change --auto-agree-with-licenses
     ;;
@@ -381,6 +387,9 @@ case "$action" in
     unset pw
     echo "password set for $u"
     ;;
+  trust-key)  # import the AIWS repository key shipped in the package (first boot, updates)
+    trust_aiws_key
+    ;;
   better-blur)  # check|update|status: keep the frosted-Glass effect matched to KWin
     case ${1:-status} in
       check|update|status) /usr/libexec/aiws/aiws-better-blur "$1" ;;
@@ -411,6 +420,6 @@ case "$action" in
     echo "login screen: $dst.$ext"
     ;;
   *)
-    die "unknown action '$action'. Actions: nopass-enable|nopass-disable|autologin-enable|autologin-disable|status|set-shell|ollama-install|ollama-enable|pkg-install|system-update|repo-add|repo-remove|pkg-remove|pkg-install-local|flatpak-install|flatpak-remove|claude-desktop-install|claude-desktop-remove|hands-input-enable|hands-input-disable|login-wallpaper|perf-mode|better-blur|set-password"
+    die "unknown action '$action'. Actions: nopass-enable|nopass-disable|autologin-enable|autologin-disable|status|set-shell|ollama-install|ollama-enable|pkg-install|system-update|repo-add|repo-remove|pkg-remove|pkg-install-local|flatpak-install|flatpak-remove|claude-desktop-install|claude-desktop-remove|hands-input-enable|hands-input-disable|login-wallpaper|perf-mode|better-blur|set-password|trust-key"
     ;;
 esac

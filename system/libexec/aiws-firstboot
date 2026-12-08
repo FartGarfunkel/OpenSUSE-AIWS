@@ -12,6 +12,9 @@ DEFAULT_SHELL=fish
 [[ -r /etc/aiws/firstboot.conf ]] && . /etc/aiws/firstboot.conf
 HELPER=/usr/libexec/aiws/aiws-privileged
 
+# AIWS updates come from the signed AIWS repository: trust its key (shipped in the package)
+"$HELPER" trust-key || true
+
 # The AIWS Shell: fish for new accounts (useradd default) and for the accounts the
 # installer just created with the stock bash. Users switch back with `aiws shell bash`.
 want_shell=""
