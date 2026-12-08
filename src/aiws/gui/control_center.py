@@ -3441,6 +3441,19 @@ class HealthPage(Page):
         self.kv.setVerticalSpacing(6)
         l.addLayout(self.kv)
         self.lay.addWidget(c)
+        c, l = card("Home backups", "Off by default (they take space). Daily, incremental, to a folder you "
+                                    "choose, best on another disk. Caches, AI models and VM images are left out.")
+        self.bk_state = badge("…")
+        l.addLayout(hbox(label("Backups", "kvKey"), self.bk_state))
+        self.bk_on = button("Turn on…", self._backup_on, kind="primary")
+        self.bk_now = button("Back up now", lambda: win.terminal(aiws_cmd("backup", "now"), title="AIWS Backup"))
+        self.bk_restore = button("Restore latest…", lambda: win.terminal(
+            aiws_cmd("backup", "restore"), title="AIWS Backup"),
+            tip="Copies the latest backup into ~/Restored-<date>; your current files are not touched")
+        self.bk_off = button("Turn off", lambda: self.win.runner.run(
+            lambda: subprocess.call(aiws_cmd("backup", "off")), done=lambda _r: self.refresh()))
+        l.addLayout(hbox(self.bk_on, self.bk_now, self.bk_restore, self.bk_off))
+        self.lay.addWidget(c)
         c, l = card("Recent events", "Warnings, crashes, rollbacks and what Core did about them.")
         self.events = QPlainTextEdit()
         self.events.setReadOnly(True)
@@ -3460,6 +3473,24 @@ class HealthPage(Page):
             return st, ev, glass.better_blur_installed()
 
         self.win.runner.run(work, done=lambda r: gen == self._gen and self._fill(*r))
+        from .. import backup
+        b = backup.status()
+        if not b["enabled"]:
+            set_badge(self.bk_state, "Off", "muted")
+        else:
+            last = b["last"]
+            when = time.strftime("%Y-%m-%d %H:%M", time.localtime(last["t"])) if last.get("t") else "not yet"
+            set_badge(self.bk_state, f"On → {b['target']} · last {when}"
+                      + ("" if b["available"] else " · drive not plugged in"), "ok" if last.get("ok", True) else "warn")
+        for w_, on in ((self.bk_on, not b["enabled"]), (self.bk_now, b["enabled"]),
+                       (self.bk_restore, b["available"]), (self.bk_off, b["enabled"])):
+            w_.setVisible(on)
+
+    def _backup_on(self) -> None:
+        d = QFileDialog.getExistingDirectory(self, "Back up your home folder to… (best on another disk)",
+                                             "/run/media")
+        if d:
+            self.win.terminal(aiws_cmd("backup", "on", d), title="AIWS Backup")
 
     def _fill(self, st: dict, ev: list[dict], frost: bool) -> None:
         while self.kv.count():

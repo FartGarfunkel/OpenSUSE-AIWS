@@ -1,0 +1,10 @@
+[Unit]
+Description=AIWS: daily home folder backup (off until `aiws backup on PATH`)
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

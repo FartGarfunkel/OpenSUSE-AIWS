@@ -12,7 +12,7 @@ tar -C "$REPO" --exclude=__pycache__ -cf - bin src data system packaging | "$H/v
   install -m0755 $d/system/libexec/aiws-core /usr/libexec/aiws/aiws-core
   install -m0755 $d/system/libexec/aiws-notifications /usr/libexec/aiws/aiws-notifications
   install -m0755 $d/system/libexec/aiws-better-blur /usr/libexec/aiws/aiws-better-blur
-  install -m0644 $d/system/systemd/user/aiws-*.service /usr/lib/systemd/user/
+  install -m0644 $d/system/systemd/user/aiws-* /usr/lib/systemd/user/
   install -m0644 $d/system/systemd/aiws-better-blur*.service /usr/lib/systemd/system/ && systemctl daemon-reload
   cp -a $d/data/kwin/aiws-desk $d/data/kwin/aiws-glass /usr/share/kwin/scripts/ 2>/dev/null || true
   install -Dm0644 $d/data/menus/aiws-artcraft.menu /etc/xdg/menus/applications-merged/aiws-artcraft.menu

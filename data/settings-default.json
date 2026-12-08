@@ -88,6 +88,11 @@
     "context_chars": 12000,
     "timeout": 300
   },
+  "backup": {
+    "enabled": false,
+    "target": "",
+    "exclude": []
+  },
   "dictation": {
     "model": "base.en",
     "language": "en",

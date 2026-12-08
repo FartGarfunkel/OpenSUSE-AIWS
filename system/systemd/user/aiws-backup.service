@@ -1,0 +1,8 @@
+[Unit]
+Description=AIWS: back up the home folder (restic; only when turned on)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/aiws backup now --scheduled
+Nice=19
+IOSchedulingClass=idle
