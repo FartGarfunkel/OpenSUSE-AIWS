@@ -2978,7 +2978,8 @@ class AppearancePage(Page):
         self.sw_desk_glass.toggled.connect(self._desk_glass_toggled)
         col.addWidget(setting_row("See-through (Glass)",
                                   "The desk's shell and monitors show the wallpaper blurred behind them, like every "
-                                  "terminal. Off = solid. Only while Glass is on.", self.sw_desk_glass))
+                                  "terminal. Off = solid. Only while Glass is on, and with graphics acceleration "
+                                  "(in a VM without 3D the desk stays solid to spare the CPU).", self.sw_desk_glass))
         col.addWidget(sep())
         self.sw_tiling = ToggleSwitch(str(cfg.get("keys.tiling", "off")) not in ("off", "False", "false", "kwin"))
         self.sw_tiling.toggled.connect(self._tiling_toggled)

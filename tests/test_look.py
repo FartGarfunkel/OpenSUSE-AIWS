@@ -77,6 +77,25 @@ class TuiGlass(unittest.TestCase):
         self.assertEqual(glass.kitty_tui_glass(0.8), f"{bg}@0.8 {surface}@0.8")
 
 
+class SoftwareRendering(unittest.TestCase):
+    def check(self, info):
+        from aiws import glass
+        import subprocess as sp
+        run, which = glass.subprocess.run, glass.shutil.which
+        glass.shutil.which = lambda n: "/usr/bin/qdbus6"
+        glass.subprocess.run = lambda *a, **k: sp.CompletedProcess(a, 0, stdout=info, stderr="")
+        try:
+            return glass.software_rendering()
+        finally:
+            glass.subprocess.run, glass.shutil.which = run, which
+
+    def test_detects(self):
+        self.assertTrue(self.check("Compositing Type: OpenGL ES\nOpenGL renderer string: llvmpipe (LLVM 23.1.6, 256 bits)\n"))
+        self.assertTrue(self.check("Compositing Type: QPainter\n"))
+        self.assertFalse(self.check("Compositing Type: OpenGL\nOpenGL renderer string: Mesa Intel(R) HD Graphics 520 (SKL GT2)\n"))
+        self.assertFalse(self.check(""))                                        # no KWin: assume a real GPU
+
+
 class AgentThemes(unittest.TestCase):
     def setUp(self):
         self.fake = FakeSettings()

@@ -49,9 +49,12 @@ def _running(cls: str) -> bool:
 def desk_opacity() -> float:
     """With Glass on (and desktop.desk_glass, default on) the desk is see-through like
     every terminal: the wallpaper blurred behind, text and the window itself stay solid.
-    Otherwise desktop.desk_opacity (1.0 = solid)."""
+    Not when the desktop is drawn in software (VM without 3D, no GPU driver): re-blurring
+    a full-screen desk on every monitor refresh would keep the CPU busy; then it is solid
+    unless desktop.desk_glass is "always". Otherwise desktop.desk_opacity (1.0 = solid)."""
     from . import glass
-    if glass.enabled() and settings.get("desktop.desk_glass", True):
+    mode = settings.get("desktop.desk_glass", True)
+    if glass.enabled() and mode and (mode == "always" or not glass.software_rendering()):
         return glass.terminal_opacity()
     try:
         return min(1.0, max(0.3, float(settings.get("desktop.desk_opacity", 1.0))))

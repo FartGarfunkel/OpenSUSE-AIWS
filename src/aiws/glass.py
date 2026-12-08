@@ -55,6 +55,24 @@ def frame_opacity() -> float:
 TUI_BACKGROUNDS = ("#0d1117", "#161b22")
 
 
+def software_rendering() -> bool:
+    """KWin composites on the CPU (llvmpipe / softpipe / QPainter): a VM without 3D, or
+    no GPU driver. Blur is then CPU work, so the costliest part of Glass (the always
+    redrawing, full-screen desk blurred) is left out."""
+    q = shutil.which("qdbus6") or shutil.which("qdbus")
+    if not q:
+        return False
+    try:
+        out = subprocess.run([q, "org.kde.KWin", "/KWin", "org.kde.KWin.supportInformation"],
+                             capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    if re.search(r"^Compositing Type: QPainter", out, re.M):
+        return True
+    m = re.search(r"^OpenGL renderer string: (.+)$", out, re.M)
+    return bool(m and re.search(r"llvmpipe|softpipe|lavapipe|software rasterizer|swrast", m.group(1), re.I))
+
+
 def kitty_tui_glass(opacity: float) -> str:
     """kitty transparent_background_colors value for the AIWS TUI panels ('' when solid)."""
     return " ".join(f"{c}@{opacity:g}" for c in TUI_BACKGROUNDS) if opacity < 1 else ""
