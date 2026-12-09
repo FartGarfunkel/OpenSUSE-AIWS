@@ -3,6 +3,8 @@
  * windows are text buttons with their titles, the active one in inverse video, a
  * minimized one dim, one asking for attention in amber.
  * Click: bring up / minimize. Middle click: another window. Right click: the menu.
+ * Hover: a window's live preview, like Plasma's Task Manager (PreviewToolTip.qml); a
+ * pinned app's name.
  * Windows and launchers come from KDE's task manager library (org.kde.taskmanager),
  * like Plasma's own task bars.
  */
@@ -140,21 +142,32 @@ PlasmoidItem {
                     font.pixelSize: 16
                     color: task.active ? root.bg : task.attention ? root.amber : task.minimized || task.starting ? root.dim : root.fg
                 }
+                // a window's preview: its app, its title and a live picture of it (PipeWire, like
+                // the Task Manager's); made here, shown only while the tooltip is up
+                readonly property var winIds: task.model.WinIdList || []
+                property Item preview: PreviewToolTip {
+                    heading: task.model.AppName || task.model.display || ""
+                    line1: task.model.display !== task.model.AppName ? (task.model.display || "") : ""
+                    winUuid: task.winIds.length > 0 ? String(task.winIds[0]) : ""
+                }
+                // the tooltip wraps the button's mouse area, as libplasma means it (and like the
+                // tray's icons): it gets the hover, hides on a click, the click goes to the button
                 PlasmaCore.ToolTipArea {
                     anchors.fill: parent
-                    mainText: task.launcher ? (task.model.AppName || task.model.display || "") : (task.model.display || "")
-                    subText: task.launcher ? "" : (task.model.AppName || "")
                     location: Plasmoid.location
-                }
-                MouseArea {
-                    id: mouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
-                    onClicked: event => {
-                        if (event.button === Qt.MiddleButton) tasksModel.requestNewInstance(root.index(task.index))
-                        else if (event.button === Qt.RightButton) { menu.task = task; menu.visualParent = task; menu.openRelative() }
-                        else root.clicked(task.index, task.launcher, task.active)
+                    mainItem: task.launcher || task.starting ? null : task.preview
+                    mainText: task.model.AppName || task.model.display || ""
+                    subText: task.launcher ? "Click: start" : task.starting ? "Starting..." : ""
+                    MouseArea {
+                        id: mouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
+                        onClicked: event => {
+                            if (event.button === Qt.MiddleButton) tasksModel.requestNewInstance(root.index(task.index))
+                            else if (event.button === Qt.RightButton) { menu.task = task; menu.visualParent = task; menu.openRelative() }
+                            else root.clicked(task.index, task.launcher, task.active)
+                        }
                     }
                 }
             }

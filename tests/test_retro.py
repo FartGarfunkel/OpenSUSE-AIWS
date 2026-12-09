@@ -865,6 +865,20 @@ class EveryIconEverywhere(unittest.TestCase):
         self.assertIn("root.failedUnits.slice(0, 6)", qml)                 # what failed, by name
         self.assertIn("\"Couldn't open: \" + desc", qml)
         self.assertIn("sed 's/^/user /'", qml)                              # your services too
+        # the tooltip WRAPS the mouse area (libplasma's ToolTipArea filters its children's clicks;
+        # under or beside a hover-taking MouseArea it never saw the pointer: no tooltip at all)
+        ui = ROOT / "data" / "plasma" / "plasmoids"
+        for widget in ("org.opensuse.aiws.retro.status", "org.opensuse.aiws.retro.tasks"):
+            src = (ui / widget / "contents" / "ui" / "main.qml").read_text()
+            m = re.search(r"PlasmaCore\.ToolTipArea \{(.*?)\n( *)\}", src, re.S)
+            self.assertIsNotNone(m, widget)
+            self.assertIn("MouseArea {", m.group(1), widget)
+        tasks = (ui / "org.opensuse.aiws.retro.tasks" / "contents" / "ui")
+        # a window's hover preview: live, like the Task Manager's (the files ship with the widget)
+        self.assertIn("mainItem: task.launcher || task.starting ? null : task.preview", (tasks / "main.qml").read_text())
+        self.assertIn("winUuid: task.winIds.length > 0 ? String(task.winIds[0]) : \"\"", (tasks / "main.qml").read_text())
+        for f in ("PreviewToolTip.qml", "LiveThumbnail.qml"):
+            self.assertTrue((tasks / f).is_file(), f)
 
     def test_screensaver(self):
         from aiws import screensaver

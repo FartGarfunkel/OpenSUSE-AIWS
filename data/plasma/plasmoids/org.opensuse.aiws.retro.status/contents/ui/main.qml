@@ -108,13 +108,15 @@ PlasmoidItem {
                 font.pixelSize: 16
                 color: box.lit ? root.bg : box.tone
             }
+            // the tooltip wraps the box's mouse area, as libplasma means it (and like the tray's
+            // icons): it gets the hover, hides on a click, and the click goes to the box
             PlasmaCore.ToolTipArea {
                 anchors.fill: parent
                 mainText: box.tipMain
                 subText: box.tipSub
                 location: Plasmoid.location
+                MouseArea { id: m; anchors.fill: parent; hoverEnabled: true; onClicked: box.activated() }
             }
-            MouseArea { id: m; anchors.fill: parent; hoverEnabled: true; onClicked: box.activated() }
         }
 
         Box {
