@@ -11,3 +11,6 @@ vm/ssh/
 iso/*.iso
 iso/*.iso.sha256
 vm/run-iso/
+
+# the AI handoff: exported conversations (private, never pushed)
+handoff/
