@@ -677,6 +677,33 @@ class ThemeKeys(Isolated):
             want = keys.desired(apps={}, tiling=False)
         self.assertFalse(any(v in ("Ctrl+Shift+A", "Alt+A") for vals in want.values() for v in vals))
 
+    def test_console_never_activates_a_second_yakuake(self):
+        """org.kde.yakuake is D-Bus activatable: nothing calls it before yakuake owns the name,
+        and properties are read as properties (Properties.Get), not as slots."""
+        from aiws import keys
+        calls, owned, seen = [], iter([False, False, True]), {"owned": False}
+
+        def fake_qdbus(*args, timeout=5):
+            calls.append((args, seen["owned"]))
+            if args[2] == "org.freedesktop.DBus.NameHasOwner":
+                seen["owned"] = next(owned, True)
+                return "true" if seen["owned"] else "false"
+            return "true" if args[2] == "org.freedesktop.DBus.Properties.Get" else ""
+
+        with mock.patch.object(keys, "console_backend", return_value="yakuake"), \
+                mock.patch.object(keys, "_qdbus", side_effect=fake_qdbus), \
+                mock.patch.object(keys.subprocess, "call", return_value=1), \
+                mock.patch.object(keys.subprocess, "Popen") as popen, \
+                mock.patch.object(keys.time, "sleep"):
+            self.assertEqual(keys.console(), 0)
+        popen.assert_called_once()                          # pgrep found none: started once
+        yak = [(a, ok) for a, ok in calls if a[0] == "org.kde.yakuake"]
+        self.assertEqual([a[2:] for a, _ in yak],
+                         [("org.freedesktop.DBus.Properties.Get", "org.qtproject.Qt.QWidget", "visible")])
+        self.assertTrue(all(ok for _, ok in yak))
+        src = (Path(keys.__file__)).read_text()
+        self.assertNotIn('"org.kde.KWin.VirtualDesktopManager.count"', src)
+
 
 # ---- Textual: chat panel + directory tree --------------------------------------------------------------------
 

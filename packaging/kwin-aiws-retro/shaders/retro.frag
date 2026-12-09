@@ -18,7 +18,7 @@ uniform vec2 texSize;       // the screen, device pixels
 uniform vec4 monoRects[64]; // one per window, the topmost first (device px, top-left origin: x0 y0 x1 y1)
 uniform int rectKind[64];   // what that window is: region() below
 uniform int monoCount;
-uniform sampler2D maskTex;  // r: where the pictures are, g: how light the background is (1/8 size)
+uniform sampler2D maskTex;  // r: where the pictures are (debug view), g: how light (1/8 size; winlight)
 uniform int pictures;       // 1: the mask is there
 uniform float targetHeight; // the render target, device pixels (gl_FragCoord counts from its bottom)
 uniform int debugMask;      // 1: show the picture mask (red: picture, blue: page) - for tuning
@@ -84,22 +84,22 @@ vec3 fromOklab(vec3 lab)
                 dot(lms, vec3(-0.0041960863, -0.7034186147, 1.7076147010)));
 }
 
-// how much of a colour this is (0..1): perceptual chroma (a pastel is a colour; a grey, a
-// near-black, a faintly tinted dark theme are not), not the phosphor's own hue (text already
-// in the phosphor is the phosphor). region: how colourful the area around is (the mask's
-// alpha, smoothed) - a faintly coloured pixel there (the shadow side of a face) follows its
-// area instead of flipping to the phosphor; a pure grey (text beside a picture) never does
-float colourWeight(vec3 lab, vec3 tlab, float l, float region)
+// how much of its own colour a pixel keeps (0..1) - the same curve for every pixel, the
+// way a phosphor tube treats everything alike: no picture finder, no switch between "a
+// grey" and "a colour". A grey or a white is the phosphor (0); a colour keeps as much of
+// itself as it has, in proportion to its perceptual chroma (Oklab), all of it from 0.12 (a
+// strong red, a blue sky). In proportion, so compression noise, a face's shadow side or a
+// beige ceiling change it as little as they change the picture: nothing can break into
+// patches. The phosphor's own hue is the phosphor (text already drawn in it), easing in
+// over 35 degrees so a greenish area never flips either
+float colourWeight(vec3 lab, vec3 tlab)
 {
-    float C = length(lab.yz);
     float away = 1.0;
     if (length(tlab.yz) > 0.05) {
         float d = abs(atan(lab.z, lab.y) - atan(tlab.z, tlab.y));
-        away = smoothstep(0.2618, 0.6109, min(d, 6.2831853 - d));      // 15..35 degrees
+        away = smoothstep(0.0, 0.6109, min(d, 6.2831853 - d));
     }
-    float w = smoothstep(0.012, 0.04, C) * away * smoothstep(0.004, 0.02, l);
-    float wr = smoothstep(0.02, 0.05, region) * smoothstep(0.004, 0.015, C) * away;
-    return max(w, wr);
+    return clamp(length(lab.yz) / 0.12, 0.0, 1.0) * away;
 }
 
 // the colours on screen - one model for every pixel, after colour e-paper and TCL's
@@ -151,6 +151,10 @@ vec4 maskAt(vec2 uv)
 void main()
 {
     vec4 tex = texture(sampler, texcoord0);
+    if (debugMask == 7) {
+        fragColor = tex;        // what the tube is given, untouched (preview/ research captures)
+        return;
+    }
     if (glow > 0.0) {
         // light spreads from bright strokes: three rings of neighbours
         vec3 b = (tap(vec2(1.0, 0.0)) + tap(vec2(-1.0, 0.0)) + tap(vec2(0.0, 1.0)) + tap(vec2(0.0, -1.0))) * 0.16
@@ -175,10 +179,9 @@ void main()
         // the bar: always the phosphor (every tray icon matches), paper-soft like the rest
         c = paperModel(phosphor(li, tl, lt), 0.0, 1.0, tl, lt);
     } else {
-        // Every pixel is decided on its own, and every window as a whole - nothing depends on
-        // where pictures were found, so nothing can show as patches or blotches: a colour is
-        // the paper colour (in any app, page, picture or video), a grey is the phosphor.
-        // The window as a whole (winlight.frag): r how light it is, g its background
+        // Every pixel through the same tube (colourWeight): whites and greys the phosphor,
+        // colours as much of their own as they have. The window as a whole (winlight.frag):
+        // r how light it is, g its background
         vec2 win = haveWinLight == 1 && hit >= 0 && where >= 2 ? texelFetch(winLight, ivec2(hit, 0), 0).rg
                                                                 : vec2(0.0, -1.0);
         if (win.y >= 0.0 && win.y < 0.35) {
@@ -189,8 +192,7 @@ void main()
             l = clamp(luma(c), 0.0, 1.0);
             li = min(l, lt);
         }
-        float region = pictures == 1 ? maskAt(texcoord0).a * 0.25 : 0.0;   // stored x4 (mask.frag)
-        float w = where == 4 ? 0.0 : colourWeight(toOklab(max(c, vec3(0.0))), toOklab(tl), l, region);
+        float w = where == 4 ? 0.0 : colourWeight(toOklab(max(c, vec3(0.0))), toOklab(tl));
         // e-paper: an app that is light on the whole (a white document, a light theme) turns
         // into the dark screen, its dark text phosphor; a white card in a dark app stays light
         // (Discord's QR code stays scannable); never in browsers (Dark Reader darkens pages)

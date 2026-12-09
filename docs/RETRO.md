@@ -35,11 +35,9 @@ either one.
 - **Apps**: each app's interface is drawn in the phosphor by the CRT effect, whatever the
   app is made with (Qt, GTK, Electron, Steam, Flatpak, custom-drawn like Zed), including
   anything you install later, with its own logos and icons. The pictures in it (photos,
-  websites' images, YouTube, a game's cover art, the photo you edit) keep the colours of
-  *Colours on screen*: the effect finds them by their fine colour texture, which an
-  interface's flat colours and text don't have, and then takes each picture whole, up to
-  the page around it, so a video's flat parts (a game's white window, a grey wall) show
-  like the rest of it instead of in patches. Only AIWS's own windows, the
+  websites' images, YouTube, a game's cover art, the photo you edit) go through the same
+  phosphor tube: their whites and greys phosphor, their colours as much of their own as
+  they have (*Colours on screen*). Only AIWS's own windows, the
   terminals (already in the phosphor palette) and games keep colour (see *Colours on
   screen*), and so does anything fullscreen, like a film or a game. Add an app for photo
   or video work in **Customise → Keep colours for**.
@@ -50,12 +48,14 @@ either one.
   dark screen and its dark text phosphor, pictures untouched. Only apps that are light on
   the whole: a white card in a dark app (Discord's login QR code) stays light, so a phone
   can still scan it.
-- **One colour model for every pixel** (below): every grey (backgrounds, interfaces, the
-  greys and whites of pictures and videos) is the soft phosphor, every colour in any app,
-  page, picture or video is the soft paper colour. No pixel depends on where pictures were
-  found, so nothing can show as patches, and a fullscreen video looks like the same video
-  in a window. Games, and players and viewers that say they show a photo or a video
-  (Wayland content-type), are pictures as a whole: their whites and greys paper-soft.
+- **One phosphor tube for every pixel** (below): the same curve everywhere, like a real
+  phosphor screen - whites and greys (backgrounds, interfaces, the whites of pictures and
+  videos) are the soft phosphor, a colour keeps as much of its own colour as it has, in
+  proportion. Nothing is decided per pixel or per area (no "is this a grey or a colour",
+  no picture finder), so compression noise, a face's shadow side or a beige ceiling can
+  never break into patches, and a fullscreen video looks like the same video in a window.
+  Games, and players and viewers that say they show a photo or a video (Wayland
+  content-type), are pictures as a whole: their whites and greys paper-soft.
 - **Dark backgrounds look like the Control Center's**: every window's dark background,
   whatever grey the app paints (a web page, Google Messages, Discord), is drawn in the
   Control Center's smoky phosphor tint, and with see-through windows on, the frosted
@@ -69,7 +69,7 @@ either one.
   redrawn as clean outlines (its shape, or a tile's frame and the symbol in it). Apps whose
   tray icon is a picture (Electron, Tauri…) get a tray entry with their drawn icon
   instead, with their menu and clicks (`aiws-retro-tray.service`). Apps installed later
-  get theirs within seconds
+  get theirs a minute after the installs settle
   (`aiws-retro-icons.path` watches the app folders); `aiws retro icons` redraws by hand.
 
 ## Browsers
@@ -112,12 +112,13 @@ Measured references, not guesses:
 - **TCL NXTPAPER**: hue-accurate colour (ΔE < 1), a matte surface that scatters light (softer
   contrast and glare), less harmful blue light *without* a yellow cast, lower peak brightness.
 
-The CRT applies one model in **Oklab** (perceptual lightness, chroma and hue), per pixel:
+The CRT applies one model in **Oklab** (perceptual lightness, chroma and hue), the same
+for every pixel:
 
 | Part | What it does |
 |---|---|
-| Is it a colour? | Perceptual chroma above ~0.012-0.04, not near-black, not the phosphor's own hue: a pastel is a colour; a grey, a near-black, a faintly tinted dark theme and text already in the phosphor are not. A faintly coloured pixel inside a colourful area (the shadow side of a face) follows its area; a pure grey (text beside a picture) never does |
-| Greys | Go to the phosphor, everywhere (only in picture windows - games, players, viewers - a tint) |
+| How much colour | In proportion to perceptual chroma, all of it from 0.12 (a strong red, a blue sky); a grey or a white keeps none (it is the phosphor), a faint colour a little; the phosphor's own hue counts as phosphor (text already drawn in it), easing in over 35 degrees. Never a threshold: an earlier switch ("grey or colour?", then "inside a picture?") turned compression noise and soft shading into green patches on faces and photos |
+| Greys and whites | The phosphor, everywhere - pages, photos, video (only in picture windows - games, players, viewers - a tint) |
 | Colours | Keep their hue exactly; chroma scaled like paper (about half at the default) |
 | The phosphor | Softened like paper too: sage, never neon (a matte reflective screen softens everything alike) - the taskbar included |
 | Lightness | Like a reflective screen: soft ink blacks, a paper white below full (no OLED glare) |
@@ -128,10 +129,13 @@ The CRT applies one model in **Oklab** (perceptual lightness, chroma and hue), p
 `full` leaves colours as they are. The same model, in Python, renders previews from raw
 screen captures before a change goes live.
 
-Pictures can't be told apart from an interface by the compositor in general (browsers draw
+Pictures can't be told apart from an interface by the compositor reliably (browsers draw
 video into the page; their video-overlay surfaces are off by default on Linux), so no colour
-depends on finding them: every pixel is decided on its own, every window as a whole
-(its background, whether it is light). Apps that declare their content are trusted.
+depends on finding them: every pixel goes through the same curve, every window is treated
+as a whole (its background, whether it is light). Apps that declare their content are
+trusted. Tuning: `kwinrc [Effect-aiws_retro] DebugMask=7` shows exactly what the tube is
+given; `preview/paper_model.py` renders the model from such a capture and
+`preview/picture_mask.py` the picture finder (the debug view, DebugMask=1).
 
 Checking a change: `packaging/kwin-aiws-retro/preview/paper_model.py` renders the model from
 a raw capture; `preview/retro_audit.py` measures the live screen - every window's

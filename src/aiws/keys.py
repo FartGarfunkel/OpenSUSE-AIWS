@@ -293,6 +293,13 @@ def _qdbus(*args: str, timeout: float = 5) -> str | None:
     return p.stdout.strip() if p.returncode == 0 else None
 
 
+def _bus_has(name: str, timeout: float = 2) -> bool:
+    """Whether a program owns this bus name. Asks the bus itself: calling the name would
+    D-Bus activate it (a second copy while the first is still starting)."""
+    return _qdbus("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus.NameHasOwner",
+                  name, timeout=timeout) == "true"
+
+
 def _gv(s: str) -> object:
     """Parse gdbus' GVariant text output into Python values."""
     s = re.sub(r"@[a-z(){}]+ ", "", s)
@@ -559,7 +566,9 @@ def configure_kwin(tiling: bool) -> list[str]:
     else:
         done.append("normal openSUSE window moving (auto-tiling off; Meta+T tile editor, Meta+arrows quick tile)")
     # Desktops: live through KWin when it is running, kwinrc otherwise.
-    count = _qdbus("org.kde.KWin", "/VirtualDesktopManager", "org.kde.KWin.VirtualDesktopManager.count")
+    # count is a property: read it as one (a plain call makes KWin log "Could not find slot")
+    count = _qdbus("org.kde.KWin", "/VirtualDesktopManager", "org.freedesktop.DBus.Properties.Get",
+                   "org.kde.KWin.VirtualDesktopManager", "count")
     if count and count.isdigit():
         n = int(count)
         while n < DESKTOPS:
@@ -887,19 +896,22 @@ def _seed_command() -> str:
 def console() -> int:
     """Toggle the drop-down agent console. The first open starts the default agent."""
     if console_backend() == "yakuake":
-        # Check the process, not the bus name: org.kde.yakuake is D-Bus activatable,
-        # so a call would start it behind our back and skip seeding the agent.
+        # Never call org.kde.yakuake before it is on the bus: the name is D-Bus activatable,
+        # so a call would start a copy behind our back (one that skips seeding the agent).
         running = subprocess.call(["pgrep", "-u", str(os.getuid()), "-x", "yakuake"],
                                   stdout=subprocess.DEVNULL) == 0
-        if running and _qdbus("org.kde.yakuake", "/yakuake/window", "org.kde.yakuake.toggleWindowState") is not None:
+        if running and _bus_has("org.kde.yakuake") and \
+                _qdbus("org.kde.yakuake", "/yakuake/window", "org.kde.yakuake.toggleWindowState") is not None:
             return 0
         if not running:   # its first terminal seeds the agent itself (console_shell)
             subprocess.Popen(["yakuake"], start_new_session=True, stdout=subprocess.DEVNULL,
                              stderr=subprocess.DEVNULL)
         end = time.time() + 10
         while time.time() < end:
-            shown = _qdbus("org.kde.yakuake", "/yakuake/MainWindow_1", "org.qtproject.Qt.QWidget.visible",
-                           timeout=2)
+            shown = None
+            if _bus_has("org.kde.yakuake"):
+                shown = _qdbus("org.kde.yakuake", "/yakuake/MainWindow_1", "org.freedesktop.DBus.Properties.Get",
+                               "org.qtproject.Qt.QWidget", "visible", timeout=2)
             if shown is not None:
                 # yakuake usually drops down by itself on its first start; open it only if not
                 if shown != "true":

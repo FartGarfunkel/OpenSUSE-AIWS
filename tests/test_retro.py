@@ -17,6 +17,7 @@ import re
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import xml.dom.minidom as minidom
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -414,6 +415,18 @@ class AppIcons(unittest.TestCase):
         self.assertIn("gen/scalable", idx)
         self.assertIn("gen/16", idx)
 
+    def test_quiet_svg_warnings_and_install_bursts(self):
+        from aiws import retro_icons as ri
+        self.assertEqual(ri.quiet_svg_rules(""), "qt.svg.warning=false")
+        self.assertEqual(ri.quiet_svg_rules("kwin.*=true"), "qt.svg.warning=false;kwin.*=true")
+        self.assertEqual(ri.quiet_svg_rules("qt.svg.warning=true"), "qt.svg.warning=true")   # the user's own
+        unit = (ROOT / "system/systemd/user/aiws-retro-icons.service").read_text()
+        self.assertIn("Environment=QT_LOGGING_RULES=qt.svg.warning=false", unit)
+        self.assertIn('-newermt "60 seconds ago"', unit)        # one run after a burst of installs
+        watch = (ROOT / "system/systemd/user/aiws-retro-icons.path").read_text()
+        # hitting a trigger limit would stop the watching until the next login
+        self.assertFalse(re.search(r"^TriggerLimit", watch, re.M))
+
 
 class ColourModes(unittest.TestCase):
     def tearDown(self):
@@ -597,25 +610,32 @@ class Customise(unittest.TestCase):
         # one perceptual model (Oklab) for every pixel, after e-paper / NXTPAPER
         for fn in ("vec3 toOklab(", "vec3 fromOklab(", "float colourWeight(", "vec3 paperModel(", "vec4 maskAt("):
             self.assertIn(fn, frag)
-        self.assertIn("float w = smoothstep(0.012, 0.04, C) * away * smoothstep(0.004, 0.02, l);", frag)
-        # a faint colour in a colourful area (a face's shadow) follows the area, never a grey
-        self.assertIn("smoothstep(0.02, 0.05, region) * smoothstep(0.004, 0.015, C) * away", frag)
-        self.assertIn("clamp(colourful / 16.0 * 4.0, 0.0, 1.0)", (k / "shaders" / "mask.frag").read_text())
-        for sh in ("morph.frag", "hold.frag"):
-            self.assertIn("a)", (k / "shaders" / sh).read_text().split("fragColor = vec4(")[-1][:80])
+        # the tube: one curve for every pixel - whites and greys the phosphor, a colour as much of
+        # itself as it has (in proportion to its chroma); no switch, no picture finder, no area:
+        # noise and shading can never break into patches
+        self.assertIn("return clamp(length(lab.yz) / 0.12, 0.0, 1.0) * away;", frag)
+        self.assertIn("float w = where == 4 ? 0.0 : colourWeight(toOklab(max(c, vec3(0.0))), toOklab(tl));", frag)
+        for gone in ("smoothstep(0.012, 0.04, C)", "float ramp", "region, picture", "maskAt(texcoord0).a"):
+            self.assertNotIn(gone, frag)
+        self.assertNotIn("colourful", (k / "shaders" / "mask.frag").read_text())
+        mask = (k / "shaders" / "mask.frag").read_text()
+        # page in a browser: dark, a grey panel or the chrome, a light page only exactly flat
+        self.assertIn("bool webPage = y < 0.15 || (grey && (y < 0.35 || dm < 1.0 / 255.0));", mask)
+        self.assertIn("* smoothstep(0.015, 0.03, sat);", mask)            # grey shading alone starts nothing
+        self.assertIn("picture = smoothstep(0.3, 0.7, picture);", mask)   # only a clear start fills
         self.assertIn("glDisable(GL_BLEND);", cpp)                          # mask values never blend
-        self.assertIn("smoothstep(0.2618, 0.6109", frag)                   # the phosphor's hue is the phosphor
+        # a fullscreen browser is like any page: its video follows the same ramp, phosphor whites
+        self.assertNotIn("w->isFullScreen() && matches(m_webClasses, cls)", cpp)
+        self.assertIn("away = smoothstep(0.0, 0.6109, min(d, 6.2831853 - d));", frag)   # its own hue: the phosphor
         self.assertIn("1.0 - 0.5 * paper", frag)                           # paper chroma
         self.assertIn("ink + (white - ink) * o.x", frag)                    # ink to paper lightness
-        # every pixel on its own (colours paper, greys phosphor), every window as a whole: no
-        # colour depends on the picture finder, so nothing can show as patches
+        # an interface pixel by pixel (colours paper, greys phosphor), a picture as a whole
         self.assertIn("c = paperModel(mix(phosphor(lu, tl, lt), c, w), w, 1.0, tl, lt);", frag)
         self.assertIn("c = paperModel(c, w, mono, tl, lt);", frag)             # picture windows
         self.assertIn("o.yz *= mix(1.0 - 0.45 * paper, 1.0, w);", frag)       # the phosphor soft too
         self.assertIn("float d = max(pow(win.y, 2.2) - SEE_THROUGH, 0.0);", frag)  # backgrounds see-through
         for gone in ("colourMode(", "realColour(", "float keep"):
             self.assertNotIn(gone, frag)
-        self.assertIn("float w = where == 4 ? 0.0 : colourWeight(", frag)   # the store: all phosphor
         self.assertIn("c = paperModel(phosphor(li, tl, lt), 0.0, 1.0, tl, lt);", frag)   # the taskbar paper-soft too
         # the picture controls
         self.assertIn("c = pow(max(c, vec3(0.0)), vec3(gammaPower)) * brightness;", frag)
@@ -755,6 +775,17 @@ class EveryIconEverywhere(unittest.TestCase):
         src = (ROOT / "src" / "aiws" / "screensaver.py").read_text()
         self.assertIn("background_opacity=0", src)           # only the characters, over the screen
         self.assertIn('("layer", "overlay")', src)            # above the bar and everything else
+        # every screen its own rain, and a film (an app keeping the screen on) holds it off
+        self.assertIn('("screen", str(n)), ("screenrule", "2")', src)
+        self.assertIn('HasInhibition", "4"', src)
+        with mock.patch.object(screensaver, "_pids", return_value=[]), \
+                mock.patch.object(screensaver.shutil, "which", return_value="/usr/bin/x"), \
+                mock.patch.object(screensaver, "screen_kept_on", return_value=True), \
+                mock.patch.object(screensaver, "_rain_everywhere") as rain, \
+                mock.patch.object(screensaver.subprocess, "Popen") as popen:
+            screensaver.start()
+            rain.assert_not_called()
+            self.assertEqual(popen.call_args[0][0][-1], "wait")
         for unit in ("aiws-retro-screensaver.service", "aiws-retro-tray.service"):
             self.assertTrue((ROOT / "system" / "systemd" / "user" / unit).is_file())
             self.assertIn(unit, (ROOT / "system" / "presets" / "90-aiws-user.preset").read_text())

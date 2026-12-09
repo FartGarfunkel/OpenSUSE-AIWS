@@ -7,6 +7,12 @@ STOMP-like protocol on stdin/stdout. On COMMITEND we ask each logged-in
 user's systemd to run aiws-agents-update.service in the background, so
 `zypper dup` returns immediately and agents/models update right after.
 
+Not after every transaction, though: a burst of installs (first boot, Discover
+installing ten apps) would update the agents over the network each time. So
+the update is skipped when one ran in the last hours, skipped while the
+first-boot app installs run, and otherwise queued with a short delay
+(a transient timer in the user's systemd) that later transactions join.
+
 Never fails the transaction: every error is swallowed and ACKed.
 """
 import json
@@ -14,8 +20,18 @@ import os
 import pwd
 import subprocess
 import sys
+import time
 
 UNIT = "aiws-agents-update.service"
+# A transient timer in the user's systemd; while it is queued (or its update runs)
+# systemd-run refuses a second one with the same name, so a burst coalesces into one run.
+COALESCE = "aiws-agents-update-coalesce"
+DELAY = "10min"
+# aiws update touches this when it updates the agents (src/aiws/update.py AGENTS_STAMP)
+STAMP = ".local/state/aiws/agents-checked"
+DEBOUNCE = 6 * 3600
+FIRSTBOOT = "aiws-apps-firstboot.service"
+RUN_USER = "/run/user"
 
 
 def read_frame():
@@ -57,16 +73,62 @@ def in_chroot_or_installer() -> bool:
 
 
 def changed(body: str) -> bool:
-    """COMMITEND carries the transaction; skip no-op runs (e.g. zypper ref)."""
+    """COMMITEND carries the transaction; skip no-op runs (nothing installed or removed).
+    A body we cannot read counts as a change."""
     try:
-        steps = json.loads(body).get("TransactionStepList", [])
-        return any(s.get("stage") == "ok" for s in steps) or not steps
-    except ValueError:
+        steps = json.loads(body).get("TransactionStepList")
+    except (ValueError, AttributeError):
         return True
+    if not isinstance(steps, list):
+        return True
+    return any(isinstance(s, dict) and s.get("stage") == "ok" for s in steps)
+
+
+def recently_updated(home: str, now: float | None = None) -> bool:
+    """An agents update ran (or started) in the last DEBOUNCE seconds."""
+    try:
+        age = (now or time.time()) - os.stat(os.path.join(home, STAMP)).st_mtime
+    except OSError:
+        return False
+    return 0 <= age < DEBOUNCE
+
+
+def firstboot_running() -> bool:
+    """The first-boot app installs run many transactions in a row; the daily timer
+    updates the agents after them anyway."""
+    try:
+        state = subprocess.run(["systemctl", "is-active", FIRSTBOOT], capture_output=True,
+                               text=True, timeout=5).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return state in ("active", "activating", "reloading", "deactivating")
+
+
+def as_user(pw, cmd: list) -> list:
+    """cmd as the user, talking to their own systemd over their session bus.
+    setpriv only changes ids: `systemctl --machine=user@.host` and runuser go through
+    PAM and open a login session (and a wtmp entry) on every package transaction."""
+    return ["/usr/bin/setpriv", f"--reuid={pw.pw_uid}", f"--regid={pw.pw_gid}", "--init-groups",
+            "--", *cmd]
+
+
+def user_env(pw) -> dict:
+    run = f"{RUN_USER}/{pw.pw_uid}"
+    return {"PATH": "/usr/bin:/bin", "HOME": pw.pw_dir, "USER": pw.pw_name, "LOGNAME": pw.pw_name,
+            "XDG_RUNTIME_DIR": run, "DBUS_SESSION_BUS_ADDRESS": f"unix:path={run}/bus"}
+
+
+def queue_cmd() -> list:
+    """Start the update DELAY from now; fails (a no-op) while one is already queued or running.
+    The transient service waits for the update, so the timer stays loaded until it is done."""
+    return ["/usr/bin/systemd-run", "--user", "--quiet", "--collect", f"--unit={COALESCE}",
+            f"--on-active={DELAY}", "--timer-property=RemainAfterElapse=no",
+            "--description=AIWS: update coding agents after package changes",
+            "/usr/bin/systemctl", "--user", "start", UNIT]
 
 
 def trigger():
-    if in_chroot_or_installer():
+    if in_chroot_or_installer() or firstboot_running():
         return
     try:
         out = subprocess.run(["loginctl", "list-users", "--no-legend"], capture_output=True,
@@ -78,13 +140,20 @@ def trigger():
         if len(parts) < 2 or not parts[0].isdigit() or int(parts[0]) < 1000:
             continue
         try:
-            home = pwd.getpwuid(int(parts[0])).pw_dir
+            pw = pwd.getpwuid(int(parts[0]))
         except KeyError:
             continue
-        if not wanted(home):
+        # no session bus: their systemd is not running (only lingering or logging out)
+        if not os.path.exists(f"{RUN_USER}/{pw.pw_uid}/bus"):
             continue
-        subprocess.run(["systemctl", "--user", f"--machine={parts[1]}@.host", "start", "--no-block", UNIT],
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+        if not wanted(pw.pw_dir) or recently_updated(pw.pw_dir):
+            continue
+        try:
+            subprocess.run(as_user(pw, queue_cmd()), env=user_env(pw), cwd="/",
+                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, timeout=10)
+        except (OSError, subprocess.SubprocessError):
+            continue
 
 
 def blur_check():

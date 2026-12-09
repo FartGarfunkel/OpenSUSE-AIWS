@@ -6,7 +6,8 @@ pixel grid - the outline of its shape plus the edges between its colours - in th
 scheme's text colour, so KDE draws it in the phosphor (green, amber, any colour) like the
 hand-drawn retro icons. The drawings go into the AIWS-Retro icon theme under the app's own
 icon name, so the launcher, bar, Dolphin, dialogs and the tray show them; apps installed
-later get theirs within seconds (aiws-retro-icons.path watches the app folders).
+later get theirs a minute after the installs settle (aiws-retro-icons.path watches the
+app folders).
 
 `aiws retro icons` (re)draws what changed; nothing is drawn while Plasma's look is in use.
 """
@@ -434,11 +435,21 @@ def outline_svg(rgba: bytes, stride: int, color: str) -> str:
 
 # ---- the run ---------------------------------------------------------------------------
 
+def quiet_svg_rules(rules: str) -> str:
+    """Third-party icons with sloppy path data make QtSvg warn ("Invalid path data") on
+    every run; the drawing is fine. Qt applies later rules over earlier ones, and a rule
+    the user set for qt.svg themselves is left alone."""
+    if "qt.svg" in rules:
+        return rules
+    return ";".join(r for r in ("qt.svg.warning=false", rules) if r)
+
+
 def _qt():
     """Offscreen Qt with the stock icon themes (never the session's own: that would find
     the drawings themselves)."""
     os.environ["QT_QPA_PLATFORM"] = "offscreen"
     os.environ.pop("QT_QPA_PLATFORMTHEME", None)
+    os.environ["QT_LOGGING_RULES"] = quiet_svg_rules(os.environ.get("QT_LOGGING_RULES", ""))
     from PySide6.QtGui import QGuiApplication, QIcon
     app = QGuiApplication.instance() or QGuiApplication([])
     QIcon.setThemeSearchPaths([str(paths.USER_HOME / ".local" / "share" / "icons"),

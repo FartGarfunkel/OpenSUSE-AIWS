@@ -131,6 +131,16 @@ def _stamp_apps() -> None:
     (paths.STATE / APPS_STAMP).touch()
 
 
+# The zypp commit plugin (system/zypp/aiws-commit-plugin) reads this one's age from
+# ~/.local/state/aiws: no new agents update for a few hours after one ran.
+AGENTS_STAMP = "agents-checked"
+
+
+def _stamp_agents() -> None:
+    paths.STATE.mkdir(parents=True, exist_ok=True)
+    (paths.STATE / AGENTS_STAMP).touch()
+
+
 def run(*, do_system: bool = True, do_agents: bool = True, yes: bool = False,
         triggered: bool = False) -> int:
     s = settings.load()["updates"]
@@ -140,6 +150,9 @@ def run(*, do_system: bool = True, do_agents: bool = True, yes: bool = False,
                 util.warn("another AIWS update is running")
             return 0
         _log(f"update start system={do_system} agents={do_agents} triggered={triggered}")
+        if do_agents:
+            # first: this run's own zypper dup must not queue a second agents update
+            _stamp_agents()
         results: dict[str, int] = {}
         if do_system:
             results["system"] = system(yes)

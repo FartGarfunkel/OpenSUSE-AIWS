@@ -57,6 +57,25 @@ class Specs(unittest.TestCase):
         self.assertIn("rm -f %{buildroot}%{_datadir}/dbus-1/services/org.freedesktop.FileManager1.service", folio)
         self.assertIn("NO_CACHEGEN", folio)
 
+    def test_folio_portal_gets_usein(self):
+        """xdg-desktop-portal wants UseIn= in every portal file (upstream's has none); the
+        spec adds the AIWS Hyprland session's desktop name, so Plasma keeps its own chooser."""
+        session = (ROOT / "data/hypr/session/aiws-hyprland.desktop").read_text()
+        self.assertIn("Hyprland", re.search(r"^DesktopNames=(.*)$", session, re.M).group(1).split(";"))
+        lines = [x for x in specgen.APPS["folio"]["install_extra"] if not x.startswith(("#", "rm "))]
+        with tempfile.TemporaryDirectory() as d:
+            portal = pathlib.Path(d, "xdg-desktop-portal/portals/folio.portal")
+            portal.parent.mkdir(parents=True)
+            portal.write_text("[portal]\nDBusName=org.freedesktop.impl.portal.desktop.folio\n"
+                              "Interfaces=org.freedesktop.impl.portal.FileChooser;")   # no final newline
+            script = "\n".join(lines).replace("%{buildroot}%{_datadir}", d)
+            subprocess.run(["sh", "-e", "-c", script], check=True)
+            subprocess.run(["sh", "-e", "-c", script], check=True)          # idempotent
+            text = portal.read_text()
+        self.assertEqual(text.count("UseIn="), 1)
+        self.assertRegex(text, r"\[portal\]\nUseIn=Hyprland;\n")
+        self.assertIn("UseIn=Hyprland;", specgen.spec("folio", specgen.APPS["folio"]))
+
     def test_meta_package_matches(self):
         block = SPEC.split("%package omarchy-apps", 1)[1].split("%description omarchy-apps", 1)[0]
         recommended = re.findall(r"^Recommends:\s+(omarchy-\S+)", block, re.M)

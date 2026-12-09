@@ -4,6 +4,8 @@ PartOf=graphical-session.target
 After=graphical-session.target
 
 [Path]
+# A burst of installs runs the drawing once: the service waits until the folders settle.
+# (TriggerLimitBurst= is no help here: hitting it stops the watching until the next login.)
 PathChanged=/usr/share/applications
 PathChanged=/var/lib/flatpak/exports/share/applications
 PathChanged=%h/.local/share/applications

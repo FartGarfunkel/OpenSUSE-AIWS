@@ -3,8 +3,12 @@ Description=AIWS Retro: draw apps' icons in phosphor (no-op while Plasma's look 
 
 [Service]
 Type=oneshot
-# an install writes many files: let it finish first
-ExecStartPre=/usr/bin/sleep 8
+# An install writes many files, and a burst of installs (first boot, a store) changes
+# the app folders for minutes: wait until they have been quiet for a minute (at most
+# 15 min). Changes meanwhile join this run (the .path unit only queues one start).
+ExecStartPre=/usr/bin/sh -c 'n=0; while [ "$$n" -lt 90 ] && /usr/bin/find /usr/share/applications /var/lib/flatpak/exports/share/applications %h/.local/share/applications %h/.local/share/flatpak/exports/share/applications -maxdepth 1 -newermt "60 seconds ago" -print -quit 2>/dev/null | /usr/bin/grep -q .; do n=$$((n + 1)); /usr/bin/sleep 10; done'
 ExecStart=/usr/bin/aiws retro icons --quiet
+# third-party icons with sloppy path data make QtSvg warn on every run; the drawing is fine
+Environment=QT_LOGGING_RULES=qt.svg.warning=false
 Nice=10
 IOSchedulingClass=idle

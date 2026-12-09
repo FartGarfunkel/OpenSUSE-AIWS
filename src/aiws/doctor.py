@@ -43,6 +43,81 @@ def core_events(n: int = 20) -> list[dict]:
         return []
 
 
+# Known-harmless errors that flood the journal on Tumbleweed; left out of the report
+# (only counted) so the real problems stay visible. Matched against "identifier: message".
+BENIGN = (
+    # openSUSE's hardening keeps /proc/sys read-only for wpa_supplicant: it logs this
+    # on every Wi-Fi (re)connect and works fine without it
+    ("wpa_supplicant multicast filter",
+     re.compile(r"drop_unicast_in_l2_multicast: Read-only file system|"
+                r"Failed to set IPv[46] unicast in multicast filter")),
+    # login sessions that cannot write the wtmp database (sandboxed PAM): only the
+    # `last` login history misses an entry
+    ("pam_wtmpdb", re.compile(r"pam_wtmpdb\(.*\): Cannot create/open database")),
+    # Qt asks for the on-screen keyboard where there is none
+    ("input method", re.compile(r"Input method is trying to show itself")),
+    # KSplash waits for Plasma's names on the bus; a slow login only ends the splash late
+    ("ksplash waitforname", re.compile(r"plasma_waitforname")),
+)
+ERR_GROUPS = 15
+
+
+def _norm(msg: str) -> str:
+    """Numbers, PIDs, addresses and ids vary between repeats of the same error."""
+    return re.sub(r"0x[0-9a-f]+|\b[0-9a-f]{8,}\b|\d+", "#", msg, flags=re.I)
+
+
+def group_errors(lines: list[str], limit: int = ERR_GROUPS) -> str:
+    """journalctl -o json lines -> identical errors grouped with counts, latest first."""
+    groups: dict[tuple[str, str], list] = {}   # key -> [count, last time, ident, last message]
+    benign: dict[str, int] = {}
+    for line in lines:
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(e, dict):
+            continue
+        msg = e.get("MESSAGE")
+        if isinstance(msg, list):   # journald sends messages that are not UTF-8 as bytes
+            msg = bytes(b for b in msg if isinstance(b, int) and 0 <= b < 256).decode("utf-8", "replace")
+        if not isinstance(msg, str) or not msg.strip():
+            continue
+        msg = " ".join(msg.split())
+        ident = str(e.get("SYSLOG_IDENTIFIER") or e.get("_COMM") or "?")
+        text = f"{ident}: {msg}"
+        label = next((name for name, rx in BENIGN if rx.search(text)), None)
+        if label:
+            benign[label] = benign.get(label, 0) + 1
+            continue
+        try:
+            t = int(e.get("__REALTIME_TIMESTAMP", 0)) / 1e6
+        except (TypeError, ValueError):
+            t = 0.0
+        g = groups.setdefault((ident, _norm(msg)), [0, 0.0, ident, msg])
+        g[0] += 1
+        if t >= g[1]:
+            g[1], g[3] = t, msg
+    out = []
+    ranked = sorted(groups.values(), key=lambda g: g[1], reverse=True)
+    for count, t, ident, msg in ranked[:limit]:
+        when = time.strftime("%H:%M:%S", time.localtime(t)) if t else "--:--:--"
+        out.append(f"{when} {count:>4}x {ident}: {msg[:220]}")
+    if len(ranked) > limit:
+        out.append(f"... {len(ranked) - limit} more kinds (journalctl -b -p err)")
+    if benign:
+        out.append("known harmless, left out: " +
+                   ", ".join(f"{name} ({n}x)" for name, n in sorted(benign.items(), key=lambda x: -x[1])))
+    return "\n".join(out)
+
+
+def journal_errors() -> str:
+    # the whole boot (bounded), as JSON: identifier and message without parsing the text
+    raw = _cmd(["journalctl", "-b", "-p", "err", "-o", "json", "-n", "20000", "--no-pager", "-q",
+                "--output-fields=SYSLOG_IDENTIFIER,_COMM,MESSAGE"], root=True, timeout=30)
+    return group_errors(raw.splitlines())
+
+
 def report(crash: str | None = None) -> str:
     m = hw.machine()
     st = core_state()
@@ -66,8 +141,8 @@ def report(crash: str | None = None) -> str:
         _cmd(["systemctl", "--failed", "--no-legend", "--plain"]) or "none",
         "## Failed user units",
         _cmd(["systemctl", "--user", "--failed", "--no-legend", "--plain"]) or "none",
-        "## Errors this boot (journal -p err, last 60)",
-        _cmd(["journalctl", "-b", "-p", "err", "-n", "60", "--no-pager", "-q"], root=True, timeout=30) or "none",
+        f"## Errors this boot (journal -p err, grouped, latest first, top {ERR_GROUPS})",
+        journal_errors() or "none",
         "## AIWS Core events (latest)",
         "\n".join(f"{time.strftime('%m-%d %H:%M', time.localtime(e['t']))} [{e['level']}] {e['kind']}: {e['msg']}"
                   for e in core_events()) or "none (is aiws-core.service running?)",

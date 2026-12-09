@@ -64,5 +64,5 @@ void main()
         float s = texture(sampler, uv + dir * float(i) / maskSize).r;
         v = grow == 1 ? max(v, s) : min(v, s);
     }
-    fragColor = vec4(v, me.g, me.b, me.a);    // lightness, page and colourfulness pass through
+    fragColor = vec4(v, me.g, me.b, me.a);    // lightness and page pass through
 }

@@ -61,6 +61,11 @@ APPS: dict[str, dict] = {
         install_extra=[
             "# Plasma keeps Dolphin for \"Show in folder\"",
             "rm -f %{buildroot}%{_datadir}/dbus-1/services/org.freedesktop.FileManager1.service",
+            "# xdg-desktop-portal wants UseIn= in every portal file; upstream has none. Folio's",
+            "# file chooser is for the Hyprland session only (Plasma keeps its own)",
+            "p=%{buildroot}%{_datadir}/xdg-desktop-portal/portals/folio.portal",
+            "grep -q '^UseIn=' $p || sed -i '/^\\[portal\\]/a UseIn=Hyprland;' $p",
+            "grep -q '^UseIn=' $p",
         ],
     ),
     "omaview": dict(

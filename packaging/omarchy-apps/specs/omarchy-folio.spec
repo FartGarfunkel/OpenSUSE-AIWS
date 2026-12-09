@@ -70,6 +70,11 @@ rm -rf %{buildroot}%{_datadir}/licenses/folio %{buildroot}%{_datadir}/doc/folio
 rm -rf %{buildroot}%{_datadir}/doc/packages/folio
 # Plasma keeps Dolphin for "Show in folder"
 rm -f %{buildroot}%{_datadir}/dbus-1/services/org.freedesktop.FileManager1.service
+# xdg-desktop-portal wants UseIn= in every portal file; upstream has none. Folio's
+# file chooser is for the Hyprland session only (Plasma keeps its own)
+p=%{buildroot}%{_datadir}/xdg-desktop-portal/portals/folio.portal
+grep -q '^UseIn=' $p || sed -i '/^\[portal\]/a UseIn=Hyprland;' $p
+grep -q '^UseIn=' $p
 # Qt's public API only: a Tumbleweed Qt update must never break this app
 if objdump -T %{buildroot}%{_bindir}/folio | grep -q 'Qt_6_PRIVATE_API'; then
   echo "error: folio links Qt private API" >&2

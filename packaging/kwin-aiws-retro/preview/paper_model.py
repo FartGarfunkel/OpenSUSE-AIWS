@@ -61,33 +61,15 @@ def phosphor(l, tl, lt):
 SEE_THROUGH = 0.0035     # retro.frag: the background of AIWS's own windows (linear)
 
 
-def colour_weight(lab, tlab, l, region):
-    """retro.frag colourWeight: perceptual chroma, not the phosphor's own hue, not near-black;
-    a faint colour in a colourful area (region) follows the area, a pure grey never does."""
-    C = np.hypot(lab[..., 1], lab[..., 2])
-    away = np.ones_like(C)
+def colour_weight(lab, tlab):
+    """retro.frag colourWeight: the tube - one curve for every pixel. A grey or a white is the
+    phosphor (0); a colour keeps as much of itself as it has, in proportion to its chroma (all
+    from 0.12); the phosphor's own hue is the phosphor, easing in over 35 degrees."""
+    away = np.ones(lab.shape[:-1])
     if np.hypot(tlab[1], tlab[2]) > 0.05:
         d = np.abs(np.angle(np.exp(1j * (np.arctan2(lab[..., 2], lab[..., 1]) - np.arctan2(tlab[2], tlab[1])))))
-        away = smoothstep(0.2618, 0.6109, d)
-    w = smoothstep(0.012, 0.04, C) * away * smoothstep(0.004, 0.02, l)
-    wr = smoothstep(0.02, 0.05, region) * smoothstep(0.004, 0.015, C) * away
-    return np.maximum(w, wr)
-
-
-def region_colourfulness(lin, tlab):
-    """mask.frag alpha: each 8 x 8 block's mean colourfulness, upsampled smoothly."""
-    lab = oklab(lin)
-    C = np.hypot(lab[..., 1], lab[..., 2])
-    if np.hypot(tlab[1], tlab[2]) > 0.05:
-        d = np.abs(np.angle(np.exp(1j * (np.arctan2(lab[..., 2], lab[..., 1]) - np.arctan2(tlab[2], tlab[1])))))
-        C = C * smoothstep(0.2618, 0.6109, d)
-    H, W = C.shape
-    h8, w8 = H // 8, W // 8
-    blk = C[:h8 * 8, :w8 * 8].reshape(h8, 8, w8, 8).mean(axis=(1, 3)).astype(np.float32)
-    up = np.asarray(Image.fromarray(blk, mode="F").resize((w8 * 8, h8 * 8), Image.BILINEAR))
-    out = np.zeros_like(C)
-    out[:h8 * 8, :w8 * 8] = up
-    return out
+        away = smoothstep(0.0, 0.6109, d)
+    return np.clip(np.hypot(lab[..., 1], lab[..., 2]) / 0.12, 0, 1) * away
 
 
 def paper_model(x, w, neutral_pull, mono, fade, tl, lt, contrast=0.0):
@@ -123,7 +105,7 @@ def model(lin, picture_window=False, background=None, mono=0.4, fade=0.42, tint=
         d = max(background ** 2.2 - SEE_THROUGH, 0.0)
         c = np.maximum(c - d, 0) / (1 - d)
     l = np.clip(luma(c), 0, 1)
-    w = colour_weight(oklab(c), tlab, l, region_colourfulness(lin, tlab))
+    w = colour_weight(oklab(c), tlab)
     if picture_window:
         out = paper_model(c, w, mono, mono, fade, tl, lt, contrast)
     else:

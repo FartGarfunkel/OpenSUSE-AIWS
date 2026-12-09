@@ -145,7 +145,7 @@ bool RetroEffect::buildPictureMask(Offscreen *off, const QList<QVector4D> &webRe
     QMatrix4x4 projection;
     projection.ortho(QRectF(0, 0, size.width(), size.height()));
     const QVector2D maskSize(size.width(), size.height());
-    // the mask's channels are values, not colours to blend (alpha: how colourful a block is)
+    // the mask's channels are values, not colours to blend
     const bool blending = glIsEnabled(GL_BLEND);
     glDisable(GL_BLEND);
 
@@ -165,10 +165,6 @@ bool RetroEffect::buildPictureMask(Offscreen *off, const QList<QVector4D> &webRe
         m_maskShader->setUniform(QStringLiteral("webRects[%1]").arg(i).toLatin1().constData(), webRects[i]);
     }
     m_maskShader->setUniform("flipY", m_maskFlipY ? 1 : 0);
-    {
-        const QVector3D tint(m_tint.redF(), m_tint.greenF(), m_tint.blueF());
-        m_maskShader->setUniform("tintLin", QVector3D(std::pow(tint.x(), 2.2f), std::pow(tint.y(), 2.2f), std::pow(tint.z(), 2.2f)));
-    }
     off->texture->render(QSizeF(size));
     ShaderManager::instance()->popShader();
     GLFramebuffer::popFramebuffer();
@@ -456,8 +452,7 @@ bool RetroEffect::paintScreen(const RenderTarget &renderTarget, const RenderView
             push(g, kind);
         }
     }
-    // the mask also tells how colourful each area is (a face's shadow keeps its colour), for
-    // every window - fullscreen video too
+    // how light each part of the screen is (each window's background, winlight.frag)
     const bool pictures = !rects.isEmpty() && buildPictureMask(off, maskWeb);
     Q_UNUSED(apps)
     const bool winLight = pictures && buildWindowLight(off, maskAll);
