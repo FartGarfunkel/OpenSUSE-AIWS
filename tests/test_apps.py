@@ -564,5 +564,36 @@ class Units(unittest.TestCase):
         self.assertIn("enable aiws-apps-firstboot.service", (ROOT / "system/presets/90-aiws.preset").read_text())
 
 
+class RpmImportWaits(unittest.TestCase):
+    """aiws-privileged rpm_import: waits while another package job holds rpm's lock (first boot
+    once lost VS Code's key to that), fails at once on anything else."""
+
+    def run_import(self, fails_with: str, times: int) -> subprocess.CompletedProcess:
+        text = HELPER.read_text()
+        fn = re.search(r"^rpm_import\(\) \{.*?^\}", text, re.S | re.M).group(0)
+        with tempfile.TemporaryDirectory() as t:
+            fake = Path(t) / "rpm"
+            fake.write_text(f"""#!/bin/bash
+n=$(cat {t}/n 2>/dev/null || echo 0); echo $((n+1)) > {t}/n
+if (( n < {times} )); then echo "{fails_with}" >&2; exit 1; fi
+exit 0
+""")
+            fake.chmod(0o755)
+            r = subprocess.run(["bash", "-c", fn + "\nrpm_import key.asc; echo rc=$?; cat " + t + "/n"],
+                               capture_output=True, text=True,
+                               env={"PATH": f"{t}:/usr/bin:/bin", "AIWS_LOCK_POLL": "0"})
+        return r
+
+    def test_waits_for_the_lock(self):
+        r = self.run_import("error: can't create transaction lock on /usr/lib/sysimage/rpm/.rpm.lock", 2)
+        self.assertIn("rc=0", r.stdout)
+        self.assertTrue(r.stdout.strip().endswith("3"))       # tried three times
+
+    def test_other_errors_fail_at_once(self):
+        r = self.run_import("error: key 1 import failed.", 5)
+        self.assertIn("rc=1", r.stdout)
+        self.assertTrue(r.stdout.strip().endswith("1"))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -191,6 +191,15 @@ PY
 }
 # <<< validators
 
+rpm_import() {  # KEYFILE: rpm --import, waiting (up to 5 min) while another package job holds rpm's lock
+  local out i
+  for i in $(seq 1 60); do
+    out=$(rpm --import "$1" 2>&1) && return 0
+    grep -q "transaction lock" <<<"$out" || { echo "$out" >&2; return 1; }
+    sleep "${AIWS_LOCK_POLL:-5}"
+  done
+  echo "$out" >&2; return 1
+}
 zyp() {  # zypper, where 106 (done, but a repository was unreachable) and 102 (done, reboot suggested) are success
   local rc=0
   zypper "$@" || rc=$?
@@ -224,7 +233,7 @@ unlock_local_apps() {  # NAME...
 trust_aiws_key() {  # the AIWS update repository's signing key, from the installed package (never the network)
   local k=$AIWS_HOME/data/keys/aiws-build.asc
   [[ -f $k ]] || return 0
-  rpm -q gpg-pubkey-d07653ba >/dev/null 2>&1 || rpm --import "$k" || true
+  rpm -q gpg-pubkey-d07653ba >/dev/null 2>&1 || rpm_import "$k" || true
 }
 # zypper dup will not run while any enabled repository fails to refresh. The openSUSE
 # repositories are the update itself and must work; an unreachable add-on (AIWS's own
@@ -378,7 +387,7 @@ case "$action" in
     gpg --batch --with-colons --list-keys "$fpr" 2>/dev/null | grep -q "^fpr:::::::::$fpr:" \
       || die "the key at $keyurl is not $fpr; refusing to trust it"
     gpg --batch --armor --export "$fpr" >"$tmp/pinned.asc"   # only the pinned key, nothing else in the file
-    rpm --import "$tmp/pinned.asc"
+    rpm_import "$tmp/pinned.asc" || die "could not import the key for $alias"
     printf '[%s]\nname=%s\nenabled=1\nautorefresh=1\nbaseurl=%s\ntype=rpm-md\ngpgcheck=1\nrepo_gpgcheck=1\npkg_gpgcheck=1\ngpgkey=%s\nkeeppackages=0\n' \
       "$alias" "$rname" "$baseurl" "$keyurl" >"/etc/zypp/repos.d/$alias.repo"
     chmod 0644 "/etc/zypp/repos.d/$alias.repo"
