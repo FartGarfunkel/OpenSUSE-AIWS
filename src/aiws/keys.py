@@ -904,7 +904,7 @@ def console() -> int:
                 _qdbus("org.kde.yakuake", "/yakuake/window", "org.kde.yakuake.toggleWindowState") is not None:
             return 0
         if not running:   # its first terminal seeds the agent itself (console_shell)
-            subprocess.Popen(["yakuake"], start_new_session=True, stdout=subprocess.DEVNULL,
+            subprocess.Popen(["yakuake"], start_new_session=True, env=util.desktop_env(), stdout=subprocess.DEVNULL,
                              stderr=subprocess.DEVNULL)
         end = time.time() + 10
         while time.time() < end:
@@ -931,7 +931,8 @@ if (w) { if (w.minimized || workspace.activeWindow !== w) { w.minimized = false;
     login = os.environ.get("SHELL", "/bin/bash")
     argv = ["kitty", "--class", "aiws-console", "--title", "AIWS Console", "-o", "background_opacity=1.0",
             "--directory", agents._start_dir(), "sh", "-c", f"{_seed_command()}; exec {login} -l"]
-    subprocess.Popen(argv, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.Popen(argv, start_new_session=True, env=util.desktop_env(), stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL)
     return 0
 
 
@@ -1080,7 +1081,8 @@ def show() -> int:
                 "-o", "initial_window_height=46c", "aiws", "keys", "list", "--wait"]
     else:
         argv = desktop.terminal_argv(["aiws", "keys", "list", "--wait"], title="AIWS Keybindings", app_id="aiws-keys")
-    subprocess.Popen(argv, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.Popen(argv, start_new_session=True, env=util.desktop_env(), stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL)
     return 0
 
 

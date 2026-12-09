@@ -191,8 +191,9 @@ def _kitty(cls: str, title: str, *args: str, font: float | None = None) -> None:
         opts += ["-o", f"active_border_color={ui['accent_bright']}", "-o", f"inactive_border_color={ui['accent']}"]
     if font:
         opts += ["-o", f"font_size={font}"]
+    # util.desktop_env: never the private variables of the shell or agent this runs from
     subprocess.Popen(["kitty", "--class", cls, "--title", title, *opts, *args],
-                     cwd=str(paths.USER_HOME), start_new_session=True,
+                     cwd=str(paths.USER_HOME), start_new_session=True, env=util.desktop_env(),
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 

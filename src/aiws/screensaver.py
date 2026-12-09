@@ -22,7 +22,7 @@ import subprocess
 import sys
 import time
 
-from . import paths, settings
+from . import paths, settings, util
 
 CLASS = "aiws-screensaver"
 CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ@#$%&*+=<>?/\\|{}[]~^:;"
@@ -216,7 +216,7 @@ def _rain_everywhere() -> None:
                           "-o", "cursor_shape=block", "-o", "confirm_os_window_close=0",
                           "-o", "hide_window_decorations=yes",
                           aiws, "retro", "screensaver"],
-                         cwd=str(paths.USER_HOME), start_new_session=True,
+                         cwd=str(paths.USER_HOME), start_new_session=True, env=util.desktop_env(),
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 

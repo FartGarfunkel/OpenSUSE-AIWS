@@ -99,7 +99,7 @@ def terminal_argv(argv: list[str], *, cwd: str | None = None, title: str = "AIWS
 def open_terminal(argv: list[str], *, cwd: str | None = None, title: str = "AIWS",
                   app_id: str = "aiws") -> int:
     full = terminal_argv(argv, cwd=cwd, title=title, app_id=app_id)
-    subprocess.Popen(full, cwd=cwd, start_new_session=True,
+    subprocess.Popen(full, cwd=cwd, start_new_session=True, env=util.desktop_env(),
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return 0
 
