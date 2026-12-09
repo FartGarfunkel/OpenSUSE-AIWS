@@ -854,6 +854,18 @@ class EveryIconEverywhere(unittest.TestCase):
             self.assertIn(f'id="{pid}"', svg)
         self.assertGreaterEqual(retro.ART_VERSION, 6)                     # rewritten at the next login
 
+    def test_bar_readouts_each_have_their_own_tooltip(self):
+        qml = (ROOT / "data" / "plasma" / "plasmoids" / "org.opensuse.aiws.retro.status" / "contents" / "ui" /
+               "main.qml").read_text()
+        # one tooltip for the whole widget showed the memory on MEM, FAIL and the clock alike
+        self.assertIn('toolTipMainText: ""', qml)
+        self.assertIn("PlasmaCore.ToolTipArea {", qml)
+        self.assertIn('tipMain: "MEMORY"', qml)
+        self.assertIn('"1 FAILED SERVICE"', qml)
+        self.assertIn("root.failedUnits.slice(0, 6)", qml)                 # what failed, by name
+        self.assertIn("\"Couldn't open: \" + desc", qml)
+        self.assertIn("sed 's/^/user /'", qml)                              # your services too
+
     def test_screensaver(self):
         from aiws import screensaver
         self.assertEqual(screensaver.minutes(), 3)

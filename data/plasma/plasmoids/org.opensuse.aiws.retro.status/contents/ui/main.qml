@@ -3,6 +3,8 @@
  *   MEM: 2.1G   memory in use (click: the system monitor)
  *   OK          no failed services; "2 FAIL" in amber otherwise (click: AIWS Doctor)
  *   6:45 PM 12/7/26   the clock in your locale's short format (click: a calendar)
+ * Each box has its own tooltip (the memory, which services failed, the date); the
+ * widget as a whole has none - one tooltip for all three showed the memory on all.
  */
 import QtQuick
 import QtQuick.Layouts
@@ -23,12 +25,13 @@ PlasmoidItem {
     property real memUsedKiB: 0
     property real memTotalKiB: 0
     property int failed: 0
+    property var failedUnits: []        // what failed, for the FAIL box's tooltip
     property var now: new Date()
 
     preferredRepresentation: compactRepresentation
     Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
-    toolTipMainText: Qt.formatDate(now, Qt.locale().dateFormat(Locale.LongFormat))
-    toolTipSubText: memTotalKiB > 0 ? "MEMORY " + gib(memUsedKiB) + " OF " + gib(memTotalKiB) + " GiB IN USE" : ""
+    toolTipMainText: ""
+    toolTipSubText: ""
 
     function gib(k) { return (k / 1048576).toFixed(1) }
 
@@ -42,7 +45,17 @@ PlasmoidItem {
                 root.memTotalKiB = Number(out[0]) || 0
                 root.memUsedKiB = Math.max(0, root.memTotalKiB - (Number(out[1]) || 0))
             } else if (source.indexOf("--failed") >= 0) {
-                root.failed = out.reduce((s, x) => s + (Number(x) || 0), 0)
+                // "system|user UNIT LOAD ACTIVE SUB DESCRIPTION..." per failed unit
+                const lines = (data.stdout || "").split("\n").map(l => l.trim()).filter(l => l !== "")
+                root.failed = lines.length
+                root.failedUnits = lines.map(l => {
+                    const f = l.split(/\s+/)
+                    const unit = f[1] || ""
+                    const desc = f.slice(5).join(" ") || unit
+                    // app-...: something Plasma or Dolphin was asked to open (its description: the file)
+                    const what = unit.indexOf("app-") === 0 ? "Couldn't open: " + desc : desc
+                    return what + (f[0] === "user" ? "  (yours)" : "  (system)")
+                })
             }
         }
     }
@@ -50,7 +63,8 @@ PlasmoidItem {
     function run(cmd) { exec.connectSource(cmd + " #" + (++seq)) }
     function poll() { run("awk '/^MemTotal:/ {t=$2} /^MemAvailable:/ {a=$2} END {print t, a}' /proc/meminfo") }
     function pollFailed() {
-        run("systemctl --failed --no-legend --plain 2>/dev/null | grep -c . ; systemctl --user --failed --no-legend --plain 2>/dev/null | grep -c .")
+        run("systemctl --failed --no-legend --plain 2>/dev/null | sed 's/^/system /'; "
+            + "systemctl --user --failed --no-legend --plain 2>/dev/null | sed 's/^/user /'")
     }
     function open(desktopId, fallback) {
         run("if [ -n \"$(find /usr/share/applications ~/.local/share/applications -name '" + desktopId
@@ -78,6 +92,8 @@ PlasmoidItem {
             property alias text: t.text
             property color tone: root.fg
             property bool lit: false
+            property string tipMain
+            property string tipSub
             signal activated()
             Layout.preferredHeight: row.boxH
             Layout.preferredWidth: t.implicitWidth + Math.round(row.px * 1.2)
@@ -92,24 +108,40 @@ PlasmoidItem {
                 font.pixelSize: 16
                 color: box.lit ? root.bg : box.tone
             }
+            PlasmaCore.ToolTipArea {
+                anchors.fill: parent
+                mainText: box.tipMain
+                subText: box.tipSub
+                location: Plasmoid.location
+            }
             MouseArea { id: m; anchors.fill: parent; hoverEnabled: true; onClicked: box.activated() }
         }
 
         Box {
             visible: Plasmoid.configuration.showMemory && root.memTotalKiB > 0
             text: "MEM: " + root.gib(root.memUsedKiB) + "G"
+            tipMain: "MEMORY"
+            tipSub: root.gib(root.memUsedKiB) + " OF " + root.gib(root.memTotalKiB) + " GiB IN USE · "
+                    + root.gib(root.memTotalKiB - root.memUsedKiB) + " GiB AVAILABLE\nClick: the system monitor"
             onActivated: root.open("org.kde.plasma-systemmonitor.desktop", "kstart --application aiws-monitor")
         }
         Box {
             visible: Plasmoid.configuration.showStatus
             text: root.failed > 0 ? root.failed + " FAIL" : "OK"
             tone: root.failed > 0 ? root.amber : root.fg
+            tipMain: root.failed === 0 ? "ALL SERVICES OK"
+                     : root.failed === 1 ? "1 FAILED SERVICE" : root.failed + " FAILED SERVICES"
+            tipSub: (root.failed === 0 ? "No system or user service has failed."
+                     : root.failedUnits.slice(0, 6).join("\n") + (root.failed > 6 ? "\n... and " + (root.failed - 6) + " more" : ""))
+                    + "\nClick: AIWS Doctor (what failed and why)"
             onActivated: root.open("aiws-doctor.desktop", "kstart --application org.kde.plasma-systemmonitor")
         }
         Box {
             text: Qt.formatTime(root.now, Qt.locale().timeFormat(Locale.ShortFormat))
                   + (Plasmoid.configuration.showDate ? "  " + Qt.formatDate(root.now, Qt.locale().dateFormat(Locale.ShortFormat)) : "")
             lit: root.expanded
+            tipMain: Qt.formatDate(root.now, Qt.locale().dateFormat(Locale.LongFormat))
+            tipSub: "Click: the calendar"
             onActivated: root.expanded = !root.expanded
         }
     }
