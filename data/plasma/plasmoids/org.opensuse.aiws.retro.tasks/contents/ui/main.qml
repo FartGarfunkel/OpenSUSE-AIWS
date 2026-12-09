@@ -88,7 +88,7 @@ PlasmoidItem {
         readonly property int px: Math.max(10, Math.round(height * 0.36))
         readonly property int windows: Math.max(1, tasksModel.count - launcherCount)
         property int launcherCount: 0
-        readonly property real buttonW: Math.max(px * 6, Math.min(px * (Plasmoid.configuration.maxButtonChars || 22) * 0.62,
+        readonly property real buttonW: Math.max(8 * 6, Math.min(8 * (Plasmoid.configuration.maxButtonChars || 22) + 16,
                                                                  (width - launcherCount * (boxH + spacing)) / windows - spacing))
 
         Repeater {
@@ -136,9 +136,8 @@ PlasmoidItem {
                     elide: Text.ElideRight
                     text: task.starting ? (task.model.AppName || "STARTING") + "..."
                                         : (task.model.display || task.model.AppName || "")
-                    font.family: root.mono
-                    font.pixelSize: bar.px
-                    font.bold: task.active
+                    font.family: "Mx437 IBM VGA 8x16"     // the era's VGA font, sharp at 16 px
+                    font.pixelSize: 16
                     color: task.active ? root.bg : task.attention ? root.amber : task.minimized || task.starting ? root.dim : root.fg
                 }
                 PlasmaCore.ToolTipArea {

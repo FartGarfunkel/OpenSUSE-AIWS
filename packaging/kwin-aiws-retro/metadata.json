@@ -2,7 +2,7 @@
     "KPlugin": {
         "Authors": [ { "Name": "OpenSUSE AIWS" } ],
         "Category": "Appearance",
-        "Description": "AIWS Retro: a phosphor monitor look for everything on screen (tint, scanlines, glow, vignette)",
+        "Description": "AIWS Retro: the whole screen through a CRT (bloom, scan lines, darker edges; optional phosphor colour)",
         "EnabledByDefault": false,
         "License": "GPL",
         "Name": "AIWS Retro"

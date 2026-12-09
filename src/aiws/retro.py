@@ -144,7 +144,8 @@ def look(p: dict | None = None) -> dict[str, str | None]:
         _kid("kdeglobals", ("General",), "smallestReadableFont"): art.font_spec(f, 8),
         _kid("kdeglobals", ("General",), "toolBarFont"): art.font_spec(f, 9),
         _kid("kdeglobals", ("General",), "menuFont"): art.font_spec(f, 10),
-        _kid("kdeglobals", ("WM",), "activeFont"): art.font_spec(f, 10, 500),
+        # window titles in the VGA bitmap font, at the size it was drawn for (16 px)
+        _kid("kdeglobals", ("WM",), "activeFont"): art.font_spec(art.PIXEL_FONT, 12),
         _kid("kdeglobals", ("General",), "accentColorFromWallpaper"): "false",
         _kid("kdeglobals", ("General",), "AccentColor"): art.kde(p["ui"]["fg"]),
         # old hardware: windows and menus appear at once (and it is lighter)
@@ -153,7 +154,8 @@ def look(p: dict | None = None) -> dict[str, str | None]:
         _kid("kdeglobals", ("KDE",), "widgetStyle"): "kvantum" if kvantum_installed() else "Breeze",
         _kid("Kvantum/kvantum.kvconfig", ("General",), "theme"): art.KVANTUM if kvantum_installed() else None,
         _kid("kdeglobals", ("Icons",), "Theme"): art.ICON_THEME,
-        _kid("kwinrc", deco, "library"): "org.kde.kwin.aurorae",
+        # Aurorae's C++ engine (v2, lighter) when there, else its QML one
+        _kid("kwinrc", deco, "library"): aurorae_library(),
         _kid("kwinrc", deco, "theme"): f"__aurorae__svg__{art.AURORAE}",
         _kid("kwinrc", deco, "ButtonsOnLeft"): "",
         _kid("kwinrc", deco, "ButtonsOnRight"): "IAX",
@@ -167,9 +169,11 @@ def look(p: dict | None = None) -> dict[str, str | None]:
         _kid("kwinrc", ("Plugins",), "aiws_retroEnabled"): "true" if effect else "false",
         _kid("kwinrc", ("Effect-aiws_retro",), "Tint"): art.kde(p["ui"]["fg"]),
         _kid("kwinrc", ("Effect-aiws_retro",), "Mono"): "0",
-        _kid("kwinrc", ("Effect-aiws_retro",), "Scanlines"): f"{0.22 * strength:.3f}",
-        _kid("kwinrc", ("Effect-aiws_retro",), "Glow"): f"{0.25 * strength:.3f}",
-        _kid("kwinrc", ("Effect-aiws_retro",), "Vignette"): f"{0.40 * strength:.3f}",
+        # the CRT: at 40 % clearly a tube (bloom, raster, edges), never a colour wash
+        _kid("kwinrc", ("Effect-aiws_retro",), "Scanlines"): f"{0.45 * strength:.3f}",
+        _kid("kwinrc", ("Effect-aiws_retro",), "Glow"): f"{0.55 * strength:.3f}",
+        _kid("kwinrc", ("Effect-aiws_retro",), "Vignette"): f"{0.50 * strength:.3f}",
+        _kid("kwinrc", ("Effect-aiws_retro",), "Lift"): f"{0.015 * strength:.4f}",
         _kid("breezerc", ("Style",), "MenuOpacity"): "100",
         # the start-up screen: a power-on self test, WELCOME BACK! (look-and-feel package)
         _kid("ksplashrc", ("KSplash",), "Theme"): LNF,
@@ -189,6 +193,12 @@ def _write_files(root: Path, files: dict[str, str]) -> None:
         f.parent.mkdir(parents=True, exist_ok=True)
         if not f.exists() or f.read_text(errors="replace") != text:
             f.write_text(text)
+
+
+def aurorae_library() -> str:
+    v2 = any(Path(d, "qt6/plugins/org.kde.kdecoration3/org.kde.kwin.aurorae.v2.so").exists()
+             for d in ("/usr/lib64", "/usr/lib"))
+    return "org.kde.kwin.aurorae.v2" if v2 else "org.kde.kwin.aurorae"
 
 
 def kvantum_installed() -> bool:
@@ -419,9 +429,43 @@ def _theme_apps() -> None:
     which is the phosphor one while the retro look is in place (theme.palette)."""
     try:
         from . import theme
-        theme.apply(["terminals", "btop", "editors", "agents", "hyprland"])
+        # "wallpaper": the Hyprland desktop's (Plasma's own is in its layout, untouched)
+        theme.apply(["wallpaper", "terminals", "btop", "editors", "agents", "hyprland"])
     except Exception:  # noqa: BLE001 - never stop a login over a terminal colour
         pass
+
+
+# ---- the CRT on Hyprland (a screen shader: one full-screen pass) ------------------
+
+def hypr_shader(strength: int) -> str:
+    """The same tube as the KWin effect, for Hyprland's screen shader (sRGB values)."""
+    s = max(0, min(100, strength)) / 100
+    t = art.rgb(tint())
+    return f"""#version 300 es
+// AIWS Retro CRT for Hyprland (aiws retro crt {strength}): bloom, scan lines, darker edges
+precision highp float;
+in vec2 v_texcoord;
+uniform sampler2D tex;
+out vec4 fragColor;
+
+vec3 tap(vec2 o, vec2 res) {{ return texture(tex, v_texcoord + o / res).rgb; }}
+
+void main() {{
+    vec2 res = vec2(textureSize(tex, 0));
+    vec4 c = texture(tex, v_texcoord);
+    vec3 b = (tap(vec2(1.0, 0.0), res) + tap(vec2(-1.0, 0.0), res) + tap(vec2(0.0, 1.0), res) + tap(vec2(0.0, -1.0), res)) * 0.16
+           + (tap(vec2(2.0, 0.0), res) + tap(vec2(-2.0, 0.0), res) + tap(vec2(0.0, 2.0), res) + tap(vec2(0.0, -2.0), res)) * 0.09
+           + (tap(vec2(3.0, 1.0), res) + tap(vec2(-3.0, -1.0), res) + tap(vec2(1.0, -3.0), res) + tap(vec2(-1.0, 3.0), res)) * 0.05;
+    c.rgb += {0.55 * s:.3f} * 0.9 * b;
+    float l = clamp(dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
+    c.rgb += vec3({t[0] / 255:.3f}, {t[1] / 255:.3f}, {t[2] / 255:.3f}) * {0.12 * s:.3f} * (1.0 - l);
+    float sl = 0.5 + 0.5 * cos(6.2831853 * v_texcoord.y * res.y / 3.0);
+    c.rgb *= 1.0 - {0.45 * s:.3f} * sl;
+    vec2 d = (v_texcoord - 0.5) * vec2(1.0, res.y / res.x);
+    c.rgb *= 1.0 - {0.50 * s:.3f} * smoothstep(0.28, 0.85, length(d));
+    fragColor = c;
+}}
+"""
 
 
 # ---- effect, live changes ------------------------------------------------------
@@ -434,11 +478,23 @@ def _qdbus() -> str | None:
     return shutil.which("qdbus6") or shutil.which("qdbus")
 
 
-def _live() -> None:
+def _live(colours: bool = False) -> None:
     """In a running AIWS Retro session: reload what reads the changed files."""
     if not running():
         return
     q = _qdbus()
+    if q and colours and (_read("kwinrc", ("org.kde.kdecoration2",), "library") or "").startswith("org.kde.kwin.aurorae"):
+        # KWin keeps an Aurorae theme while any frame uses it: hand the frames to Breeze
+        # for a moment, so they come back drawn from the new files
+        deco = ("org.kde.kdecoration2",)
+        _write("kwinrc", deco, "library", "org.kde.breeze")
+        subprocess.call([q, "org.kde.KWin", "/KWin", "reconfigure"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        import time
+        time.sleep(0.4)
+        _write("kwinrc", deco, "library", aurorae_library())
+    if colours:   # kitty (the desk too) re-reads its colours on SIGUSR1
+        subprocess.call(["pkill", "-USR1", "-U", str(os.getuid()), "-x", "kitty"], stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL)
     if q:
         subprocess.call([q, "org.kde.KWin", "/KWin", "reconfigure"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         verb = "loadEffect" if effect_installed() and crt() > 0 else "unloadEffect"
@@ -466,7 +522,12 @@ def set_color(value: str) -> list[str]:
         prof["scheme_applied"] = f"{p['retro']['tint']}:{ART_VERSION}"
         _save_profiles(prof)
         _theme_apps()
-        _live()
+        _live(colours=True)
+        try:   # the desk's terminals take their border colours on the command line: restart them
+            from . import desk
+            desk.refresh_if_running()
+        except Exception:  # noqa: BLE001 - its keep-alive brings it back anyway
+            pass
         notes.append("applied (apps started from now on pick it up; open ones at their next start)")
     if settings.get("retro.enabled", False):
         notes += system_screens(True)
@@ -476,6 +537,7 @@ def set_color(value: str) -> list[str]:
 def set_crt(value: int) -> list[str]:
     settings.set("retro.crt", max(0, min(100, int(value))))
     if active():
+        _theme_apps()          # the Hyprland desktop's screen shader
         want = look()
         for k, v in want.items():
             if "aiws_retro" in k:

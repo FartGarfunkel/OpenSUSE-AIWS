@@ -88,8 +88,8 @@ PlasmoidItem {
             Text {
                 id: t
                 anchors.centerIn: parent
-                font.family: root.mono
-                font.pixelSize: row.px
+                font.family: "Mx437 IBM VGA 8x16"     // the era's VGA font, sharp at 16 px
+                font.pixelSize: 16
                 color: box.lit ? root.bg : box.tone
             }
             MouseArea { id: m; anchors.fill: parent; hoverEnabled: true; onClicked: box.activated() }

@@ -30,7 +30,8 @@ from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontDatabase, QGuiA
                            QKeySequence, QLinearGradient, QPainter, QPainterPath, QPalette, QPen,
                            QPixmap)
 from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QApplication, QCheckBox, QComboBox,
-                               QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFrame,
+                               QColorDialog, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFrame,
+                               QGraphicsDropShadowEffect,
                                QGridLayout, QHBoxLayout, QHeaderView, QKeySequenceEdit, QLabel,
                                QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
                                QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSizePolicy,
@@ -46,6 +47,9 @@ except ImportError:  # pragma: no cover
     psutil = None
 
 APP_ID = "aiws-control-center"
+# Inside AIWS Retro the Control Center wears the 80s: film grain, glowing red serif
+# titles, sections on faded Polaroid prints (retro_qss below)
+RETRO = os.environ.get("AIWS_DESKTOP") == "retro"
 
 # ---- palette ------------------------------------------------------------------
 BG = "#0f1419"
@@ -831,7 +835,10 @@ class Page(QWidget):
         head.setSpacing(16)
         tv = QVBoxLayout()
         tv.setSpacing(4)
-        tv.addWidget(label(self.title, "pageTitle"))
+        title = label(self.title, "pageTitle")
+        if RETRO:
+            glow(title)
+        tv.addWidget(title)
         if self.subtitle:
             tv.addWidget(label(self.subtitle, "pageSub", wrap=True))
         head.addLayout(tv, 1)
@@ -3848,6 +3855,140 @@ class AboutPage(Page):
 
 # ---- main window --------------------------------------------------------------
 
+class RetroPage(Page):
+    title = "AIWS Retro"
+    subtitle = ("The 80s/90s phosphor workstation: a desktop of its own, built on KDE Plasma (every app, setting "
+                "and update works the same), with its own bar, launcher, window frames, login, lock and boot "
+                "screens. Your openSUSE Plasma desktop keeps its own look.")
+    PRESETS = (("Green", "#33ff66", "P1, the classic terminal"), ("Amber", "#ffb000", "P3, easy on the eyes"),
+               ("White", "#d8ecff", "P4, paper white"))
+
+    def __init__(self, win):
+        super().__init__(win)
+        self.st: dict = {}
+        c, l = card("Your desktop", "openSUSE Plasma and AIWS Retro are both built on KDE Plasma, so one runs at "
+                                    "a time: switching logs out and straight back in (save your work first). "
+                                    "Hyprland runs next to either one.")
+        self.state = label("", "rowTitle", wrap=True)
+        l.addWidget(self.state)
+        self.to_retro = button("Switch to AIWS Retro", lambda: self._switch(True), kind="primary")
+        self.to_plasma = button("Switch to openSUSE Plasma", lambda: self._switch(False))
+        l.addLayout(hbox(self.to_retro, self.to_plasma))
+        self.lay.addWidget(c)
+
+        c, l = card("Phosphor colour", "The colour of the whole retro desktop, its login, lock and boot screens "
+                                       "and the Hyprland desktop next to it.")
+        row = []
+        for name, hexv, tip in self.PRESETS:
+            b = button(name, lambda h=hexv: self._color(h), tip=tip)
+            b.setStyleSheet(f"QPushButton {{ border-left: 6px solid {hexv}; }}")
+            row.append(b)
+        row.append(button("Any colour…", self._pick, tip="Pick any RGB colour"))
+        self.swatch = QLabel()
+        self.swatch.setFixedSize(54, 26)
+        row.append(self.swatch)
+        self.hexlbl = label("", "mono")
+        row.append(self.hexlbl)
+        l.addLayout(hbox(*row))
+        self.lay.addWidget(c)
+
+        c, l = card("CRT", "Scanlines, a phosphor glow and darker edges over everything on screen, games and videos "
+                           "included. Subtle by default; 0 switches it off.")
+        self.crt = QSlider(Qt.Orientation.Horizontal)
+        self.crt.setRange(0, 100)
+        self.crt.setSingleStep(5)
+        self.crt.setPageStep(10)
+        self.crt.setMinimumWidth(240)
+        self.crt_val = label("", "kvVal")
+        self.crt.valueChanged.connect(lambda v: self.crt_val.setText("off" if v == 0 else f"{v}%"))
+        self.crt.sliderReleased.connect(self._crt)
+        w = QWidget()
+        h = QHBoxLayout(w)
+        h.setContentsMargins(0, 0, 0, 0)
+        h.addWidget(self.crt, 1)
+        h.addWidget(self.crt_val)
+        l.addWidget(setting_row("Strength", "Applies at once", w))
+        self.crt_note = label("", "small", wrap=True)
+        l.addWidget(self.crt_note)
+        self.lay.addWidget(c)
+
+        c, l = card("Everything follows")
+        for t in ("Login screen: WELCOME BACK!, with the UNIX PC's soft keys (F1 picks the desktop).",
+                  "Boot screen and start-up: a phosphor power-on self test.",
+                  "Lock screen: SYSTEM LOCKED, typed like a terminal.",
+                  "Window frames with _ □ X, the terminal font, phosphor line icons, square outlined widgets.",
+                  "Terminals, editors, btop and the Hyprland desktop take the phosphor palette.",
+                  "Command line: aiws retro on|off · aiws retro color green|amber|white|#rrggbb · aiws retro crt 0..100"):
+            l.addWidget(label("• " + t, "muted", wrap=True))
+        self.lay.addWidget(c)
+        self.lay.addStretch(1)
+
+    def refresh(self) -> None:
+        super().refresh()
+        gen = self.new_gen()
+
+        def work():
+            from .. import retro
+            return retro.status()
+
+        self.win.runner.run(work, done=lambda st: gen == self._gen and self._fill(st))
+
+    def _fill(self, st: dict) -> None:
+        self.st = st
+        if not st.get("installed"):
+            self.state.setText("AIWS Retro is not installed (sudo zypper in aiws-retro).")
+        elif st.get("running"):
+            self.state.setText("This is AIWS Retro.")
+        else:
+            self.state.setText("This is " + ("openSUSE Plasma" if desktop.current() == "kde" else
+                                             DE_NAMES.get(desktop.current() or "", "another desktop"))
+                               + (". AIWS Retro starts at the next login." if st.get("enabled") else "."))
+        self.to_retro.setEnabled(bool(st.get("installed")) and not st.get("running"))
+        self.to_plasma.setEnabled(bool(st.get("running")) or bool(st.get("enabled")))
+        col = st.get("color", "#33ff66")
+        self.swatch.setStyleSheet(f"background: {col}; border: 1px solid {BORDER2}; border-radius: 3px;")
+        self.hexlbl.setText(col)
+        self.crt.blockSignals(True)
+        self.crt.setValue(int(st.get("crt", 40)))
+        self.crt.blockSignals(False)
+        self.crt_val.setText("off" if self.crt.value() == 0 else f"{self.crt.value()}%")
+        self.crt_note.setText("" if st.get("effect") else
+                              "The CRT effect (kwin6-effect-aiws-retro) is not installed: the setting is kept "
+                              "and applies once it is.")
+
+    def _switch(self, on: bool) -> None:
+        what = "AIWS Retro" if on else "openSUSE Plasma"
+        if QMessageBox.question(self, f"Switch to {what}",
+                                f"Switch to {what}? This logs out and straight back in: open apps close, "
+                                "so save your work first.") != QMessageBox.StandardButton.Yes:
+            return
+        subprocess.Popen(aiws_cmd("retro", "on" if on else "off", "--yes"), start_new_session=True,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def _color(self, hexv: str) -> None:
+        def work():
+            from .. import retro
+            return retro.set_color(hexv)
+
+        self.swatch.setStyleSheet(f"background: {hexv}; border: 1px solid {BORDER2}; border-radius: 3px;")
+        self.hexlbl.setText(hexv)
+        self.win.runner.run(work, done=lambda _notes: self.refresh())
+
+    def _pick(self) -> None:
+        c = QColorDialog.getColor(QColor(self.st.get("color", "#33ff66")), self, "Phosphor colour")
+        if c.isValid():
+            self._color(c.name())
+
+    def _crt(self) -> None:
+        v = self.crt.value()
+
+        def work():
+            from .. import retro
+            return retro.set_crt(v)
+
+        self.win.runner.run(work, done=lambda _notes: self.refresh())
+
+
 NAV = [
     ("overview", "Overview", ("go-home-symbolic", "user-home-symbolic", "computer-symbolic"), "⌂", OverviewPage),
     ("agents", "Agents", ("utilities-terminal-symbolic", "terminal-symbolic"), "❯", AgentsPage),
@@ -3861,6 +4002,8 @@ NAV = [
                             "computer-symbolic"), "▭", DesktopPage),
     ("appearance", "Appearance & Desk", ("palette-symbolic", "draw-brush-symbolic", "preferences-desktop-wallpaper-symbolic",
                                          "applications-graphics-symbolic"), "◐", AppearancePage),
+    ("retro", "AIWS Retro", ("video-display-symbolic", "computer-symbolic", "utilities-terminal-symbolic"), "▣",
+     RetroPage),
     ("apps", "Apps", ("applications-all-symbolic", "view-app-grid-symbolic", "package-x-generic"), "▦", AppsPage),
     ("gaming", "Gaming", ("applications-games-symbolic", "input-gaming-symbolic", "applications-games"), "◎",
      GamingPage),
@@ -3898,7 +4041,10 @@ class ControlCenter(QMainWindow):
         brand.addWidget(logo)
         bv = QVBoxLayout()
         bv.setSpacing(0)
-        bv.addWidget(label("OpenSUSE AIWS", "brand"))
+        brand_lbl = label("OpenSUSE AIWS", "brand")
+        if RETRO:
+            glow(brand_lbl, radius=16)
+        bv.addWidget(brand_lbl)
         bv.addWidget(label("Control Center", "brandSub"))
         brand.addLayout(bv, 1)
         sl.addLayout(brand)
@@ -4055,6 +4201,82 @@ class ControlCenter(QMainWindow):
 
 # ---- application ----------------------------------------------------------------
 
+# ---- the 80s skin (inside AIWS Retro) ----------------------------------------------
+# Stranger Things by way of a shoebox of Polaroids: warm black with film grain, titles
+# in a glowing red serif, every section on a faded print with its cream border.
+RETRO_RED = "#e0262b"
+RETRO_CREAM = "#e6d8bd"
+RETRO_TEXT = "#efe3c8"
+RETRO_MUTED = "#a8977a"
+RETRO_MUSTARD = "#d9a520"
+
+
+def glow(w: QWidget, color: str = RETRO_RED, radius: int = 22) -> None:
+    """Neon: a soft halo of the text's own colour around it."""
+    eff = QGraphicsDropShadowEffect(w)
+    eff.setColor(QColor(color))
+    eff.setBlurRadius(radius)
+    eff.setOffset(0, 0)
+    w.setGraphicsEffect(eff)
+
+
+def film_grain() -> str:
+    """A small tile of film grain (PNG, made once), for the window background."""
+    out = paths.USER_HOME / ".cache" / "aiws" / "cc-film-grain.png"
+    if not out.is_file():
+        import random
+        img = QImage(160, 160, QImage.Format.Format_ARGB32)
+        rnd = random.Random(1983)
+        for y in range(160):
+            for x in range(160):
+                v = rnd.randint(150, 255)
+                img.setPixelColor(x, y, QColor(v, int(v * 0.93), int(v * 0.82), rnd.randint(0, 16)))
+        out.parent.mkdir(parents=True, exist_ok=True)
+        img.save(str(out))
+    return str(out)
+
+
+def retro_qss() -> str:
+    serif = next((f for f in ("Noto Serif", "DejaVu Serif", "Liberation Serif") if f in set(QFontDatabase.families())),
+                 "serif")
+    try:
+        grain = film_grain()
+    except Exception:  # noqa: BLE001 - grain is cosmetic
+        grain = ""
+    bg = "#0d0a08"
+    return f"""
+QMainWindow, QDialog {{ background-color: {bg}; {f'background-image: url({grain});' if grain else ''} }}
+QFrame#sidebar {{ background: rgba(6,4,3,0.82); border-right: 1px solid #3a2a1e; }}
+QLabel#brand {{ font-family: "{serif}"; font-size: 11.5pt; font-weight: 800; color: {RETRO_RED}; }}
+QLabel#brandSub, QLabel#sideFoot {{ color: {RETRO_MUTED}; }}
+QListWidget#nav::item {{ color: {RETRO_TEXT}; border-radius: 0; }}
+QListWidget#nav::item:hover {{ background: rgba(230,216,189,0.06); }}
+QListWidget#nav::item:selected {{ background: rgba(224,38,43,0.16); color: #ff5a5f; border-left: 3px solid {RETRO_RED}; }}
+QLabel#pageTitle {{ font-family: "{serif}"; font-size: 24pt; font-weight: 800; color: {RETRO_RED}; }}
+QLabel#pageSub {{ color: {RETRO_MUTED}; }}
+QFrame#card, QFrame#hero {{
+    background: qradialgradient(cx:0.45, cy:0.4, radius:0.95, fx:0.4, fy:0.35, stop:0 #2b2019, stop:0.7 #1a130f, stop:1 #120d0a);
+    border-style: solid; border-color: {RETRO_CREAM}; border-width: 7px 7px 24px 7px; border-radius: 2px; }}
+QFrame#warnBox {{ background: rgba(217,165,32,0.10); border: 1px solid rgba(217,165,32,0.55); border-radius: 0; }}
+QFrame#infoBox {{ background: rgba(90,163,154,0.10); border: 1px solid rgba(90,163,154,0.45); border-radius: 0; }}
+QLabel#cardTitle {{ font-family: "{serif}"; font-size: 13pt; font-weight: 700; color: {RETRO_TEXT}; }}
+QLabel#cardSub, QLabel#muted, QLabel#small, QLabel#rowDesc, QLabel#kvKey, QLabel#tileCaption,
+QLabel#tileSub {{ color: {RETRO_MUTED}; }}
+QLabel#rowTitle, QLabel#kvVal, QLabel#tileValue, QLabel#mono, QLabel#bigTitle {{ color: {RETRO_TEXT}; }}
+QPushButton {{ background: transparent; border: 1px solid {RETRO_CREAM}; border-radius: 0; color: {RETRO_TEXT}; }}
+QPushButton:hover {{ background: rgba(230,216,189,0.10); }}
+QPushButton[kind="primary"] {{ background: {RETRO_RED}; border-color: {RETRO_RED}; color: #fff4e6; }}
+QPushButton[kind="primary"]:hover {{ background: #f23a3f; border-color: #f23a3f; }}
+QLabel[badge] {{ border-radius: 0; }}
+QLabel[badge="ok"] {{ background: rgba(90,163,154,0.18); color: #8fd3c9; }}
+QLabel[badge="warn"] {{ background: rgba(217,165,32,0.18); color: {RETRO_MUSTARD}; }}
+QLabel[badge="bad"] {{ background: rgba(224,38,43,0.20); color: #ff6b6f; }}
+QSlider::groove:horizontal {{ height: 4px; background: #3a2a1e; }}
+QSlider::handle:horizontal {{ width: 14px; margin: -6px 0; background: {RETRO_RED}; border: 1px solid {RETRO_CREAM}; }}
+QSlider::sub-page:horizontal {{ background: {RETRO_RED}; }}
+"""
+
+
 def apply_theme(app: QApplication) -> None:
     app.setStyle(QStyleFactory.create("Fusion"))
     pal = QPalette()
@@ -4086,6 +4308,13 @@ def apply_theme(app: QApplication) -> None:
         extra = asset_qss()
     except Exception:  # noqa: BLE001 - arrows are cosmetic
         extra = ""
+    if RETRO:
+        mono = next((f for f in ("IBM Plex Mono", "DejaVu Sans Mono") if f in fams), None)
+        if mono:
+            f2 = QFont(mono)
+            f2.setPointSizeF(9.5)
+            app.setFont(f2)
+        extra += retro_qss()
     app.setStyleSheet(QSS + extra)
 
 

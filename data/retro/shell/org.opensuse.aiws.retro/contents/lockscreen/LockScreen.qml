@@ -166,7 +166,7 @@ FocusScope {
         }
         Rectangle {
             width: parent.width
-            height: Math.round(root.px * 4.8)
+            height: Math.round(root.px * 6.2)
             color: "transparent"
             border.width: 1
             border.color: root.fg
@@ -176,13 +176,13 @@ FocusScope {
                 spacing: Math.round(root.px * 0.5)
                 Text {
                     text: "LOGIN: " + (typeof kscreenlocker_userName !== "undefined" ? kscreenlocker_userName : "")
-                    font.family: root.mono; font.pixelSize: root.px; color: root.fg
+                    font.family: "Mx437 IBM VGA 8x16"; font.pixelSize: 32; color: root.fg
                 }
                 Row {
                     spacing: Math.round(root.px * 0.5)
                     Text {
                         text: root.ready ? "UNLOCK? PRESS ENTER" : root.asking ? "PASSWORD:" : "> "
-                        font.family: root.mono; font.pixelSize: root.px; color: root.fg
+                        font.family: "Mx437 IBM VGA 8x16"; font.pixelSize: 32; color: root.fg
                     }
                     TextInput {
                         id: input

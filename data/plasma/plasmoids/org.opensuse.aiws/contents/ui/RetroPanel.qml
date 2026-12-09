@@ -17,6 +17,7 @@ Item {
     readonly property color amber: Kirigami.Theme.neutralTextColor
     readonly property color red: Kirigami.Theme.negativeTextColor
     readonly property string mono: Kirigami.Theme.defaultFont.family
+    readonly property string pixel: "Mx437 IBM VGA 8x16"   // chrome in the era's VGA font (16 px)
     readonly property int px: Math.max(12, Math.round(Kirigami.Units.gridUnit * 0.74))
     readonly property var rainbow: ["#e8423f", "#f08a24", "#f5c518", "#3dbb4c", "#2f8fe0"]
     property bool showMore: false
@@ -50,7 +51,7 @@ Item {
             width: Math.min(implicitWidth, box.width - panel.px)
             elide: Text.ElideRight
             text: box.label
-            font.family: panel.mono; font.pixelSize: panel.px
+            font.family: panel.pixel; font.pixelSize: 16
             color: m.containsMouse || box.lit ? panel.bg : box.tone
         }
         MouseArea { id: m; anchors.fill: parent; hoverEnabled: true; onClicked: box.activated() }
@@ -61,7 +62,7 @@ Item {
         property string detail
         Layout.fillWidth: true
         Layout.topMargin: panel.px * 0.4
-        Text { text: parent.title.toUpperCase(); font.family: panel.mono; font.pixelSize: panel.px; font.bold: true; color: panel.fg }
+        Text { text: parent.title.toUpperCase(); font.family: panel.pixel; font.pixelSize: 16; color: panel.fg }
         Text { text: parent.detail; font.family: panel.mono; font.pixelSize: Math.round(panel.px * 0.9); color: panel.dim }
         Item { Layout.fillWidth: true }
     }
@@ -115,7 +116,7 @@ Item {
 
         RowLayout {
             Layout.fillWidth: true
-            Text { text: "AIWS"; font.family: panel.mono; font.pixelSize: Math.round(panel.px * 1.7); font.bold: true; color: panel.fg }
+            Text { text: "AIWS"; font.family: panel.pixel; font.pixelSize: 32; color: panel.fg }
             Text {
                 text: panel.s ? panel.s.version : ""
                 Layout.alignment: Qt.AlignBottom

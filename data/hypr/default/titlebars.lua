@@ -34,7 +34,7 @@ if hl.plugin and hl.plugin.hyprbars then
         bar_height = 28,
         bar_color = BAR,
         col = { text = TEXT },
-        bar_text_font = "JetBrains Mono",
+        bar_text_font = colors.font or "JetBrains Mono",
         bar_text_size = 11,
         bar_text_align = "left",
         bar_title_enabled = true,

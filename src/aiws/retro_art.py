@@ -20,6 +20,9 @@ PRESETS = {"green": "#33ff66", "amber": "#ffb000", "white": "#d8ecff"}
 DEFAULT_TINT = PRESETS["green"]
 FONT = "IBM Plex Mono"            # the whole UI (ibm-plex-mono-fonts)
 HEAD_FONT = "MxPlus IBM BIOS"     # headings: login, splash, boot (int10h-oldschoolpc-fonts)
+# the chrome (window titles, the bar, menus' headings): the IBM VGA bitmap font of the era
+# (Stranger Things 4's 1986 screens use a VGA font on phosphor green); pixel-sharp at 16 px
+PIXEL_FONT = "Mx437 IBM VGA 8x16"
 RAINBOW = ("#e8423f", "#f08a24", "#f5c518", "#3dbb4c", "#2f8fe0")
 RED, BLUE, MAGENTA, CYAN = "#ff5050", "#58b4ff", "#d48cff", "#3ee0d0"
 
@@ -113,7 +116,7 @@ def palette(tint: str = DEFAULT_TINT, font: str = FONT) -> dict:
         "terminal": {"background": ui["bg0"], "foreground": fg, "cursor": fg,
                      "selection_bg": fg, "selection_fg": ui["bg0"], "opacity": 1.0,
                      "font": font, "font_size": 10.5},
-        "retro": {"tint": t, "rainbow": list(RAINBOW), "font": font, "head_font": HEAD_FONT},
+        "retro": {"tint": t, "rainbow": list(RAINBOW), "font": font, "head_font": HEAD_FONT, "pixel_font": PIXEL_FONT},
     }
 
 

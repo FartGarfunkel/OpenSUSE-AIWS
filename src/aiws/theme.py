@@ -767,7 +767,9 @@ def hyprland_session_files(p: dict) -> dict[str, str]:
             f'  misc = {{ background_color = "rgb({h(u["bg0"])})" }},\n'
             "})\n"
             "-- title bars (default/titlebars.lua), like Omarchy's: the raised background, the text colour\n"
-            f'if aiws then aiws.titlebar = {{ bar = "rgb({h(u["bg3"])})", text = "rgb({h(u["fg"])})" }} end\n'),
+            f'if aiws then aiws.titlebar = {{ bar = "rgb({h(u["bg3"])})", text = "rgb({h(u["fg"])})" }} end\n'
+            + _hypr_retro(p)),
+        **_hypr_retro_shader(p),
         "hyprlock-colors.conf": (
             f"# {note}\n"
             f"$background = rgba({_rgb(u['bg0'])}, 1.0)\n"
@@ -796,6 +798,37 @@ def hyprland_session_files(p: dict) -> dict[str, str]:
             f"selection-match={h(u['accent_bright'])}ff\ncounter={h(u['fg_dim'])}ff\n"
             f"border={h(u['accent'])}ff\n"),
     }
+
+
+def _hypr_retro(p: dict) -> str:
+    """AIWS Retro on Hyprland (the desktop next to it): square, solid and still like the
+    retro desktop, the terminal font, and the CRT as Hyprland's own screen shader."""
+    if p.get("id") != "aiws-retro":
+        return ""
+    from . import retro
+    u, font = p["ui"], p["retro"]["font"]
+    h = lambda c: c.lstrip("#")  # noqa: E731
+    shader = HYPR_AIWS / "retro-crt.frag"         # written with the other session files
+    crt = retro.crt()
+    return (
+        "-- AIWS Retro (aiws retro): square, solid and still; the CRT as a screen shader\n"
+        "hl.config({\n"
+        f'  general = {{ border_size = 1, gaps_in = 3, gaps_out = 6, col = {{ active_border = "rgb({h(u["fg"])})", '
+        f'inactive_border = "rgb({h(u["line"])})" }} }},\n'
+        "  decoration = { rounding = 0, active_opacity = 1.0, inactive_opacity = 1.0,\n"
+        "                 shadow = { enabled = false }, blur = { enabled = false }"
+        + (f', screen_shader = "{shader}"' if crt else "") + " },\n"
+        f'  group = {{ groupbar = {{ font_family = "{font}", gradients = false }} }},\n'
+        "  animations = { enabled = false },\n"
+        "})\n"
+        f'if aiws then aiws.titlebar = {{ bar = "rgb({h(u["bg1"])})", text = "rgb({h(u["fg"])})", font = "{font}" }} end\n')
+
+
+def _hypr_retro_shader(p: dict) -> dict[str, str]:
+    if p.get("id") != "aiws-retro":
+        return {}
+    from . import retro
+    return {"retro-crt.frag": retro.hypr_shader(retro.crt())} if retro.crt() else {}
 
 
 _IDLE_DIM_OLD = """# Dim after 2.5 minutes.

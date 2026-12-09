@@ -1,21 +1,30 @@
 /*
-    AIWS Retro: a phosphor monitor look for every window. Based on KWin's colour blindness
-    correction effect (Fushan Wen, GPL-2.0-or-later).
+    AIWS Retro: the CRT. The whole screen through one phosphor tube: the scene is
+    drawn into an offscreen texture (as KWin's zoom effect does), then onto the
+    output through a shader with bloom, a faintly lit raster and darker edges.
     SPDX-License-Identifier: GPL-2.0-or-later
 */
 #pragma once
 
 #include <QColor>
-#include <QStringList>
-#include <unordered_set>
+#include <map>
+#include <memory>
 
-#include "effect/offscreeneffect.h"
+#include "core/colorspace.h"
+#include "effect/effect.h"
 #include "opengl/glshadermanager.h"
+
+namespace KWin
+{
+class GLFramebuffer;
+class GLTexture;
+class LogicalOutput;
+}
 
 namespace AiwsRetro
 {
 
-class RetroEffect : public KWin::OffscreenEffect
+class RetroEffect : public KWin::Effect
 {
     Q_OBJECT
 
@@ -24,31 +33,38 @@ public:
     ~RetroEffect() override;
 
     bool isActive() const override;
-    bool provides(Feature) override;
     void reconfigure(ReconfigureFlags flags) override;
     int requestedEffectChainPosition() const override;
-    bool drawWindow(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
-                    KWin::EffectWindow *w, int mask, const KWin::Region &logicalRegion,
-                    KWin::WindowPaintData &data) override;
+    void prePaintScreen(KWin::ScreenPrePaintData &data) override;
+    bool paintScreen(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport, int mask,
+                     const KWin::Region &deviceRegion, KWin::LogicalOutput *screen) override;
+    void postPaintScreen() override;
 
     static bool supported();
 
 private Q_SLOTS:
-    void slotWindowAdded(KWin::EffectWindow *w);
-    void slotWindowDeleted(KWin::EffectWindow *w);
+    void slotScreenRemoved(KWin::LogicalOutput *screen);
 
 private:
+    struct Offscreen
+    {
+        std::unique_ptr<KWin::GLTexture> texture;
+        std::unique_ptr<KWin::GLFramebuffer> framebuffer;
+        KWin::RectF viewport;
+        std::shared_ptr<KWin::ColorDescription> color = KWin::ColorDescription::sRGB;
+    };
+    Offscreen *ensure(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
+                      KWin::LogicalOutput *screen);
     void readConfig();
-    bool isAccent(KWin::EffectWindow *w) const;
 
     QColor m_tint;
-    float m_mono = 1.0f;
-    float m_scanlines = 0.18f;
-    float m_scanPeriod = 3.0f;
-    float m_vignette = 0.25f;
-    float m_glow = 0.15f;
-    QStringList m_accent;
-    std::unordered_set<KWin::EffectWindow *> m_windows;
+    float m_mono = 0.0f;
+    float m_scanlines = 0.0f;
+    float m_glow = 0.0f;
+    float m_vignette = 0.0f;
+    float m_lift = 0.0f;
+    int m_fullFrames = 3;         // paint whole screens into fresh textures first
+    std::map<KWin::LogicalOutput *, Offscreen> m_offscreen;
     std::unique_ptr<KWin::GLShader> m_shader;
 };
 

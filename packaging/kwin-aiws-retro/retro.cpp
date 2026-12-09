@@ -1,6 +1,6 @@
 /*
-    AIWS Retro: a phosphor monitor look for every window. Based on KWin's colour blindness
-    correction effect (Fushan Wen, GPL-2.0-or-later).
+    AIWS Retro: the CRT (see retro.h). The offscreen pattern follows KWin's zoom
+    effect (GPL-2.0-or-later).
     SPDX-License-Identifier: GPL-2.0-or-later
 */
 #include "retro.h"
@@ -8,7 +8,7 @@
 #include "core/rendertarget.h"
 #include "core/renderviewport.h"
 #include "effect/effecthandler.h"
-#include "opengl/glshader.h"
+#include "opengl/glutils.h"
 #include "retroconfig.h"
 
 #include <QLoggingCategory>
@@ -29,17 +29,7 @@ RetroEffect::RetroEffect()
     ensureResources();
     RetroConfig::instance(effects->config());
     readConfig();
-    m_shader = ShaderManager::instance()->generateShaderFromFile(ShaderTrait::MapTexture, QString(),
-                                                                 QStringLiteral(":/effects/aiws_retro/shaders/retro.frag"));
-    if (!m_shader) {
-        qCCritical(AIWS_RETRO) << "AIWS Retro: the shader did not compile; the effect stays off";
-        return;
-    }
-    for (EffectWindow *w : effects->stackingOrder()) {
-        slotWindowAdded(w);
-    }
-    connect(effects, &EffectsHandler::windowAdded, this, &RetroEffect::slotWindowAdded);
-    connect(effects, &EffectsHandler::windowDeleted, this, &RetroEffect::slotWindowDeleted);
+    connect(effects, &EffectsHandler::screenRemoved, this, &RetroEffect::slotScreenRemoved);
     effects->addRepaintFull();
 }
 
@@ -56,77 +46,117 @@ void RetroEffect::readConfig()
     m_tint = RetroConfig::tint();
     m_mono = std::clamp<float>(RetroConfig::mono(), 0.0f, 1.0f);
     m_scanlines = std::clamp<float>(RetroConfig::scanlines(), 0.0f, 1.0f);
-    m_scanPeriod = std::clamp<float>(RetroConfig::scanlinePeriod(), 1.0f, 16.0f);
-    m_vignette = std::clamp<float>(RetroConfig::vignette(), 0.0f, 1.0f);
     m_glow = std::clamp<float>(RetroConfig::glow(), 0.0f, 1.0f);
-    m_accent = RetroConfig::accentClasses();
-}
-
-bool RetroEffect::isAccent(EffectWindow *w) const
-{
-    const QString cls = w->windowClass();
-    for (const QString &a : m_accent) {
-        if (!a.isEmpty() && cls.contains(a, Qt::CaseInsensitive)) {
-            return true;
-        }
-    }
-    return false;
-}
-
-void RetroEffect::slotWindowAdded(EffectWindow *w)
-{
-    if (!m_shader || m_windows.contains(w)) {
-        return;
-    }
-    redirect(w);
-    setShader(w, m_shader.get());
-    m_windows.insert(w);
-}
-
-void RetroEffect::slotWindowDeleted(EffectWindow *w)
-{
-    m_windows.erase(w);
-}
-
-bool RetroEffect::drawWindow(const RenderTarget &renderTarget, const RenderViewport &viewport, EffectWindow *w,
-                             int mask, const Region &logicalRegion, WindowPaintData &data)
-{
-    if (m_shader) {
-        // the uniforms stay in the program; OffscreenEffect binds it again and adds its own
-        ShaderBinder binder(m_shader.get());
-        m_shader->setUniform("tint", QVector3D(m_tint.redF(), m_tint.greenF(), m_tint.blueF()));
-        m_shader->setUniform("mono", isAccent(w) ? 0.0f : m_mono);
-        m_shader->setUniform("scanlines", m_scanlines);
-        m_shader->setUniform("scanPeriod", float(m_scanPeriod * viewport.scale()));
-        m_shader->setUniform("vignette", m_vignette);
-        m_shader->setUniform("glow", m_glow);
-        const QSize size = renderTarget.size();
-        m_shader->setUniform("screenSize", QVector2D(size.width(), size.height()));
-        const QSizeF ws = w->expandedGeometry().size() * viewport.scale();
-        m_shader->setUniform("texelSize", QVector2D(1.0 / std::max(1.0, ws.width()), 1.0 / std::max(1.0, ws.height())));
-    }
-    return OffscreenEffect::drawWindow(renderTarget, viewport, w, mask, logicalRegion, data);
+    m_vignette = std::clamp<float>(RetroConfig::vignette(), 0.0f, 1.0f);
+    m_lift = std::clamp<float>(RetroConfig::lift(), 0.0f, 0.2f);
 }
 
 bool RetroEffect::isActive() const
 {
-    return !m_windows.empty();
-}
-
-bool RetroEffect::provides(Feature f)
-{
-    return f == Contrast;
+    return m_scanlines > 0 || m_glow > 0 || m_vignette > 0 || m_lift > 0 || m_mono > 0;
 }
 
 void RetroEffect::reconfigure(ReconfigureFlags)
 {
-    readConfig();       // all of it is uniforms: no re-redirecting needed
+    readConfig();
+    m_fullFrames = 3;
     effects->addRepaintFull();
 }
 
 int RetroEffect::requestedEffectChainPosition() const
 {
-    return 99;          // after everything else: the whole picture goes through the phosphor
+    return 2;           // first in the chain: the tube wraps everything drawn after it
+}
+
+void RetroEffect::prePaintScreen(ScreenPrePaintData &data)
+{
+    if (m_fullFrames > 0) {
+        data.mask |= PAINT_SCREEN_TRANSFORMED;   // fresh textures: paint all of them once
+    }
+    effects->prePaintScreen(data);
+}
+
+void RetroEffect::postPaintScreen()
+{
+    if (m_fullFrames > 0) {
+        --m_fullFrames;
+    }
+    effects->postPaintScreen();
+}
+
+void RetroEffect::slotScreenRemoved(LogicalOutput *screen)
+{
+    if (auto it = m_offscreen.find(screen); it != m_offscreen.end()) {
+        effects->makeOpenGLContextCurrent();
+        m_offscreen.erase(it);
+    }
+}
+
+RetroEffect::Offscreen *RetroEffect::ensure(const RenderTarget &renderTarget, const RenderViewport &viewport,
+                                            LogicalOutput *screen)
+{
+    const QSize nativeSize = viewport.deviceSize();
+    Offscreen &data = m_offscreen[screen];
+    data.viewport = viewport.renderRect();
+    data.color = renderTarget.colorDescription();
+    const GLenum format = renderTarget.colorDescription() == ColorDescription::sRGB ? GL_RGBA8 : GL_RGBA16F;
+    if (!data.texture || data.texture->size() != nativeSize || data.texture->internalFormat() != format) {
+        data.texture = GLTexture::allocate(format, nativeSize);
+        if (!data.texture) {
+            return nullptr;
+        }
+        data.texture->setFilter(GL_LINEAR);
+        data.texture->setWrapMode(GL_CLAMP_TO_EDGE);
+        data.framebuffer = std::make_unique<GLFramebuffer>(data.texture.get());
+        m_fullFrames = std::max(m_fullFrames, 2);
+        effects->addRepaintFull();
+    }
+    return &data;
+}
+
+bool RetroEffect::paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask,
+                              const Region &deviceRegion, LogicalOutput *screen)
+{
+    if (!m_shader) {
+        m_shader = ShaderManager::instance()->generateShaderFromFile(ShaderTrait::MapTexture, QString(),
+                                                                     QStringLiteral(":/effects/aiws_retro/shaders/retro.frag"));
+        if (!m_shader) {
+            qCCritical(AIWS_RETRO) << "AIWS Retro: the CRT shader did not compile; drawing without it";
+        }
+    }
+    Offscreen *off = m_shader ? ensure(renderTarget, viewport, screen) : nullptr;
+    if (!off) {
+        return effects->paintScreen(renderTarget, viewport, mask, deviceRegion, screen);
+    }
+
+    // the scene, as it would have been drawn, into the tube's texture
+    RenderTarget offTarget(off->framebuffer.get(), renderTarget.colorDescription());
+    RenderViewport offViewport(viewport.renderRect(), viewport.scale(), offTarget, QPoint());
+    GLFramebuffer::pushFramebuffer(off->framebuffer.get());
+    const bool ok = effects->paintScreen(offTarget, offViewport, mask, deviceRegion, screen);
+    GLFramebuffer::popFramebuffer();
+    if (!ok) {
+        return false;
+    }
+
+    // ... and onto the screen through the phosphor
+    const auto scale = viewport.scale();
+    ShaderManager::instance()->pushShader(m_shader.get());
+    QMatrix4x4 matrix;
+    matrix.translate(off->viewport.x() * scale, off->viewport.y() * scale);
+    m_shader->setUniform(GLShader::Mat4Uniform::ModelViewProjectionMatrix, viewport.projectionMatrix() * matrix);
+    m_shader->setColorspaceUniforms(off->color, renderTarget.colorDescription(), RenderingIntent::Perceptual);
+    m_shader->setUniform("tint", QVector3D(m_tint.redF(), m_tint.greenF(), m_tint.blueF()));
+    m_shader->setUniform("mono", m_mono);
+    m_shader->setUniform("scanlines", m_scanlines);
+    m_shader->setUniform("glow", m_glow);
+    m_shader->setUniform("vignette", m_vignette);
+    m_shader->setUniform("lift", m_lift);
+    m_shader->setUniform("scanPeriod", float(std::max(2.0, std::round(3.0 * scale))));
+    m_shader->setUniform("texSize", QVector2D(off->texture->width(), off->texture->height()));
+    off->texture->render(off->viewport.size() * scale);
+    ShaderManager::instance()->popShader();
+    return true;
 }
 
 } // namespace AiwsRetro

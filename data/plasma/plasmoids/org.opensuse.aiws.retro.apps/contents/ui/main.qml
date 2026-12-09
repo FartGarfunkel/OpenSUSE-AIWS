@@ -23,6 +23,7 @@ PlasmoidItem {
     readonly property color faint: Qt.rgba(fg.r, fg.g, fg.b, 0.32)
     readonly property color amber: Kirigami.Theme.neutralTextColor
     readonly property string mono: Kirigami.Theme.defaultFont.family
+    readonly property string pixel: "Mx437 IBM VGA 8x16"   // the era's VGA font, sharp at 16 px
     readonly property int px: Math.max(11, Kirigami.Theme.defaultFont.pixelSize > 0 ? Kirigami.Theme.defaultFont.pixelSize
                                                                                   : Math.round(Kirigami.Units.gridUnit * 0.72))
     readonly property var rainbow: ["#e8423f", "#f08a24", "#f5c518", "#3dbb4c", "#2f8fe0"]
@@ -136,9 +137,8 @@ PlasmoidItem {
                 id: label
                 anchors.centerIn: parent
                 text: "☰ " + (Plasmoid.configuration.label || "APPS")
-                font.family: root.mono
-                font.pixelSize: Math.max(10, Math.round(btn.height * 0.4))
-                font.bold: true
+                font.family: root.pixel
+                font.pixelSize: 16
                 color: btn.lit ? root.bg : root.fg
             }
         }
@@ -182,12 +182,13 @@ PlasmoidItem {
                 Layout.fillWidth: true
                 Text {
                     text: "AIWS RETRO"
-                    font.family: root.mono; font.pixelSize: Math.round(root.px * 1.35); font.bold: true
+                    font.family: root.pixel; font.pixelSize: 32
                     color: root.fg
                 }
                 Text {
                     text: "LAUNCHER"
-                    font.family: root.mono; font.pixelSize: Math.round(root.px * 1.35)
+                    Layout.alignment: Qt.AlignBottom
+                    font.family: root.pixel; font.pixelSize: 16
                     color: root.dim
                 }
                 Item { Layout.fillWidth: true }
@@ -209,7 +210,7 @@ PlasmoidItem {
                 Layout.fillWidth: true
                 Text {
                     text: full.pending ? "CONFIRM>" : "SEARCH>"
-                    font.family: root.mono; font.pixelSize: root.px; font.bold: true
+                    font.family: root.pixel; font.pixelSize: 16
                     color: full.pending ? root.amber : root.fg
                 }
                 TextInput {
@@ -288,7 +289,7 @@ PlasmoidItem {
                             anchors.verticalCenter: parent.verticalCenter
                             x: Math.round(root.px * 0.4)
                             text: (parent.on ? "> " : "  ") + parent.modelData
-                            font.family: root.mono; font.pixelSize: root.px; font.bold: parent.on
+                            font.family: root.pixel; font.pixelSize: 16
                             color: parent.on ? root.bg : root.fg
                         }
                         MouseArea {
@@ -377,7 +378,7 @@ PlasmoidItem {
                             id: t
                             anchors.centerIn: parent
                             text: parent.modelData[0]
-                            font.family: root.mono; font.pixelSize: Math.round(root.px * 0.9)
+                            font.family: root.pixel; font.pixelSize: 16
                             color: m.containsMouse ? root.bg : root.fg
                         }
                         MouseArea {

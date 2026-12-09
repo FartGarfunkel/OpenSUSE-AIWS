@@ -19,6 +19,7 @@ Rectangle {
     readonly property color red: "#ff5050"
     readonly property string mono: "IBM Plex Mono"
     readonly property string head: "MxPlus IBM BIOS"
+    readonly property string pixel: "Mx437 IBM VGA 8x16"    // the era's VGA font, sharp at 16 / 32 px
     readonly property int px: Math.max(14, Math.round(Math.min(width, height) / 44))
     readonly property var rainbow: ["#e8423f", "#f08a24", "#f5c518", "#3dbb4c", "#2f8fe0"]
 
@@ -136,7 +137,7 @@ Rectangle {
                 id: lab
                 anchors.verticalCenter: parent.verticalCenter
                 x: Math.round(root.px * 0.7)
-                font.family: root.mono; font.pixelSize: root.px; font.bold: true
+                font.family: root.pixel; font.pixelSize: 32
                 color: root.fg
             }
             TextInput {
