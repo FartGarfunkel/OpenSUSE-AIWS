@@ -94,8 +94,10 @@ class GuardTests(Sandbox):
 
     def test_stop_signals_other_servers(self):
         guard.SERVERS.mkdir(parents=True)
-        child = subprocess.Popen([sys.executable, "-c", "import signal,time\n"
-                                  "signal.signal(signal.SIGUSR1, lambda *a: print('got', flush=True) or exit(0))\n"
+        # the handler writes with os.write: the signal can land while print('ready') is still
+        # inside stdout's buffer (a busy machine), and a print in the handler then fails
+        child = subprocess.Popen([sys.executable, "-c", "import os,signal,time\n"
+                                  "signal.signal(signal.SIGUSR1, lambda *a: (os.write(1, b'got\\n'), os._exit(0)))\n"
                                   "print('ready', flush=True)\ntime.sleep(10)"], stdout=subprocess.PIPE, text=True)
         try:
             self.assertEqual(child.stdout.readline().strip(), "ready")
