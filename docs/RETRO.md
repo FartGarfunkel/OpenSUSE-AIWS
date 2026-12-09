@@ -50,11 +50,12 @@ either one.
   dark screen and its dark text phosphor, pictures untouched. Only apps that are light on
   the whole: a white card in a dark app (Discord's login QR code) stays light, so a phone
   can still scan it.
-- **One colour rule for every pixel**: grey, black and white (every background, a page, a
-  video's dark corners) take the phosphor, and every clear colour, in any app or page, keeps
-  its hue in the paper colour. Nothing depends on where a picture was found, so pictures,
-  videos and pages never show patches or block-shaped edges, and a fullscreen video looks
-  like the same video in a window.
+- **One colour model for every pixel** (below): backgrounds and interfaces are the see-through
+  phosphor, every colour in any app or page is the soft paper colour, pictures and videos
+  are paper-coloured as a whole. Where the picture finder is unsure the look changes as a
+  soft gradient, never along block edges; apps that say they show a photo, a video or a
+  game (Wayland content-type: players, viewers, games) are pictures as a whole, like
+  anything fullscreen.
 - **Dark backgrounds look like the Control Center's**: every window's dark background,
   whatever grey the app paints (a web page, Google Messages, Discord), is drawn in the
   Control Center's smoky phosphor tint, and with see-through windows on, the frosted
@@ -101,6 +102,35 @@ Control Center → **AIWS Retro → Colours on screen**, or `aiws retro colors M
 | `full` | Pictures and videos as they are (photo and video work). |
 
 These apply on the fly to pictures, websites, videos and games, through the CRT effect.
+
+## The colour model (how it was chosen)
+
+Measured references, not guesses:
+
+- **Colour e-paper** (E Ink Kaleido 3): about 30 % of sRGB, "watercolour" colour, a grey
+  paper white (about 22 % reflectance), soft contrast.
+- **TCL NXTPAPER**: hue-accurate colour (ΔE < 1), a matte surface that scatters light (softer
+  contrast and glare), less harmful blue light *without* a yellow cast, lower peak brightness.
+
+The CRT applies one model in **Oklab** (perceptual lightness, chroma and hue), per pixel:
+
+| Part | What it does |
+|---|---|
+| Is it a colour? | Perceptual chroma above ~0.03-0.06 and not the phosphor's own hue: a pastel is a colour; a grey, a near-black, a faintly tinted dark theme and text already in the phosphor are not |
+| Greys | Go to the phosphor: all the way on an interface or background (see-through, like the Control Center), a tint inside a picture; near-blacks always all the way |
+| Colours | Keep their hue exactly; chroma scaled like paper (about half at the default) |
+| Lightness | Like a reflective screen: soft ink blacks, a paper white below full (no OLED glare) |
+| Blue | Deep blue trimmed a little, no yellow cast |
+
+`Colour strength` moves between all phosphor and full paper colour; `muted` is paper only,
+`full` leaves colours as they are. The same model, in Python, renders previews from raw
+screen captures before a change goes live.
+
+Pictures can't be told apart from an interface by the compositor in general (browsers draw
+video into the page; their video-overlay surfaces are off by default on Linux), so a picture
+finder (colour texture, filled up to the page around it) still decides where greys are a
+picture's and where they are a background's - but colours are content everywhere, the
+finder's answer is smoothed, and apps that declare their content are trusted.
 
 ## Options
 

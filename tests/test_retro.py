@@ -588,20 +588,22 @@ class Customise(unittest.TestCase):
         k = ROOT / "packaging" / "kwin-aiws-retro"
         frag = (k / "shaders" / "retro.frag").read_text()
         cpp = (k / "retro.cpp").read_text()
-        self.assertIn("vec3 colourMode(", frag)
-        self.assertIn("float realColour(", frag)
-        self.assertNotIn("teal", frag.split("vec3 colourMode(")[1].split("return mode;")[0])   # paper
-        # one rule for every pixel: what the mask decides never shows as patches - the
-        # interface and the pictures go through the same colour mode, every clear colour is
-        # content in every app, a background (grey, near-black, faint tint) never keeps a tint
-        self.assertIn("c = colourMode(mix(phosphor(lu, tl, lt), c, picture), tl, lt);", frag)
-        self.assertIn("picture = max(picture, realColour(c));", frag)
-        self.assertIn("smoothstep(0.1, 0.35, hi)", frag)
-        self.assertNotIn("float keep", frag)                     # no second rule for dark pixels
+        # one perceptual model (Oklab) for every pixel, after e-paper / NXTPAPER
+        for fn in ("vec3 toOklab(", "vec3 fromOklab(", "float colourWeight(", "vec3 paperModel(", "vec4 maskAt("):
+            self.assertIn(fn, frag)
+        self.assertIn("smoothstep(0.025, 0.06, length(lab.yz))", frag)     # perceptual chroma
+        self.assertIn("smoothstep(0.2618, 0.6109", frag)                   # the phosphor's hue is the phosphor
+        self.assertIn("1.0 - 0.5 * paperC", frag)                          # paper chroma
+        self.assertIn("0.22 + 0.73 * o.x", frag)                           # ink to paper lightness
+        self.assertIn("c = paperModel(mix(phosphor(lu, tl, lt), c, picture), mix(1.0, mono, picture), tl, lt);", frag)
+        self.assertIn("vec4 mk = pictures == 1 ? maskAt(texcoord0)", frag)  # the mask smoothed: no block edges
+        for gone in ("colourMode(", "realColour(", "float keep"):
+            self.assertNotIn(gone, frag)
         self.assertIn("where == 4 ? 0.0 : mk.r", frag)           # the store: never pictures
         self.assertIn("if (where != 4)", frag)
         self.assertIn('setUniform("pureCount", pureCount)', cpp)
         self.assertIn("add(pure, barCount + webCount + 6)", cpp)
+        self.assertIn("contentType() != ContentType::None", cpp)            # players, viewers, games say so
 
     def test_epaper_only_in_light_apps(self):
         k = ROOT / "packaging" / "kwin-aiws-retro"

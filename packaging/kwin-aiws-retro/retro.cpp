@@ -11,6 +11,7 @@
 #include "effect/effecthandler.h"
 #include "opengl/glutils.h"
 #include "retroconfig.h"
+#include "wayland/surface.h"
 
 #include <QDir>
 #include <QFile>
@@ -226,6 +227,14 @@ bool RetroEffect::matches(const QStringList &entries, const QString &windowClass
     return false;
 }
 
+// the app says what it shows (Wayland content-type-v1: a photo, a video, a game - players,
+// viewers, games): the whole window is a picture, as a fullscreen one is - no guessing
+static bool declaresContent(EffectWindow *w)
+{
+    SurfaceInterface *s = w->surface();
+    return s && s->contentType() != ContentType::None;
+}
+
 bool RetroEffect::isMonoApp(const QString &windowClass) const
 {
     return matches(m_monoClasses, windowClass);
@@ -398,7 +407,7 @@ bool RetroEffect::paintScreen(const RenderTarget &renderTarget, const RenderView
                 if (isMonoApp(cls)) {
                     app = true;
                     always = true;                       // always phosphor, whatever else
-                } else if (m_phosphorApps && !w->isFullScreen() && !matches(m_colorClasses, cls)
+                } else if (m_phosphorApps && !w->isFullScreen() && !matches(m_colorClasses, cls) && !declaresContent(w)
                            && (w->isNormalWindow() || w->isDialog() || w->isUtility() || w->isMenu()
                                || w->isDropdownMenu() || w->isPopupMenu() || w->isTooltip() || w->isComboBox())) {
                     app = true;                       // any app: it matches the desktop
