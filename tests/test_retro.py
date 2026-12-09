@@ -843,6 +843,17 @@ class EveryIconEverywhere(unittest.TestCase):
             self.assertEqual(popen.call_args.kwargs["env"]["AIWS_DESK_FRESH"], "1")
             reset.assert_not_called()
 
+    def test_kvantum_never_falls_back_to_its_blue_default(self):
+        # a piece missing from the theme is taken from Kvantum's built-in default theme, which
+        # is glossy blue: the scroll bar groove's glows (a blue trail after every scroll bar
+        # handle), a slider's ticks, the toolbar handle, the tear of a long tab row
+        from aiws import retro, retro_art as art
+        svg = art.kvantum(retro.palette())["AIWSRetro/AIWSRetro.svg"] if "AIWSRetro/AIWSRetro.svg" in \
+            art.kvantum(retro.palette()) else next(v for k, v in art.kvantum(retro.palette()).items() if k.endswith(".svg"))
+        for pid in ("slider-topglow-normal", "slider-bottomglow-normal", "slider-tick-normal", "toolbar-handle", "tab-tear"):
+            self.assertIn(f'id="{pid}"', svg)
+        self.assertGreaterEqual(retro.ART_VERSION, 6)                     # rewritten at the next login
+
     def test_screensaver(self):
         from aiws import screensaver
         self.assertEqual(screensaver.minutes(), 3)

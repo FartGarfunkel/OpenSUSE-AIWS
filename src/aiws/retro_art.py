@@ -505,6 +505,21 @@ def kvantum(p: dict) -> dict[str, str]:
     body.append(f'<g id="sizegrip-normal">{_rect(ox, oy, 12, 12, _cls(None))}'
                 + "".join(_rect(ox + 10 - 3 * i, oy + 10 - 3 * j, 2, 2, _cls(dim)) for i in range(3) for j in range(3) if i + j < 3)
                 + "</g>")
+    # Pieces Kvantum would otherwise take from its built-in default theme, which is glossy
+    # blue: the scroll bar groove's glows beside the handle (a blue trail after every
+    # scroll bar's handle - here none: a phosphor bar has no glow), a slider's tick marks,
+    # the toolbar's handle, the tear at the end of a row of tabs too long to show
+    for side in ("topglow", "bottomglow"):
+        for st in ("normal", "focused", "pressed", "toggled", "disabled"):
+            ox, oy = place(4, 12)
+            body.append(f'<g id="slider-{side}-{st}">{_rect(ox, oy, 4, 12, _cls(None))}</g>')
+    ox, oy = place(6, 2)
+    body.append(f'<g id="slider-tick-normal">{_rect(ox, oy, 6, 1, _cls(dim))}</g>')
+    ox, oy = place(12, 12)
+    body.append(f'<g id="toolbar-handle">{_rect(ox, oy, 12, 12, _cls(None))}'
+                + "".join(_rect(ox + 5, oy + 1 + 4 * i, 2, 2, _cls(dim)) for i in range(3)) + "</g>")
+    ox, oy = place(15, 15)
+    body.append(f'<g id="tab-tear">{_rect(ox, oy, 15, 15, _cls(bg0))}{_rect(ox, oy, 1, 15, _cls(dim))}</g>')
     # check boxes [■] and radio buttons (•)
     for name, mark in (("checkbox", "square"), ("radio", "dot")):
         for checked in ("", "checked-", "tristate-"):
