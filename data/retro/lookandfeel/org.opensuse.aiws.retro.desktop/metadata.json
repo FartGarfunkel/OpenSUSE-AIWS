@@ -1,0 +1,13 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Authors": [ { "Name": "OpenSUSE AIWS" } ],
+        "Category": "",
+        "Description": "AIWS Retro: the start-up screen of the retro desktop (used by AIWS Retro itself; pick AIWS Retro at the login screen for the whole desktop)",
+        "Id": "org.opensuse.aiws.retro.desktop",
+        "License": "GPL-2.0-or-later",
+        "Name": "AIWS Retro",
+        "Version": "1.0"
+    },
+    "X-Plasma-APIVersion": "2"
+}

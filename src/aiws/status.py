@@ -289,6 +289,8 @@ def collect() -> dict:
         "updates": upd,
         "hands": _hands(),
         "desk_window": _desk_window(),
+        # the AIWS panel widget draws itself as a phosphor terminal inside AIWS Retro
+        "retro": {"running": os.environ.get("AIWS_DESKTOP") == "retro"},
         "elapsed_ms": int((time.monotonic() - t0) * 1000),
     }
 

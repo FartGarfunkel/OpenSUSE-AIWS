@@ -42,6 +42,7 @@ ART_STAMP = STATE_DIR / "art.json"
 ART_VERSION = 5
 BREEZE_ICONS = Path("/usr/share/icons/breeze-dark")
 SCHEME = "AIWSRetro"
+LNF = "org.opensuse.aiws.retro.desktop"
 PLASMA_STYLE = "aiws-retro"
 CFG = Path(os.environ.get("XDG_CONFIG_HOME", paths.USER_HOME / ".config"))
 DATA_HOME = Path(os.environ.get("XDG_DATA_HOME", paths.USER_HOME / ".local" / "share"))
@@ -170,6 +171,9 @@ def look(p: dict | None = None) -> dict[str, str | None]:
         _kid("kwinrc", ("Effect-aiws_retro",), "Glow"): f"{0.25 * strength:.3f}",
         _kid("kwinrc", ("Effect-aiws_retro",), "Vignette"): f"{0.40 * strength:.3f}",
         _kid("breezerc", ("Style",), "MenuOpacity"): "100",
+        # the start-up screen: a power-on self test, WELCOME BACK! (look-and-feel package)
+        _kid("ksplashrc", ("KSplash",), "Theme"): LNF,
+        _kid("ksplashrc", ("KSplash",), "Engine"): "KSplashQML",
         _kid("plasmarc", ("Theme",), "name"): PLASMA_STYLE,
         # the env variable picks the retro shell; a stale choice in plasmashellrc would win
         _kid("plasmashellrc", ("Shell",), "ShellPackage"): None,
@@ -342,6 +346,12 @@ def _to_retro() -> list[str]:
         # leaving Plasma's look: remember it exactly (absent keys too)
         prof["plasma"] = {k: _read(*_split(k)) for k in list(want) + [SCHEME_KEY]}
         _save_profiles(prof)
+    else:
+        # a key a newer AIWS manages: Retro never wrote it, so it still holds Plasma's value
+        new = [k for k in want if k not in prof.get("plasma", {})]
+        if new:
+            prof.setdefault("plasma", {}).update({k: _read(*_split(k)) for k in new})
+            _save_profiles(prof)
     user = prof.get("retro_user", {})
     for k, v in want.items():
         v = user.get(k, v) if k in user else v
@@ -458,6 +468,8 @@ def set_color(value: str) -> list[str]:
         _theme_apps()
         _live()
         notes.append("applied (apps started from now on pick it up; open ones at their next start)")
+    if settings.get("retro.enabled", False):
+        notes += system_screens(True)
     return notes
 
 
@@ -580,6 +592,50 @@ def menu() -> dict:
             "user": f"{getpass.getuser()}@{socket.gethostname().split('.')[0]}"}
 
 
+# ---- the boot and login screens (system-wide: while AIWS Retro is your desktop) ----
+
+PLYMOUTH_SPINNER = Path("/usr/share/plymouth/themes/spinner")
+
+
+def boot_art(target: str, color: str) -> int:
+    """(root, from aiws-privileged retro-boot) the boot screen in TARGET, in COLOR."""
+    out = Path(target)
+    p = art.palette(art.norm(color))
+    out.mkdir(parents=True, exist_ok=True)
+    conv = shutil.which("rsvg-convert")
+    if not conv:
+        util.die("rsvg-convert is needed to draw the boot screen (zypper in rsvg-convert)")
+    for name, text in art.plymouth(p).items():
+        if not name.endswith(".svg"):
+            (out / name).write_text(text)
+            continue
+        svg = out / name
+        svg.write_text(text)
+        png = svg.with_suffix(".png")
+        if subprocess.call([conv, "-o", str(png), str(svg)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) != 0:
+            util.die(f"could not draw {png.name}")
+        svg.unlink()
+    # the keyboard-layout and caps-lock pictures of the passphrase prompt: openSUSE's own
+    for f in ("keymap-render.png", "capslock.png", "keyboard.png"):
+        if (PLYMOUTH_SPINNER / f).is_file():
+            shutil.copyfile(PLYMOUTH_SPINNER / f, out / f)
+    return 0
+
+
+def system_screens(on: bool) -> list[str]:
+    """The login screen (SDDM) and the boot screen (Plymouth) follow your desktop. Never
+    asks: only with silent sudo (passwordless AIWS); otherwise it says how."""
+    if not util.can_sudo_silently():
+        return ["login and boot screens: unchanged (run `aiws retro on` in a terminal to change them too)"]
+    notes = []
+    args = ["on", tint()] if on else ["off"]
+    if util.privileged("retro-login", *args, check=False) == 0:
+        notes.append("login screen: " + ("AIWS Retro" if on else "openSUSE"))
+    if util.privileged("retro-boot", *args, check=False) == 0:
+        notes.append("boot screen: " + ("AIWS Retro" if on else "openSUSE") + " (start-up files rebuilt in the background)")
+    return notes
+
+
 # ---- switching -----------------------------------------------------------------
 
 def switch(on: bool, *, ask: bool = True) -> int:
@@ -587,6 +643,8 @@ def switch(on: bool, *, ask: bool = True) -> int:
     if on and not installed():
         util.die("AIWS Retro is not installed (sudo zypper in aiws-retro)")
     settings.set("retro.enabled", bool(on))
+    for n in system_screens(on):
+        util.say(n)
     return session.switch("retro" if on else "plasma", ask=ask)
 
 
@@ -624,6 +682,10 @@ def main(argv: list[str]) -> int:
     if sub == "menu":    # the ☰ APPS launcher's index (JSON)
         print(json.dumps(menu()))
         return 0
+    if sub == "boot-art":    # (root, aiws-privileged) draw the boot screen: DIR COLOR
+        if len(words) < 3:
+            util.die("aiws retro boot-art DIR COLOR")
+        return boot_art(words[1], words[2])
     if sub == "art":     # (re)write the artwork for this account
         for n in write_art(force=True) or ["artwork up to date"]:
             util.say(n)

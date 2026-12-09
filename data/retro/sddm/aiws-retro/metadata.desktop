@@ -1,0 +1,12 @@
+[SddmGreeterTheme]
+Name=AIWS Retro
+Description=AIWS Retro: an 80s/90s phosphor terminal workstation login
+Author=OpenSUSE AIWS
+License=GPL-2.0-or-later
+Type=sddm-theme
+Version=1.0
+MainScript=Main.qml
+ConfigFile=theme.conf
+Theme-Id=aiws-retro
+Theme-API=2.0
+QtVersion=6

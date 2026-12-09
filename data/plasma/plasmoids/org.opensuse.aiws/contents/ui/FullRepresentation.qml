@@ -9,7 +9,7 @@ import org.kde.kirigami as Kirigami
 Item {
     id: full
 
-    Layout.preferredWidth: Kirigami.Units.gridUnit * 24
+    Layout.preferredWidth: Kirigami.Units.gridUnit * (retro ? 28 : 24)
     Layout.preferredHeight: Kirigami.Units.gridUnit * 34
     Layout.minimumWidth: Kirigami.Units.gridUnit * 20
     Layout.minimumHeight: Kirigami.Units.gridUnit * 20
@@ -19,6 +19,8 @@ Item {
     Kirigami.Theme.inherit: false
 
     property bool showMore: false
+    // inside AIWS Retro the panel is a phosphor terminal (RetroPanel.qml)
+    readonly property bool retro: !!root.status && !!root.status.retro && root.status.retro.running
     // First run: the four headline agents up front, the rest under "More agents".
     readonly property var featured: root.agentsInstalled.length === 0 ? root.agentsMore.slice(0, 4) : []
     readonly property var moreList: root.agentsMore.slice(featured.length)
@@ -45,8 +47,15 @@ Item {
           prompt: "" }
     ]
 
+    RetroPanel {
+        anchors.fill: parent
+        visible: full.retro
+        starters: full.starters
+    }
+
     Rectangle {
         anchors.fill: parent
+        visible: !full.retro
         color: root.pal.bg
         radius: 8
         border.width: 1
@@ -57,6 +66,7 @@ Item {
         anchors.fill: parent
         anchors.margins: full.pad
         spacing: Kirigami.Units.smallSpacing * 2
+        visible: !full.retro
 
         // ---- header --------------------------------------------------------
         RowLayout {

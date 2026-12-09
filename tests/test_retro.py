@@ -181,6 +181,23 @@ class EnvManager(unittest.TestCase):
         retro.env("plasma")
         self.assertEqual(self.conf, plasma)
 
+    def test_key_added_by_an_update(self):
+        """A key a newer AIWS starts managing while Retro is already in place: Plasma's value
+        is recorded before Retro first writes it, and comes back."""
+        icons = retro._kid("kdeglobals", ("Icons",), "Theme")
+        self.conf[icons] = "Breeze-openSUSE Dark Icons"
+        real_look = retro.look
+        retro.look = lambda p=None: {k: v for k, v in real_look(p).items() if k != icons}
+        try:
+            retro.env("retro")                          # an older AIWS: icons not managed
+        finally:
+            retro.look = real_look
+        self.assertEqual(self.conf[icons], "Breeze-openSUSE Dark Icons")
+        retro.env("retro")                              # updated AIWS, next Retro login
+        self.assertEqual(self.conf[icons], art.ICON_THEME)
+        retro.env("plasma")
+        self.assertEqual(self.conf[icons], "Breeze-openSUSE Dark Icons")
+
     def test_plasma_login_is_a_no_op(self):
         self.conf["x"] = "1"
         self.assertEqual(retro.env("plasma"), [])

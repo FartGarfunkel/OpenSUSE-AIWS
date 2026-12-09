@@ -319,7 +319,10 @@ Requires:       ibm-plex-mono-fonts
 Requires:       int10h-oldschoolpc-fonts
 # sharp, outlined Qt widgets (without it: Breeze in the phosphor colours)
 Recommends:     kvantum-qt6
-Recommends:     rsvg-convert
+# draws the wallpaper and the boot screen in your phosphor colour
+Requires:       rsvg-convert
+# the boot screen: Plymouth's two-step plugin, the one openSUSE's own theme uses
+Recommends:     plymouth-plugin-two-step
 
 %description retro
 Adds "AIWS Retro" to the login screen and the AIWS desktop switcher: an 80s/90s
@@ -497,6 +500,13 @@ install -Dm0644 data/retro/session/aiws-retro.desktop %{buildroot}%{_datadir}/wa
 install -d %{buildroot}%{_datadir}/plasma/shells
 cp -a data/retro/shell/org.opensuse.aiws.retro %{buildroot}%{_datadir}/plasma/shells/
 cp -a data/plasma/plasmoids/org.opensuse.aiws.retro.apps data/plasma/plasmoids/org.opensuse.aiws.retro.tasks data/plasma/plasmoids/org.opensuse.aiws.retro.status %{buildroot}%{_datadir}/plasma/plasmoids/
+install -d %{buildroot}%{_datadir}/plasma/look-and-feel %{buildroot}%{_datadir}/sddm/themes %{buildroot}%{_datadir}/plymouth/themes/aiws-retro
+cp -a data/retro/lookandfeel/org.opensuse.aiws.retro.desktop %{buildroot}%{_datadir}/plasma/look-and-feel/
+cp -a data/retro/sddm/aiws-retro %{buildroot}%{_datadir}/sddm/themes/
+touch %{buildroot}%{_datadir}/sddm/themes/aiws-retro/theme.conf.user
+for f in aiws-retro.plymouth watermark.png throbber-0001.png throbber-0002.png entry.png bullet.png lock.png keymap-render.png capslock.png keyboard.png; do
+  touch %{buildroot}%{_datadir}/plymouth/themes/aiws-retro/$f
+done
 # (main package) every Plasma-based login puts that desktop's look in place: AIWS Retro's, or
 # Plasma's own back. In aiws, so removing aiws-retro can never leave Plasma in the retro look
 install -Dm0644 data/retro/env/aiws-desktop.sh %{buildroot}%{_sysconfdir}/xdg/plasma-workspace/env/aiws-desktop.sh
@@ -511,7 +521,8 @@ install -Dm0644 system/polkit/45-aiws-session.rules %{buildroot}%{_datadir}/polk
 install -Dm0644 data/hypr/session/start_aiws_hyprland.sh %{buildroot}%{_datadir}/uwsm/plugins/start_aiws_hyprland.sh
 rm -rf %{buildroot}%{_prefix}/lib/aiws/data/hypr %{buildroot}%{_prefix}/lib/aiws/bin/aiws-hypr \
   %{buildroot}%{_prefix}/lib/aiws/bin/start-aiws-hyprland %{buildroot}%{_prefix}/lib/aiws/bin/startaiws-retro \
-  %{buildroot}%{_prefix}/lib/aiws/data/retro/shell %{buildroot}%{_prefix}/lib/aiws/data/retro/session
+  %{buildroot}%{_prefix}/lib/aiws/data/retro/shell %{buildroot}%{_prefix}/lib/aiws/data/retro/session \
+  %{buildroot}%{_prefix}/lib/aiws/data/retro/sddm %{buildroot}%{_prefix}/lib/aiws/data/retro/lookandfeel
 python3 -m compileall -q -d %{_prefix}/lib/aiws/src %{buildroot}%{_prefix}/lib/aiws/src
 %fdupes %{buildroot}%{_prefix}/lib/aiws
 
@@ -751,6 +762,25 @@ fi
 %{_datadir}/plasma/plasmoids/org.opensuse.aiws.retro.apps
 %{_datadir}/plasma/plasmoids/org.opensuse.aiws.retro.tasks
 %{_datadir}/plasma/plasmoids/org.opensuse.aiws.retro.status
+%dir %{_datadir}/plasma/look-and-feel
+%{_datadir}/plasma/look-and-feel/org.opensuse.aiws.retro.desktop
+%dir %{_datadir}/sddm
+%dir %{_datadir}/sddm/themes
+%{_datadir}/sddm/themes/aiws-retro
+%ghost %{_datadir}/sddm/themes/aiws-retro/theme.conf.user
+%dir %{_datadir}/plymouth
+%dir %{_datadir}/plymouth/themes
+%dir %{_datadir}/plymouth/themes/aiws-retro
+%ghost %{_datadir}/plymouth/themes/aiws-retro/*
+
+%postun retro
+# AIWS Retro removed: openSUSE's login and boot screens again
+if [ "$1" = 0 ]; then
+  rm -f %{_sysconfdir}/sddm.conf.d/60-aiws-retro.conf
+  if [ "$(plymouth-set-default-theme 2>/dev/null)" = aiws-retro ]; then
+    %{_libexecdir}/aiws/aiws-privileged retro-boot off >/dev/null 2>&1 || :
+  fi
+fi
 
 %files -n patterns-aiws
 

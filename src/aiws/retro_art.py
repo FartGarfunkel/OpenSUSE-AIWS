@@ -171,6 +171,10 @@ def _rect(x, y, w, h, paint: str) -> str:
     return f'<rect x="{x:g}" y="{y:g}" width="{w:g}" height="{h:g}" {paint}/>'
 
 
+def _fill(color: str) -> str:
+    return f'style="fill:{color}"'
+
+
 def _cls(spec) -> str:
     """('Text', 0.5) -> a colour-scheme class paint; '#rrggbb' -> a fixed colour."""
     if spec is None:
@@ -1047,6 +1051,105 @@ def icon_index() -> str:
     for d, ctx in dirs.items():   # one 22 px set for every size: line icons, like the era
         out += [f"[{d}]", "Size=22", "MinSize=8", "MaxSize=512", "Type=Scalable", f"Context={ctx}", ""]
     return "\n".join(out)
+
+
+# ---- the boot screen (Plymouth, two-step: the plugin openSUSE's own theme uses) ----
+
+PLYMOUTH = "aiws-retro"
+
+
+def plymouth(p: dict) -> dict[str, str]:
+    """aiws-retro.plymouth and the SVGs its PNGs are drawn from (aiws retro boot-art)."""
+    u = p["ui"]
+    fg, bg0, dim = u["fg"], u["bg0"], u["fg_dim"]
+    hexn = lambda c: "0x" + c.lstrip("#")  # noqa: E731
+    # the PC BIOS font is square: 10 letters at 88 px are 880 px wide
+    stripes = "".join(_rect(40, 150 + i * 9, 880, 9, f'style="fill:{c}"') for i, c in enumerate(RAINBOW))
+    files = {
+        "watermark.svg": (
+            '<svg xmlns="http://www.w3.org/2000/svg" width="960" height="280" viewBox="0 0 960 280">'
+            f'<text x="40" y="128" style="font-family:\'{HEAD_FONT}\';font-size:88px;fill:{fg}">AIWS RETRO</text>'
+            f'{stripes}'
+            f'<text x="40" y="240" style="font-family:\'{FONT}\';font-size:26px;fill:{dim}">'
+            'OPENSUSE TUMBLEWEED · AI WORKSTATION</text></svg>\n'),
+        # the cursor blinks while the system starts
+        "throbber-0001.svg": f'<svg xmlns="http://www.w3.org/2000/svg" width="24" height="36">{_rect(2, 2, 20, 32, _fill(fg))}</svg>\n',
+        "throbber-0002.svg": '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="36"></svg>\n',
+        # the passphrase prompt (encrypted disks)
+        "entry.svg": (f'<svg xmlns="http://www.w3.org/2000/svg" width="320" height="34">'
+                      f'{_rect(0, 0, 320, 34, _fill(bg0))}'
+                      f'<rect x="0.5" y="0.5" width="319" height="33" style="fill:none;stroke:{fg};stroke-width:1"/></svg>\n'),
+        "bullet.svg": f'<svg xmlns="http://www.w3.org/2000/svg" width="12" height="16">{_rect(1, 2, 10, 12, _fill(fg))}</svg>\n',
+        "lock.svg": (f'<svg xmlns="http://www.w3.org/2000/svg" width="34" height="34">'
+                     f'<path d="M10 15 V10 A7 7 0 0 1 24 10 V15" style="fill:none;stroke:{fg};stroke-width:2.5"/>'
+                     f'{_rect(6, 15, 22, 16, _fill(fg))}</svg>\n'),
+    }
+    files[f"{PLYMOUTH}.plymouth"] = f"""[Plymouth Theme]
+Name=AIWS Retro
+Description=AIWS Retro: the phosphor start-up screen (aiws retro on)
+ModuleName=two-step
+
+[two-step]
+Font={FONT} 12
+TitleFont={FONT} 20
+ImageDir=/usr/share/plymouth/themes/{PLYMOUTH}
+WatermarkPath=/usr/share/plymouth/themes/{PLYMOUTH}/watermark.png
+WatermarkHorizontalAlignment=.5
+WatermarkVerticalAlignment=.42
+HorizontalAlignment=.5
+VerticalAlignment=.62
+DialogHorizontalAlignment=.5
+DialogVerticalAlignment=.62
+TitleHorizontalAlignment=.5
+TitleVerticalAlignment=.30
+Transition=none
+TransitionDuration=0.0
+BackgroundStartColor={hexn(bg0)}
+BackgroundEndColor={hexn(bg0)}
+ProgressBarBackgroundColor={hexn(u['bg3'])}
+ProgressBarForegroundColor={hexn(fg)}
+ProgressBarWidth=420
+ProgressBarHeight=6
+ProgressBarHorizontalAlignment=.5
+ProgressBarVerticalAlignment=.70
+DialogClearsFirmwareBackground=true
+MessageBelowAnimation=true
+
+[boot-up]
+UseEndAnimation=false
+UseFirmwareBackground=false
+UseProgressBar=true
+
+[shutdown]
+UseEndAnimation=false
+UseFirmwareBackground=false
+
+[reboot]
+UseEndAnimation=false
+UseFirmwareBackground=false
+
+[updates]
+SuppressMessages=true
+ProgressBarShowPercentComplete=true
+UseProgressBar=true
+Title=INSTALLING UPDATES...
+SubTitle=DO NOT TURN OFF YOUR COMPUTER
+
+[system-upgrade]
+SuppressMessages=true
+ProgressBarShowPercentComplete=true
+UseProgressBar=true
+Title=UPGRADING SYSTEM...
+SubTitle=DO NOT TURN OFF YOUR COMPUTER
+
+[firmware-upgrade]
+SuppressMessages=true
+ProgressBarShowPercentComplete=true
+UseProgressBar=true
+Title=UPGRADING FIRMWARE...
+SubTitle=DO NOT TURN OFF YOUR COMPUTER
+"""
+    return files
 
 
 # ---- wallpaper and fonts -------------------------------------------------------
