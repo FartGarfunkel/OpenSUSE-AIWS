@@ -12,6 +12,8 @@
 #include "opengl/glutils.h"
 #include "retroconfig.h"
 
+#include <QDir>
+#include <QFile>
 #include <QLoggingCategory>
 #include <QVector4D>
 
@@ -37,15 +39,39 @@ RetroEffect::RetroEffect()
 
 RetroEffect::~RetroEffect() = default;
 
-bool RetroEffect::buildPictureMask(Offscreen *off)
+std::unique_ptr<GLShader> RetroEffect::loadShader(const QString &name) const
+{
+    // development (kwinrc ShaderDir): a shader from that folder, the built-in one if it
+    // is missing there or does not compile
+    if (!m_shaderDir.isEmpty()) {
+        const QString path = QDir(m_shaderDir).filePath(name);
+        if (QFile::exists(path)) {
+            if (auto s = ShaderManager::instance()->generateShaderFromFile(ShaderTrait::MapTexture, QString(), path)) {
+                return s;
+            }
+            qCWarning(AIWS_RETRO) << "AIWS Retro:" << path << "did not compile; using the built-in shader";
+        }
+    }
+    return ShaderManager::instance()->generateShaderFromFile(ShaderTrait::MapTexture, QString(),
+                                                             QStringLiteral(":/effects/aiws_retro/shaders/") + name);
+}
+
+void RetroEffect::dropShaders()
+{
+    // read again at the next frame (a changed ShaderDir, or its files)
+    effects->makeOpenGLContextCurrent();
+    m_shader.reset();
+    m_maskShader.reset();
+    m_morphShader.reset();
+    m_holdShader.reset();
+}
+
+bool RetroEffect::buildPictureMask(Offscreen *off, const QList<QVector4D> &webRects)
 {
     if (!m_maskShader) {
-        m_maskShader = ShaderManager::instance()->generateShaderFromFile(ShaderTrait::MapTexture, QString(),
-                                                                         QStringLiteral(":/effects/aiws_retro/shaders/mask.frag"));
-        m_morphShader = ShaderManager::instance()->generateShaderFromFile(ShaderTrait::MapTexture, QString(),
-                                                                          QStringLiteral(":/effects/aiws_retro/shaders/morph.frag"));
-        m_holdShader = ShaderManager::instance()->generateShaderFromFile(ShaderTrait::MapTexture, QString(),
-                                                                         QStringLiteral(":/effects/aiws_retro/shaders/hold.frag"));
+        m_maskShader = loadShader(QStringLiteral("mask.frag"));
+        m_morphShader = loadShader(QStringLiteral("morph.frag"));
+        m_holdShader = loadShader(QStringLiteral("hold.frag"));
     }
     if (!m_maskShader || !m_morphShader || !m_holdShader) {
         return false;
@@ -85,15 +111,27 @@ bool RetroEffect::buildPictureMask(Offscreen *off)
     m_maskShader->setUniform(GLShader::Mat4Uniform::ModelViewProjectionMatrix, projection);
     m_maskShader->setUniform("sceneSize", QVector2D(off->texture->width(), off->texture->height()));
     m_maskShader->setUniform("maskSize", maskSize);
+    {
+        // the phosphor's hue in the chroma plane: its own text and lines are never a picture
+        const QVector2D ch(m_tint.redF() - m_tint.greenF(), 0.5 * (m_tint.redF() + m_tint.greenF()) - m_tint.blueF());
+        m_maskShader->setUniform("tintDir", ch.length() > 0.05f ? ch.normalized() : QVector2D());
+    }
+    m_maskShader->setUniform("webCount", int(std::min<qsizetype>(webRects.size(), 16)));
+    for (int i = 0; i < webRects.size() && i < 16; ++i) {
+        m_maskShader->setUniform(QStringLiteral("webRects[%1]").arg(i).toLatin1().constData(), webRects[i]);
+    }
+    m_maskShader->setUniform("flipY", m_maskFlipY ? 1 : 0);
     off->texture->render(QSizeF(size));
     ShaderManager::instance()->popShader();
     GLFramebuffer::popFramebuffer();
 
-    // 2. clean up: shrink 2, grow 2 (drops icons, logos, buttons), grow 3, shrink 3 (fills a
-    //    photo's flat parts) - each along x, then y, ping-ponging between the two masks
-    //    then fill: what lies between picture on both sides (16 blocks) is picture
+    // 2. clean up, each along x, then y, ping-ponging between the two masks: shrink 2,
+    //    grow 2 (drops icons, logos, buttons); then each picture fills its rectangle up to
+    //    the page around it (twice: rows, columns, rows, columns), and one block more, so
+    //    its edges are picture to the last pixel (the page in those blocks is dark and
+    //    looks the same either way)
     struct Pass { int radius; int grow; };
-    const Pass passes[] = {{2, 0}, {5, 1}, {3, 0}, {16, 2}};
+    const Pass passes[] = {{2, 0}, {2, 1}, {m_fillReach, 3}, {m_fillReach, 3}, {1, 1}};
     ShaderManager::instance()->pushShader(m_morphShader.get());
     m_morphShader->setUniform(GLShader::Mat4Uniform::ModelViewProjectionMatrix, projection);
     m_morphShader->setUniform("maskSize", maskSize);
@@ -191,6 +229,10 @@ void RetroEffect::readConfig()
     m_glow = std::clamp<float>(RetroConfig::glow(), 0.0f, 1.0f);
     m_vignette = std::clamp<float>(RetroConfig::vignette(), 0.0f, 1.0f);
     m_lift = std::clamp<float>(RetroConfig::lift(), 0.0f, 0.2f);
+    m_shaderDir = RetroConfig::shaderDir().trimmed();
+    m_debugMask = RetroConfig::debugMask();
+    m_maskFlipY = RetroConfig::maskFlipY();
+    m_fillReach = std::clamp(RetroConfig::fillReach(), 0, 96);
 }
 
 bool RetroEffect::isActive() const
@@ -202,6 +244,7 @@ bool RetroEffect::isActive() const
 void RetroEffect::reconfigure(ReconfigureFlags)
 {
     readConfig();
+    dropShaders();
     m_fullFrames = 3;
     effects->addRepaintFull();
 }
@@ -261,8 +304,7 @@ bool RetroEffect::paintScreen(const RenderTarget &renderTarget, const RenderView
                               const Region &deviceRegion, LogicalOutput *screen)
 {
     if (!m_shader) {
-        m_shader = ShaderManager::instance()->generateShaderFromFile(ShaderTrait::MapTexture, QString(),
-                                                                     QStringLiteral(":/effects/aiws_retro/shaders/retro.frag"));
+        m_shader = loadShader(QStringLiteral("retro.frag"));
         if (!m_shader) {
             qCCritical(AIWS_RETRO) << "AIWS Retro: the CRT shader did not compile; drawing without it";
         }
@@ -290,6 +332,7 @@ bool RetroEffect::paintScreen(const RenderTarget &renderTarget, const RenderView
     // picture mask). Anything above them keeps the screen's colours. Worked out in logical
     // coordinates, then mapped like KWin's own blits (the output's rotation and flips).
     QList<QVector4D> rects;
+    QList<QVector4D> maskWeb;     // the browsers again, in the tube's texture (the picture mask)
     int barCount = 0;
     int webCount = 0;
     if (m_panelMono || m_phosphorApps || !m_monoClasses.isEmpty()) {
@@ -346,8 +389,15 @@ bool RetroEffect::paintScreen(const RenderTarget &renderTarget, const RenderView
         add(web, barCount + 14);
         webCount = rects.size() - barCount;
         add(apps, 32);
+        for (const Rect &r : web.rects()) {
+            if (maskWeb.size() >= 16) {
+                break;
+            }
+            const RectF d = offViewport.mapToRenderTarget(RectF(r.x(), r.y(), r.width(), r.height()));
+            maskWeb.append(QVector4D(d.left(), d.top(), d.left() + d.width(), d.top() + d.height()));
+        }
     }
-    const bool pictures = rects.size() > barCount && buildPictureMask(off);
+    const bool pictures = rects.size() > barCount && buildPictureMask(off, maskWeb);
 
     ShaderManager::instance()->pushShader(m_shader.get());
     QMatrix4x4 matrix;
@@ -361,6 +411,7 @@ bool RetroEffect::paintScreen(const RenderTarget &renderTarget, const RenderView
     m_shader->setUniform("barCount", barCount);
     m_shader->setUniform("webCount", webCount);
     m_shader->setUniform("pictures", pictures ? 1 : 0);
+    m_shader->setUniform("debugMask", m_debugMask);
     m_shader->setUniform("maskTex", 1);
     if (pictures) {
         glActiveTexture(GL_TEXTURE1);

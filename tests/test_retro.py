@@ -562,6 +562,29 @@ class Customise(unittest.TestCase):
         self.assertIn("add(apps, 32)", cpp)              # never more than the shader holds
         self.assertIn("rects.size() >= limit", cpp)
 
+    def test_pictures_whole_and_glass(self):
+        k = ROOT / "packaging" / "kwin-aiws-retro"
+        mask = (k / "shaders" / "mask.frag").read_text()
+        morph = (k / "shaders" / "morph.frag").read_text()
+        frag = (k / "shaders" / "retro.frag").read_text()
+        hold = (k / "shaders" / "hold.frag").read_text()
+        cpp = (k / "retro.cpp").read_text()
+        self.assertIn("offTint", mask)                   # phosphor text is never a picture
+        self.assertIn("webRects[16]", mask)              # in browsers only a dark page stops a picture
+        self.assertIn("grow == 3", morph)                # a picture fills its rectangle up to the page
+        self.assertIn("now.b", hold)                     # the page survives the time hold
+        self.assertIn("{m_fillReach, 3}", cpp)
+        self.assertIn("maskWeb.size() >= 16", cpp)       # never more than mask.frag holds
+        self.assertIn("pageNear(dir) && pageNear(-dir)", frag)   # a picture's edge stays picture
+        self.assertIn("mix(phosphor(lu, tl, lt), mode, keep)", frag)   # the Control Center's glass
+        spec = (ROOT / "packaging" / "kwin6-effect-aiws-retro.spec").read_text()
+        cmake = (k / "CMakeLists.txt").read_text()
+        ver = re.search(r"^Version:\s*(\S+)", spec, re.M).group(1)
+        self.assertIn(f"VERSION {ver} ", cmake)          # aiws-retro-effect update compares them
+        self.assertIn("AIWS_RETRO_PLUGIN", cmake)        # dev builds load without logging out
+        aiws = (ROOT / "packaging" / "aiws.spec").read_text()
+        self.assertIn("%{py}-linkify-it-py", aiws)       # Textual's Markdown needs it (the AI chat)
+
 
 class BrowserMenus(unittest.TestCase):
     def test_userchrome_block_in_and_out(self):

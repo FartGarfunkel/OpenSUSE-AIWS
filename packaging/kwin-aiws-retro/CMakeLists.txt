@@ -1,6 +1,6 @@
 # AIWS Retro: phosphor + CRT look for every window (KWin effect). GPL-2.0-or-later.
 cmake_minimum_required(VERSION 3.16.0)
-project(kwin_aiws_retro VERSION 1.0.0 LANGUAGES CXX)
+project(kwin_aiws_retro VERSION 1.1.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(NOT CMAKE_BUILD_TYPE)
@@ -21,4 +21,8 @@ set(aiws_retro_SOURCES main.cpp retro.cpp retro.qrc)
 kconfig_add_kcfg_files(aiws_retro_SOURCES retroconfig.kcfgc)
 add_library(aiws_retro MODULE ${aiws_retro_SOURCES})
 target_link_libraries(aiws_retro PRIVATE KWin::kwin KF6::ConfigGui KDecoration3::KDecoration)
+# development: another plugin file name (-DAIWS_RETRO_PLUGIN=aiws_retro_dev1) loads into a
+# running KWin next to the installed effect, without logging out
+set(AIWS_RETRO_PLUGIN "aiws_retro" CACHE STRING "the effect's plugin (file) name")
+set_target_properties(aiws_retro PROPERTIES OUTPUT_NAME ${AIWS_RETRO_PLUGIN})
 install(TARGETS aiws_retro DESTINATION ${KDE_INSTALL_PLUGINDIR}/kwin/effects/plugins)

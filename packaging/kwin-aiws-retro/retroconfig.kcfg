@@ -33,5 +33,12 @@
         <entry name="Glow" type="Double"><default>0.22</default></entry>
         <entry name="Vignette" type="Double"><default>0.2</default></entry>
         <entry name="Lift" type="Double"><default>0.006</default></entry>
+        <!-- the picture mask: how far (8 px blocks) a picture fills its rectangle per pass -->
+        <entry name="FillReach" type="Int"><default>64</default></entry>
+        <!-- development: read the shaders from this folder (reloaded on reconfigure); show
+             the picture mask (1), the glass (2), the mask's lightness (3); the mask's row order -->
+        <entry name="ShaderDir" type="String"><default></default></entry>
+        <entry name="DebugMask" type="Int"><default>0</default></entry>
+        <entry name="MaskFlipY" type="Bool"><default>true</default></entry>
     </group>
 </kcfg>

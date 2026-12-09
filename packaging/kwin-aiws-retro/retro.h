@@ -7,7 +7,9 @@
 #pragma once
 
 #include <QColor>
+#include <QList>
 #include <QStringList>
+#include <QVector4D>
 #include <map>
 #include <memory>
 
@@ -64,7 +66,9 @@ private:
                       KWin::LogicalOutput *screen);
     void readConfig();
     bool isMonoApp(const QString &windowClass) const;
-    bool buildPictureMask(Offscreen *off);
+    bool buildPictureMask(Offscreen *off, const QList<QVector4D> &webRects);
+    std::unique_ptr<KWin::GLShader> loadShader(const QString &name) const;
+    void dropShaders();
     static bool matches(const QStringList &entries, const QString &windowClass);
 
     QColor m_tint;
@@ -80,6 +84,10 @@ private:
     float m_glow = 0.0f;
     float m_vignette = 0.0f;
     float m_lift = 0.0f;
+    QString m_shaderDir;          // development: shaders read from here instead of the built-in ones
+    int m_debugMask = 0;
+    bool m_maskFlipY = true;
+    int m_fillReach = 64;         // blocks a picture fills along a row or column per pass
     int m_fullFrames = 3;         // paint whole screens into fresh textures first
     std::map<KWin::LogicalOutput *, Offscreen> m_offscreen;
     std::unique_ptr<KWin::GLShader> m_shader;

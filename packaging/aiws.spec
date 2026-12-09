@@ -106,6 +106,8 @@ Summary:        Terminal monitor and model manager for AIWS
 Requires:       %{name} = %{version}
 Requires:       %{py}-rich
 Requires:       %{py}-textual
+# Textual's Markdown (the AI chat's answers) turns on linkify; without it the chat stops
+Requires:       %{py}-linkify-it-py
 
 %description tui
 Full-screen system + AI monitor (aiws monitor) and local model manager

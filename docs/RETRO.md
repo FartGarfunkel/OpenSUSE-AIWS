@@ -37,7 +37,9 @@ either one.
   anything you install later, with its own logos and icons. The pictures in it (photos,
   websites' images, YouTube, a game's cover art, the photo you edit) keep the colours of
   *Colours on screen*: the effect finds them by their fine colour texture, which an
-  interface's flat colours and text don't have. Only AIWS's own windows, the
+  interface's flat colours and text don't have, and then takes each picture whole, up to
+  the page around it, so a video's flat parts (a game's white window, a grey wall) show
+  like the rest of it instead of in patches. Only AIWS's own windows, the
   terminals (already in the phosphor palette) and games keep colour (see *Colours on
   screen*), and so does anything fullscreen, like a film or a game. Add an app for photo
   or video work in **Customise → Keep colours for**.
@@ -46,6 +48,9 @@ either one.
   btop the phosphor palette.
 - **White pages and light apps** turn dark like e-paper: a light background becomes the
   dark screen and its dark text phosphor, pictures untouched.
+- **Dark backgrounds look like the Control Center's**: every window's dark background keeps
+  the same smoky tint as the Control Center and the terminals, and with see-through windows
+  on, the frosted desktop shows through every app the same way; text and lines stay phosphor.
 - **Icons**: every app's icon is redrawn as a phosphor line icon in the AIWS-Retro icon
   theme. Well-known apps (Steam, Firefox and the other browsers, Discord, Spotify, VLC,
   OBS, Blender, Krita, GIMP, Inkscape, Audacity, LibreOffice, Thunderbird, VS Code, Zed,
@@ -117,9 +122,19 @@ These apply on the fly to pictures, websites, videos and games, through the CRT 
   one full-screen pass (the zoom effect's offscreen pattern) with bloom, scan lines,
   vignette, the colour modes, and pure phosphor for the bar and app interfaces (worked out
   per frame from the stacking order, mapped like KWin's own blits). A picture mask at 1/8
-  size marks where the pictures are (colour texture per 8 × 8 block, then shrink/grow
-  passes that drop icons and buttons and fill a photo's calm parts). It is rebuilt
-  against each KWin update (`aiws-retro-effect`); a new build loads at the next login.
+  size marks where the pictures are: per 8 × 8 block, colour texture apart from the
+  phosphor's own hue (r) and how much of it is page, flat colourless background (b; in a
+  browser only a dark one). Shrink/grow passes drop icons and buttons; region passes let
+  each picture fill its rows and columns up to the page (`morph.frag` mode 3), so a
+  picture is drawn whole. Dark interface pixels keep the colour mode (the Control
+  Center's glass). It is rebuilt against each KWin update (`aiws-retro-effect`); a new
+  build loads at the next login.
+- **Tuning the effect** without logging out: build it under another plugin name
+  (`cmake -DAIWS_RETRO_PLUGIN=aiws_retro_dev1`), install that .so next to the packaged one
+  and swap them with `qdbus6 org.kde.KWin /Effects unloadEffect aiws_retro` /
+  `loadEffect aiws_retro_dev1`. kwinrc `[Effect-aiws_retro]` `ShaderDir=<folder>` reads the
+  shaders from that folder on every `reconfigureEffect`, and `DebugMask=1` shows the
+  picture mask (red: picture, blue: page), `2` the glass, `3` the mask's lightness.
 - **Icons** (`src/aiws/retro_icons.py`): offscreen Qt renders each app's own icon; the
   line drawing finds the outline and the colour edges, then traces them into smoothed
   strokes in the colour scheme's text colour.

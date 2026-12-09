@@ -12,5 +12,5 @@ void main()
     vec2 uv = gl_FragCoord.xy / maskSize;
     vec4 now = texture(sampler, uv);
     float was = texture(previous, uv).r;
-    fragColor = vec4(max(now.r, was * decay), now.g, 0.0, 1.0);
+    fragColor = vec4(max(now.r, was * decay), now.g, now.b, 1.0);
 }

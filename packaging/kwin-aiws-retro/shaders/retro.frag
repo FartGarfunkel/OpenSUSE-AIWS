@@ -22,6 +22,7 @@ uniform int webCount;       // the next webCount rects are browsers (web pages: 
 uniform sampler2D maskTex;  // r: where the pictures are, g: how light the background is (1/8 size)
 uniform int pictures;       // 1: the mask is there
 uniform float targetHeight; // the render target, device pixels (gl_FragCoord counts from its bottom)
+uniform int debugMask;      // 1: show the picture mask (red: picture, blue: page) - for tuning
 
 // 0: elsewhere, 1: the bar, 2: an app's window, 3: a browser's window
 int region()
@@ -47,6 +48,15 @@ vec3 phosphor(float l, vec3 tl, float lt)
     return min(p, vec3(1.0)) + min(over, 1.0) * 0.35 * (vec3(1.0) - tl);
 }
 vec3 tap(vec2 o) { return texture(sampler, texcoord0 + o / texSize).rgb; }
+
+// the page two pixels away along dir: flat, dark and colourless
+bool pageNear(vec2 dir)
+{
+    vec3 a = tap(dir * 2.0);
+    vec3 b = tap(dir * 3.0);
+    float ca = length(vec2(a.r - a.g, 0.5 * (a.r + a.g) - a.b));
+    return luma(a) < 0.3 && ca < 0.03 && max(abs(a.r - b.r), max(abs(a.g - b.g), abs(a.b - b.b))) < 0.004;
+}
 
 void main()
 {
@@ -97,13 +107,12 @@ void main()
         float picture = mk.r;
         if (picture > 0.0 && chroma < 0.06) {
             // text beside or over pictures: a colourless pixel with a flat, dark, colourless
-            // background two pixels away is the page's text, not the picture
-            for (int i = 0; i < 4; ++i) {
-                vec2 dir = i == 0 ? vec2(1.0, 0.0) : i == 1 ? vec2(-1.0, 0.0) : i == 2 ? vec2(0.0, 1.0) : vec2(0.0, -1.0);
-                vec3 a = tap(dir * 2.0);
-                vec3 b = tap(dir * 3.0);
-                float ca = length(vec2(a.r - a.g, 0.5 * (a.r + a.g) - a.b));
-                if (luma(a) < 0.3 && ca < 0.03 && max(abs(a.r - b.r), max(abs(a.g - b.g), abs(a.b - b.b))) < 0.004) {
+            // background two pixels away on BOTH sides (left and right, or above and below)
+            // is a stroke of the page's text, not the picture; a picture's own edge has the
+            // page on one side only and stays picture
+            for (int axis = 0; axis < 2; ++axis) {
+                vec2 dir = axis == 0 ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+                if (pageNear(dir) && pageNear(-dir)) {
                     picture = 0.0;
                     break;
                 }
@@ -127,7 +136,19 @@ void main()
         // (not in browsers: Dark Reader darkens the page itself; never inside a picture)
         float light = where == 2 ? smoothstep(0.55, 0.75, mk.g) * (1.0 - picture) : 0.0;
         float lu = mix(li, min(pow(1.0 - pow(l, 1.0 / 2.2), 2.2), lt), light);
-        c = mix(phosphor(lu, tl, lt), mode, picture);
+        // glass: a window's dark background keeps the colour mode, exactly as the Control
+        // Center and the terminals are drawn - its smoky tint and the frosted desktop behind
+        // a see-through window show the same in every app; its text and lines are phosphor
+        float keep = (1.0 - smoothstep(0.04, 0.07, l)) * (1.0 - light);
+        vec3 ui = mix(phosphor(lu, tl, lt), mode, keep);
+        c = mix(ui, mode, picture);
+        if (debugMask == 1) {
+            c = mix(c, vec3(mk.r, 0.0, mk.b), 0.6);
+        } else if (debugMask == 2) {
+            c = vec3(keep, clamp(l * 10.0, 0.0, 1.0), light);
+        } else if (debugMask == 3) {
+            c = vec3(mk.g);       // the mask's lightness, as the mask sees the screen
+        }
     } else {
         c = mode;
     }
