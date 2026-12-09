@@ -3987,6 +3987,22 @@ class RetroPage(Page):
                                 "Only these show the colours chosen above (and anything fullscreen): AIWS, the "
                                 "terminals and games by default. Add an app here for photo or video work "
                                 "(window names, comma-separated; name* for a prefix)", self.color_apps))
+        self.saver = QSpinBox()
+        self.saver.setRange(0, 240)
+        self.saver.setSuffix(" min")
+        self.saver.setSpecialValueText("off")
+        self.saver.editingFinished.connect(lambda: self._apply("set_screensaver", self.saver.value()))
+        l.addWidget(setting_row("Screensaver", "Digital rain in the phosphor after this long without input "
+                                               "(films and games hold it off; any key or the mouse ends it)",
+                                self.saver))
+        self.web_apps = QLineEdit()
+        self.web_apps.setMinimumWidth(240)
+        self.web_apps.editingFinished.connect(
+            lambda: self._apply("set_web_apps", [x for x in self.web_apps.text().replace(" ", "").split(",") if x]))
+        l.addWidget(setting_row("Web pages",
+                                "Browsers and web apps: every image, logo and video on a page keeps the colours "
+                                "chosen above, the page itself turns phosphor (window names; name* for a prefix)",
+                                self.web_apps))
         self.mono_apps = QLineEdit()
         self.mono_apps.setPlaceholderText("org.kde.discover, steam")
         self.mono_apps.setMinimumWidth(240)
@@ -4073,6 +4089,12 @@ class RetroPage(Page):
             self.mono_apps.setText(", ".join(st.get("phosphor_apps") or []))
         if not self.color_apps.hasFocus():
             self.color_apps.setText(", ".join(st.get("color_apps") or []))
+        if not self.saver.hasFocus():
+            self.saver.blockSignals(True)
+            self.saver.setValue(int(st.get("screensaver", 3)))
+            self.saver.blockSignals(False)
+        if not self.web_apps.hasFocus():
+            self.web_apps.setText(", ".join(st.get("web_apps") or []))
         self.every.blockSignals(True)
         self.every.setChecked(bool(st.get("phosphor_all", True)))
         self.every.blockSignals(False)

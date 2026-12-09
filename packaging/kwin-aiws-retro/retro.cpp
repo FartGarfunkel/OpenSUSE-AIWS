@@ -145,6 +145,12 @@ void RetroEffect::readConfig()
         }
     }
     m_phosphorApps = RetroConfig::phosphorApps();
+    m_webClasses.clear();
+    for (const QString &c : RetroConfig::webClasses()) {
+        if (!c.trimmed().isEmpty()) {
+            m_webClasses.append(c.trimmed().toLower());
+        }
+    }
     m_scanlines = std::clamp<float>(RetroConfig::scanlines(), 0.0f, 1.0f);
     m_glow = std::clamp<float>(RetroConfig::glow(), 0.0f, 1.0f);
     m_vignette = std::clamp<float>(RetroConfig::vignette(), 0.0f, 1.0f);
@@ -249,10 +255,12 @@ bool RetroEffect::paintScreen(const RenderTarget &renderTarget, const RenderView
     // coordinates, then mapped like KWin's own blits (the output's rotation and flips).
     QList<QVector4D> rects;
     int barCount = 0;
+    int webCount = 0;
     if (m_panelMono || m_phosphorApps || !m_monoClasses.isEmpty()) {
         const RectF screenRect = viewport.renderRect();
         Region bar;
         Region apps;
+        Region web;
         for (EffectWindow *w : effects->stackingOrder()) {
             if (!w->isVisible() || w->isMinimized() || !w->isOnCurrentDesktop() || w->isDesktop()) {
                 continue;
@@ -263,6 +271,7 @@ bool RetroEffect::paintScreen(const RenderTarget &renderTarget, const RenderView
             }
             const bool dock = m_panelMono && w->isDock();
             bool app = false;
+            bool browser = false;
             if (!dock) {
                 const QString cls = w->windowClass();
                 if (isMonoApp(cls)) {
@@ -272,18 +281,19 @@ bool RetroEffect::paintScreen(const RenderTarget &renderTarget, const RenderView
                                || w->isDropdownMenu() || w->isPopupMenu() || w->isTooltip() || w->isComboBox())) {
                     app = true;                       // any app: it matches the desktop
                 }
+                browser = app && matches(m_webClasses, cls);
             }
             const Rect whole = g.toAlignedRect();
+            bar = bar.subtracted(whole);
+            apps = apps.subtracted(whole);
+            web = web.subtracted(whole);
             if (dock) {
                 g.setTop(std::min(g.bottom(), g.top() + m_panelInset));
                 bar = bar.united(g.toAlignedRect());
-                apps = apps.subtracted(whole);
+            } else if (browser) {
+                web = web.united(whole);
             } else if (app) {
                 apps = apps.united(whole);
-                bar = bar.subtracted(whole);
-            } else {
-                apps = apps.subtracted(whole);
-                bar = bar.subtracted(whole);
             }
         }
         auto add = [&](const Region &region, int limit) {
@@ -297,6 +307,8 @@ bool RetroEffect::paintScreen(const RenderTarget &renderTarget, const RenderView
         };
         add(bar, 4);
         barCount = rects.size();
+        add(web, barCount + 14);
+        webCount = rects.size() - barCount;
         add(apps, 32);
     }
     const bool pictures = rects.size() > barCount && buildPictureMask(off);
@@ -311,6 +323,7 @@ bool RetroEffect::paintScreen(const RenderTarget &renderTarget, const RenderView
     m_shader->setUniform("fade", m_fade);
     m_shader->setUniform("monoCount", int(rects.size()));
     m_shader->setUniform("barCount", barCount);
+    m_shader->setUniform("webCount", webCount);
     m_shader->setUniform("pictures", pictures ? 1 : 0);
     m_shader->setUniform("maskTex", 1);
     if (pictures) {

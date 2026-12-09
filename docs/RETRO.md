@@ -44,12 +44,35 @@ either one.
 - **Themed where possible**: KDE apps take the AIWS Retro colour scheme and Kvantum
   style, GTK apps a matching style, Kate, VS Code and Zed a phosphor theme, terminals and
   btop the phosphor palette.
+- **White pages and light apps** turn dark like e-paper: a light background becomes the
+  dark screen and its dark text phosphor, pictures untouched.
 - **Icons**: every app's icon is redrawn as a phosphor line icon in the AIWS-Retro icon
   theme. Well-known apps (Steam, Firefox and the other browsers, Discord, Spotify, VLC,
   OBS, Blender, Krita, GIMP, Inkscape, Audacity, LibreOffice, Thunderbird, VS Code, Zed,
   Claude, Telegram, game launchers…) are drawn by hand; any other app's own icon is
-  traced into smooth strokes. Apps installed later get theirs within seconds
+  redrawn as clean outlines (its shape, or a tile's frame and the symbol in it). Apps whose
+  tray icon is a picture (Electron, Tauri…) get a tray entry with their drawn icon
+  instead, with their menu and clicks (`aiws-retro-tray.service`). Apps installed later
+  get theirs within seconds
   (`aiws-retro-icons.path` watches the app folders); `aiws retro icons` redraws by hand.
+
+## Browsers
+
+Every browser gets **uBlock Origin** (uBlock Origin Lite on Chromium-based browsers),
+**Adblock Plus** and **Dark Reader**, on both desktops: Firefox, Zen, Vivaldi, Chromium,
+Chrome, Brave and Edge, as packages or Flatpaks (`system/browser-policies`). They install
+themselves at the browser's next start online, and you can switch each one off.
+
+Inside AIWS Retro a web page is content: Dark Reader keeps the page dark, the effect turns
+its text phosphor, and every image, logo and video on it keeps the colours of *Colours on
+screen*. Browsers are listed in **Customise → Web pages**.
+
+## Screensaver
+
+After a few minutes without input (3 by default; **Customise → Screensaver**, 0 for off)
+phosphor characters rain down over the desktop, like cmatrix. Films, games and videos in
+a browser hold it off; any key or a mouse move ends it. The lock screen still comes at its
+own time. `aiws retro screensaver` runs the rain in any terminal.
 
 ## Colours on screen
 

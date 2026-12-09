@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -22,7 +23,7 @@ from pathlib import Path
 
 from . import paths, util
 
-VERSION = 5                    # bump when the drawing changes: everything is redrawn
+VERSION = 6                    # bump when the drawing changes: everything is redrawn
 GEN = "gen"                    # the theme's folder for drawn icons
 # (theme folder, display size, grid the lines are found on, stroke in grid units): drawn as
 # smooth strokes, one scalable drawing for 17 px and up (1 px lines at 22 px, like Breeze)
@@ -273,6 +274,164 @@ def svg(bits: list[list[bool]], size: int, color: str, stroke: float = 1.5) -> s
             f'stroke-linecap:round;stroke-linejoin:round" d="{"".join(d)}"/></svg>\n')
 
 
+# ---- the outline drawing (apps without a hand-drawn icon) -------------------------------
+# Like the hand-drawn set: clean shapes, not every detail - the outline of the icon's shape
+# (and its holes), and for a tile icon (a coloured square with a symbol) the outline of the
+# symbol inside it, in smooth strokes of the same weight.
+
+def _loops(inside, g):
+    """Boundaries of a pixel mask as closed loops of grid corners (crack following)."""
+    nxt = {}
+    def on(x, y):
+        return 0 <= x < g and 0 <= y < g and inside[y][x]
+    for y in range(g):
+        for x in range(g):
+            if not on(x, y):
+                continue
+            # edges with the inside on the left, going round each pixel counter-clockwise
+            if not on(x, y - 1):
+                nxt.setdefault((x + 1, y), []).append((x, y))
+            if not on(x - 1, y):
+                nxt.setdefault((x, y), []).append((x, y + 1))
+            if not on(x, y + 1):
+                nxt.setdefault((x, y + 1), []).append((x + 1, y + 1))
+            if not on(x + 1, y):
+                nxt.setdefault((x + 1, y + 1), []).append((x + 1, y))
+    loops = []
+    while nxt:
+        start = next(iter(nxt))
+        loop = [start]
+        cur = start
+        while True:
+            outs = nxt.get(cur)
+            if not outs:
+                break
+            n = outs.pop()
+            if not outs:
+                del nxt[cur]
+            if n == start:
+                break
+            loop.append(n)
+            cur = n
+        if len(loop) >= 4:
+            loops.append(loop)
+    return loops
+
+
+def _area(loop):
+    return abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(loop, loop[1:] + loop[:1]))) / 2
+
+
+def _components(mask, g):
+    seen = [[False] * g for _ in range(g)]
+    comps = []
+    for y in range(g):
+        for x in range(g):
+            if mask[y][x] and not seen[y][x]:
+                stack, comp = [(x, y)], []
+                seen[y][x] = True
+                while stack:
+                    cx, cy = stack.pop()
+                    comp.append((cx, cy))
+                    for nx, ny in ((cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)):
+                        if 0 <= nx < g and 0 <= ny < g and mask[ny][nx] and not seen[ny][nx]:
+                            seen[ny][nx] = True
+                            stack.append((nx, ny))
+                comps.append(comp)
+    return comps
+
+
+def shapes(rgba, stride, g):
+    """[(loop points, closed=True)] for a g x g RGBA icon."""
+    A = [[rgba[y * stride + x * 4 + 3] >= 128 for x in range(g)] for y in range(g)]
+    C = [[rgba[y * stride + x * 4: y * stride + x * 4 + 3] for x in range(g)] for y in range(g)]
+    cells = [(x, y) for y in range(g) for x in range(g) if A[y][x]]
+    if not cells:
+        return []
+    xs = [c[0] for c in cells]; ys = [c[1] for c in cells]
+    bw, bh = max(xs) - min(xs) + 1, max(ys) - min(ys) + 1
+    fill = len(cells) / (bw * bh)
+    out = []
+    tile = fill > 0.78 and bw > 0.6 * g and bh > 0.6 * g and 0.75 < bw / bh < 1.33
+    # the shape's own outline (and its holes, when they are big enough to read)
+    for lp in _loops(A, g):
+        if _area(lp) > 0.004 * g * g:
+            out.append(lp)
+    # the symbol inside: what differs from the shape's main colour (two-colour split)
+    from collections import Counter
+    q = Counter((c[0] // 32, c[1] // 32, c[2] // 32) for x, y in cells for c in [C[y][x]])
+    main = max(q, key=q.get)
+    mc = [v * 32 + 16 for v in main]
+    def far(c):
+        return max(abs(c[0] - mc[0]), abs(c[1] - mc[1]), abs(c[2] - mc[2])) > 70
+    sym = [[A[y][x] and far(C[y][x]) for x in range(g)] for y in range(g)]
+    total = len(cells)
+    keep = [comp for comp in _components(sym, g) if len(comp) > (0.02 if tile else 0.05) * total]
+    keep.sort(key=len, reverse=True)
+    keep = keep[:3]
+    if keep and sum(map(len, keep)) < 0.85 * total:
+        m = [[False] * g for _ in range(g)]
+        for comp in keep:
+            for x, y in comp:
+                m[y][x] = True
+        for lp in _loops(m, g):
+            if _area(lp) > 0.006 * g * g:
+                out.append(lp)
+    return out
+
+
+def _rdp(pts, eps):
+    if len(pts) < 3:
+        return pts
+    (x0, y0), (x1, y1) = pts[0], pts[-1]
+    dx, dy = x1 - x0, y1 - y0
+    n = math.hypot(dx, dy)
+    best, idx = -1.0, 0
+    for i in range(1, len(pts) - 1):
+        px, py = pts[i]
+        d = abs(dy * px - dx * py + x1 * y0 - y1 * x0) / n if n else math.hypot(px - x0, py - y0)
+        if d > best:
+            best, idx = d, i
+    if best <= eps:
+        return [pts[0], pts[-1]]
+    return _rdp(pts[:idx + 1], eps)[:-1] + _rdp(pts[idx:], eps)
+
+
+def smooth_loop(loop, eps=1.2, rounds=3):
+    # split the closed loop at its farthest point pair for RDP, then cut corners (Chaikin)
+    i = max(range(len(loop)), key=lambda k: math.hypot(loop[k][0] - loop[0][0], loop[k][1] - loop[0][1]))
+    a = _rdp(loop[:i + 1], eps)
+    b = _rdp(loop[i:] + [loop[0]], eps)
+    pts = a[:-1] + b[:-1]
+    for _ in range(rounds):
+        if len(pts) < 3:
+            break
+        nxt = []
+        for (ax, ay), (bx, by) in zip(pts, pts[1:] + pts[:1]):
+            nxt += [(0.75 * ax + 0.25 * bx, 0.75 * ay + 0.25 * by), (0.25 * ax + 0.75 * bx, 0.25 * ay + 0.75 * by)]
+        pts = nxt
+    return pts
+
+
+
+OUTLINE_GRID = 48
+OUTLINE_STROKE = 3.05          # 1.4 of the hand-drawn icons' 22, at 48
+
+
+def outline_svg(rgba: bytes, stride: int, color: str) -> str:
+    """The outline drawing of a 48 x 48 RGBA icon, as an SVG in the colour scheme's text colour."""
+    g = OUTLINE_GRID
+    d = []
+    for lp in shapes(rgba, stride, g):
+        pts = smooth_loop(lp)
+        if len(pts) >= 3:
+            d.append("M" + " L".join(f"{x:.2f} {y:.2f}" for x, y in pts) + "Z")
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {g} {g}" width="22" height="22">'
+            f'<defs><style type="text/css" id="current-color-scheme">.ColorScheme-Text {{ color: {color}; }}</style></defs>'
+            f'<path class="ColorScheme-Text" style="fill:none;stroke:currentColor;stroke-width:{OUTLINE_STROKE};'
+            f'stroke-linecap:round;stroke-linejoin:round" d="{"".join(d)}"/></svg>\n')
+
+
 # ---- the run ---------------------------------------------------------------------------
 
 def _qt():
@@ -358,19 +517,16 @@ def generate(force: bool = False, quiet: bool = False) -> int:
         icon = QIcon(src) if src.startswith("/") else QIcon.fromTheme(src)
         if icon.isNull():
             continue
-        pics = {}
-        for _folder, _size, g, _w in SIZES:
-            if g not in pics:
-                pics[g] = _picture(icon, g)
-        if any(v is None for v in pics.values()):
+        pic = _picture(icon, OUTLINE_GRID)
+        if pic is None:
             continue
-        sig = hashlib.sha1(b"".join(pics[g][0] for g in sorted(pics)) + color.encode()).hexdigest()
+        sig = hashlib.sha1(pic[0] + color.encode()).hexdigest()
         done[name] = sig
         if seen.get(name) == sig and (root / GEN / "scalable" / f"{name}.svg").is_file():
             continue
-        bits = {g: draw(pics[g][0], pics[g][1], g) for g in pics}
-        for folder, size, g, w in SIZES:
-            _write(root / GEN / folder / f"{name}.svg", svg(bits[g], size, color, w))
+        out_svg = outline_svg(pic[0], pic[1], color)
+        for folder, *_ in SIZES:
+            _write(root / GEN / folder / f"{name}.svg", out_svg)
         drawn += 1
     for folder in [f for f, *_ in SIZES]:           # apps that are gone
         d = root / GEN / folder

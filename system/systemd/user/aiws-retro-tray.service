@@ -1,0 +1,12 @@
+[Unit]
+Description=AIWS Retro: apps' tray icons in the retro line style (no-op outside AIWS Retro)
+PartOf=graphical-session.target
+After=graphical-session.target plasma-plasmashell.service
+
+[Service]
+ExecStart=/usr/bin/aiws retro tray
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

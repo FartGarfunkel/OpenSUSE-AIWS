@@ -70,6 +70,7 @@ private:
     bool m_panelMono = false;
     QStringList m_monoClasses;
     QStringList m_colorClasses;
+    QStringList m_webClasses;
     bool m_phosphorApps = false;
     int m_panelInset = 5;
     float m_scanlines = 0.0f;

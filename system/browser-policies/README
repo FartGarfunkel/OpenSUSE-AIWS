@@ -1,0 +1,8 @@
+Every browser on OpenSUSE AIWS gets uBlock Origin (uBlock Origin Lite on Chromium-based
+browsers), Adblock Plus and Dark Reader - installed for you at the browser's first start
+online, and yours to switch off (normal_installed, not forced). Both desktops.
+
+firefox-policies.json           Firefox-family: /etc/firefox/policies, /etc/zen/policies and
+                                the Flatpaks' systemconfig extension points (Firefox, Zen)
+chromium-aiws-extensions.json   Chromium-family managed policy: Chromium, Chrome, Brave,
+                                Vivaldi, Edge, and the Chromium Flatpak's policy extension

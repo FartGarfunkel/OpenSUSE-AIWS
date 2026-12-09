@@ -7,3 +7,7 @@ enable aiws-phone.service
 enable aiws-retro-icons.path
 # the desk's panes have no close button: closed for you when you log out
 enable aiws-desk-logout.service
+# AIWS Retro: apps' tray icons drawn like the rest (no-op outside AIWS Retro)
+enable aiws-retro-tray.service
+# AIWS Retro: the digital-rain screensaver (no-op outside AIWS Retro)
+enable aiws-retro-screensaver.service

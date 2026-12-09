@@ -1,7 +1,7 @@
 #version 140
 // AIWS Retro: where the pictures are. One texel per 8 x 8 block of the screen: how much
 // fine colour texture the block has (photos, video, artwork) - an app's interface is flat
-// colours and text. GPL-2.0-or-later.
+// colours and text. Also how light each block is. GPL-2.0-or-later.
 uniform sampler2D sampler;  // the screen
 uniform vec2 sceneSize;     // its size, pixels
 uniform vec2 maskSize;      // this mask's size, texels
@@ -33,5 +33,6 @@ void main()
     // textured and coloured: a picture. Flat colour, grey text and lines: an interface
     // (an interface's flat colour has none at all; even a calm sky or a gradient has some)
     float picture = smoothstep(0.000005, 0.0004, texture_) * smoothstep(0.02, 0.08, sat);
-    fragColor = vec4(picture, 0.0, 0.0, 1.0);
+    // g: how light the block is (a white page, a light app: e-paper turns it dark)
+    fragColor = vec4(picture, s.x, 0.0, 1.0);
 }

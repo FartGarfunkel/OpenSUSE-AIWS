@@ -20,5 +20,5 @@ void main()
         float s = texture(sampler, uv + dir * float(i) / maskSize).r;
         v = grow == 1 ? max(v, s) : min(v, s);
     }
-    fragColor = vec4(v, 0.0, 0.0, 1.0);
+    fragColor = vec4(v, texture(sampler, uv).g, 0.0, 1.0);     // lightness passes through
 }

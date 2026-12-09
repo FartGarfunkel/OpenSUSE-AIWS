@@ -321,6 +321,10 @@ Requires:       int10h-oldschoolpc-fonts
 Recommends:     kvantum-qt6
 # draws the wallpaper and the boot screen in your phosphor colour
 Requires:       rsvg-convert
+# the tray stand-in for apps that send picture icons (aiws retro tray)
+Requires:       %{py}-dbus-python
+# the screensaver's idle watch (the Wayland idle protocol KWin speaks)
+Recommends:     hypridle
 # the CRT (scanlines, phosphor glow): a KWin effect from the AIWS repo, kept matched to KWin
 Recommends:     kwin6-effect-aiws-retro
 # the boot screen: Plymouth's two-step plugin, the one openSUSE's own theme uses
@@ -453,6 +457,17 @@ install -Dm0644 -t %{buildroot}%{_unitdir} system/systemd/aiws-core.service syst
 install -Dm0644 system/systemd/aiws-ydotoold@.service %{buildroot}%{_unitdir}/aiws-ydotoold@.service
 install -Dm0644 system/presets/90-aiws.preset %{buildroot}%{_presetdir}/90-aiws.preset
 install -Dm0644 system/presets/90-aiws-user.preset %{buildroot}%{_userpresetdir}/90-aiws-user.preset
+# every browser gets uBlock Origin, Adblock Plus and Dark Reader (system/browser-policies/README)
+install -Dm0644 system/browser-policies/firefox-policies.json %{buildroot}%{_sysconfdir}/firefox/policies/policies.json
+install -Dm0644 system/browser-policies/firefox-policies.json %{buildroot}%{_sysconfdir}/zen/policies/policies.json
+install -Dm0644 system/browser-policies/firefox-policies.json %{buildroot}%{_localstatedir}/lib/flatpak/extension/org.mozilla.firefox.systemconfig/x86_64/stable/policies/policies.json
+install -Dm0644 system/browser-policies/firefox-policies.json %{buildroot}%{_localstatedir}/lib/flatpak/extension/app.zen_browser.zen.systemconfig/x86_64/stable/policies/policies.json
+install -Dm0644 system/browser-policies/chromium-aiws-extensions.json %{buildroot}%{_sysconfdir}/chromium/policies/managed/aiws-extensions.json
+install -Dm0644 system/browser-policies/chromium-aiws-extensions.json %{buildroot}%{_sysconfdir}/opt/chrome/policies/managed/aiws-extensions.json
+install -Dm0644 system/browser-policies/chromium-aiws-extensions.json %{buildroot}%{_sysconfdir}/brave/policies/managed/aiws-extensions.json
+install -Dm0644 system/browser-policies/chromium-aiws-extensions.json %{buildroot}%{_sysconfdir}/vivaldi/policies/managed/aiws-extensions.json
+install -Dm0644 system/browser-policies/chromium-aiws-extensions.json %{buildroot}%{_sysconfdir}/opt/edge/policies/managed/aiws-extensions.json
+install -Dm0644 system/browser-policies/chromium-aiws-extensions.json %{buildroot}%{_localstatedir}/lib/flatpak/extension/org.chromium.Chromium.Policy.system-policies/x86_64/1/policies/managed/aiws-extensions.json
 install -Dm0644 system/zram-generator.conf %{buildroot}%{_sysconfdir}/systemd/zram-generator.conf
 install -d %{buildroot}%{_datadir}/kwin/scripts
 cp -a data/kwin/aiws-desk %{buildroot}%{_datadir}/kwin/scripts/
@@ -556,7 +571,7 @@ if [ -f %{_prefix}/lib/aiws/data/keys/aiws-build.asc ] && ! rpm -q gpg-pubkey-d0
 fi
 %tmpfiles_create %{_tmpfilesdir}/aiws.conf
 %service_add_post aiws-better-blur.service aiws-retro-effect.service aiws-firstboot.service aiws-apps-firstboot.service aiws-gpu-driver.service aiws-core.service aiws-core-boot.service aiws-core-boot-ok.service
-%systemd_user_post aiws-agents-update.timer aiws-retro-icons.path aiws-desk-logout.service aiws-update-check.timer aiws-core-notify.service aiws-wallet.service aiws-phone.service
+%systemd_user_post aiws-agents-update.timer aiws-retro-icons.path aiws-retro-screensaver.service aiws-retro-tray.service aiws-desk-logout.service aiws-update-check.timer aiws-core-notify.service aiws-wallet.service aiws-phone.service
 # bash hook for interactive shells (fish uses vendor_conf.d)
 if ! grep -q '^# >>> aiws >>>$' %{_sysconfdir}/bash.bashrc.local 2>/dev/null; then
   printf '# >>> aiws >>>\n[ -r %{_prefix}/lib/aiws/data/shell/aiws.bash ] && . %{_prefix}/lib/aiws/data/shell/aiws.bash\n# <<< aiws <<<\n' \
@@ -573,7 +588,7 @@ fi
 
 %preun
 %service_del_preun aiws-better-blur.service aiws-retro-effect.service aiws-firstboot.service aiws-apps-firstboot.service aiws-gpu-driver.service aiws-core.service aiws-core-boot.service aiws-core-boot-ok.service
-%systemd_user_preun aiws-agents-update.timer aiws-retro-icons.path aiws-desk-logout.service aiws-update-check.timer aiws-core-notify.service aiws-wallet.service aiws-phone.service
+%systemd_user_preun aiws-agents-update.timer aiws-retro-icons.path aiws-retro-screensaver.service aiws-retro-tray.service aiws-desk-logout.service aiws-update-check.timer aiws-core-notify.service aiws-wallet.service aiws-phone.service
 
 %postun
 %service_del_postun_without_restart aiws-firstboot.service aiws-apps-firstboot.service aiws-gpu-driver.service aiws-core-boot.service aiws-core-boot-ok.service
@@ -646,6 +661,27 @@ fi
 %{_prefix}/lib/aiws/packaging/kwin-aiws-retro
 %{_presetdir}/90-aiws.preset
 %{_userpresetdir}/90-aiws-user.preset
+# browsers: ad blockers and Dark Reader
+%dir %{_sysconfdir}/firefox/policies
+%config(noreplace) %{_sysconfdir}/firefox/policies/policies.json
+%dir %{_sysconfdir}/zen/policies
+%config(noreplace) %{_sysconfdir}/zen/policies/policies.json
+%dir %{_localstatedir}/lib/flatpak/extension/org.mozilla.firefox.systemconfig/x86_64/stable/policies
+%config(noreplace) %{_localstatedir}/lib/flatpak/extension/org.mozilla.firefox.systemconfig/x86_64/stable/policies/policies.json
+%dir %{_localstatedir}/lib/flatpak/extension/app.zen_browser.zen.systemconfig/x86_64/stable/policies
+%config(noreplace) %{_localstatedir}/lib/flatpak/extension/app.zen_browser.zen.systemconfig/x86_64/stable/policies/policies.json
+%dir %{_sysconfdir}/chromium/policies/managed
+%config(noreplace) %{_sysconfdir}/chromium/policies/managed/aiws-extensions.json
+%dir %{_sysconfdir}/opt/chrome/policies/managed
+%config(noreplace) %{_sysconfdir}/opt/chrome/policies/managed/aiws-extensions.json
+%dir %{_sysconfdir}/brave/policies/managed
+%config(noreplace) %{_sysconfdir}/brave/policies/managed/aiws-extensions.json
+%dir %{_sysconfdir}/vivaldi/policies/managed
+%config(noreplace) %{_sysconfdir}/vivaldi/policies/managed/aiws-extensions.json
+%dir %{_sysconfdir}/opt/edge/policies/managed
+%config(noreplace) %{_sysconfdir}/opt/edge/policies/managed/aiws-extensions.json
+%dir %{_localstatedir}/lib/flatpak/extension/org.chromium.Chromium.Policy.system-policies/x86_64/1/policies/managed
+%config(noreplace) %{_localstatedir}/lib/flatpak/extension/org.chromium.Chromium.Policy.system-policies/x86_64/1/policies/managed/aiws-extensions.json
 %config(noreplace) %{_sysconfdir}/systemd/zram-generator.conf
 %dir %{_datadir}/kwin
 %dir %{_datadir}/kwin/scripts

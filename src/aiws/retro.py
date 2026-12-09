@@ -113,6 +113,27 @@ COLOR_APPS = ["aiws*", "kitty", "org.kde.konsole", "konsole", "foot", "alacritty
               "org.wezfurlong.wezterm", "steam_app_*", "gamescope"]
 
 
+# Browsers and web apps: a web page is content, so every coloured element on it (images,
+# logos, badges, video) keeps the colour mode's colours; the page itself turns phosphor
+# (Dark Reader, in every browser, already makes it dark). Window names as above.
+WEB_APPS = ["firefox*", "org.mozilla.firefox", "app.zen_browser.zen", "zen*", "vivaldi*", "chromium*",
+            "org.chromium.chromium", "google-chrome*", "com.google.chrome", "chrome-*", "brave*",
+            "com.brave.browser", "librewolf*", "io.gitlab.librewolf-community", "falkon", "org.kde.falkon",
+            "microsoft-edge*", "msedge-*", "com.microsoft.edge", "org.gnome.epiphany", "floorp*",
+            "one.ablaze.floorp", "waterfox*", "net.waterfox.waterfox", "helium*"]
+
+
+def web_apps() -> list[str]:
+    v = settings.get("retro.web_apps", WEB_APPS)
+    return [str(x).strip().lower() for x in (v if isinstance(v, list) else WEB_APPS)
+            if str(x).strip() and "," not in str(x)]
+
+
+def set_web_apps(apps: list[str]) -> list[str]:
+    settings.set("retro.web_apps", [a.strip().lower() for a in apps if a.strip() and "," not in a])
+    return _effect_live() + [f"web content: {len(web_apps())} browsers"]
+
+
 def phosphor_all() -> bool:
     v = settings.get("retro.phosphor_all", True)
     return True if v is None else bool(v)
@@ -196,6 +217,19 @@ def set_bar_stripe(on: bool) -> list[str]:
             subprocess.call([a, PLASMA_STYLE], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         _effect_live()
     return ["bar: colour stripe " + ("on" if on else "off")]
+
+
+def _saver_minutes() -> int:
+    from . import screensaver
+    return screensaver.minutes()
+
+
+def set_screensaver(minutes: int) -> list[str]:
+    settings.set("retro.screensaver", max(0, min(240, int(minutes))))
+    from . import screensaver
+    screensaver.restart_idle()
+    m = screensaver.minutes()
+    return ["screensaver off" if m == 0 else f"screensaver after {m} min without input"]
 
 
 def glass() -> bool:
@@ -361,6 +395,7 @@ def look(p: dict | None = None) -> dict[str, str | None]:
         # every app matches the desktop; these keep colour (and anything fullscreen)
         _kid("kwinrc", ("Effect-aiws_retro",), "PhosphorApps"): "true" if phosphor_all() else "false",
         _kid("kwinrc", ("Effect-aiws_retro",), "ColorClasses"): ",".join(color_apps()),
+        _kid("kwinrc", ("Effect-aiws_retro",), "WebClasses"): ",".join(web_apps()),
         # the CRT: at 40 % clearly a tube (bloom, raster, edges), never a colour wash
         _kid("kwinrc", ("Effect-aiws_retro",), "Scanlines"): f"{0.45 * strength:.3f}",
         _kid("kwinrc", ("Effect-aiws_retro",), "Glow"): f"{0.55 * strength:.3f}",
@@ -1099,6 +1134,7 @@ def status() -> dict:
             "colors": colors(), "color_strength": color_strength(), "glass": glass(),
             "launcher_icons": launcher_icons(), "pager": pager(), "bar_stripe": bar_stripe(),
             "phosphor_apps": phosphor_apps(), "phosphor_all": phosphor_all(), "color_apps": color_apps(),
+            "web_apps": web_apps(), "screensaver": _saver_minutes(),
             "font": font(), "effect": effect_installed(), "enabled": bool(settings.get("retro.enabled", False))}
 
 
@@ -1149,6 +1185,10 @@ def main(argv: list[str]) -> int:
         for n in set_phosphor_all(words[1] == "on"):
             util.say(n)
         return 0
+    if sub == "web-apps":            # aiws retro web-apps firefox*,vivaldi*,... (web pages: images in colour)
+        for n in set_web_apps((words[1] if len(words) > 1 else "").split(",")):
+            util.say(n)
+        return 0
     if sub == "color-apps":          # aiws retro color-apps firefox*,mpv,... (they keep colour)
         for n in set_color_apps((words[1] if len(words) > 1 else "").split(",")):
             util.say(n)
@@ -1179,6 +1219,16 @@ def main(argv: list[str]) -> int:
         for n in notes:
             util.say(n)
         return 0
+    if sub == "screensaver":     # the digital rain: run | start | stop | idle | MINUTES (0: off)
+        from . import screensaver
+        if len(words) > 1 and words[1].isdigit():
+            for n in set_screensaver(int(words[1])):
+                util.say(n)
+            return 0
+        return screensaver.main(words[1:])
+    if sub == "tray":    # (aiws-retro-tray.service) apps' picture tray icons as drawn icons
+        from . import retro_tray
+        return retro_tray.main()
     if sub == "icons":   # every app's icon drawn in phosphor (login, colour change, installs)
         from . import retro_icons
         if not active() and "--force" not in argv:

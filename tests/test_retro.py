@@ -518,6 +518,28 @@ class Customise(unittest.TestCase):
         finally:
             settings.set("retro.phosphor_all", None)
 
+    def test_browsers_are_web_content(self):
+        web = retro.look()[retro._kid("kwinrc", ("Effect-aiws_retro",), "WebClasses")].split(",")
+        for c in ("firefox*", "app.zen_browser.zen", "vivaldi*", "chrome-*"):
+            self.assertIn(c, web)
+        frag = (ROOT / "packaging" / "kwin-aiws-retro" / "shaders" / "retro.frag").read_text()
+        self.assertIn("webCount", frag)
+        self.assertIn("e-paper", frag)                      # light backgrounds turn dark
+
+    def test_browser_policies(self):
+        import json as _j
+        ff = _j.loads((ROOT / "system" / "browser-policies" / "firefox-policies.json").read_text())
+        ids = set(ff["policies"]["ExtensionSettings"])
+        self.assertEqual(ids, {"uBlock0@raymondhill.net", "{d10d0bf8-f5b5-c8b4-a8b2-2b9879e08c5d}", "addon@darkreader.org"})
+        for e in ff["policies"]["ExtensionSettings"].values():
+            self.assertEqual(e["installation_mode"], "normal_installed")     # yours to switch off
+        cr = _j.loads((ROOT / "system" / "browser-policies" / "chromium-aiws-extensions.json").read_text())
+        self.assertIn("eimadpbcbfnmbkopoojfekhnkhdbieeh", cr["ExtensionSettings"])   # Dark Reader
+        spec = (ROOT / "packaging" / "aiws.spec").read_text()
+        for path in ("/firefox/policies/policies.json", "/zen/policies/policies.json", "/vivaldi/policies/managed",
+                     "app.zen_browser.zen.systemconfig"):
+            self.assertIn(path, spec)
+
     def test_defaults(self):
         self.assertEqual(retro.pager(), "grid")          # the 2 x 2 grid stays the default
         self.assertFalse(retro.launcher_icons())
@@ -538,6 +560,43 @@ class Customise(unittest.TestCase):
         cpp = (ROOT / "packaging" / "kwin-aiws-retro" / "retro.cpp").read_text()
         self.assertIn("add(apps, 32)", cpp)              # never more than the shader holds
         self.assertIn("rects.size() >= limit", cpp)
+
+
+class EveryIconEverywhere(unittest.TestCase):
+    def test_outline_drawing(self):
+        from aiws import retro_icons as ri
+        g = 48
+        b = bytearray(g * g * 4)
+        for y in range(8, 40):
+            for x in range(8, 40):
+                i = (y * g + x) * 4
+                b[i:i + 4] = bytes((255, 255, 255, 255)) if 20 <= x <= 28 and 14 <= y <= 34 else bytes((200, 60, 30, 255))
+        svg = ri.outline_svg(bytes(b), g * 4, "#33ff66")
+        minidom.parseString(svg)
+        self.assertEqual(svg.count("Z"), 2)                 # the tile and the symbol in it
+        self.assertIn("stroke-linejoin:round", svg)
+
+    def test_tray_finds_the_app(self):
+        from aiws import retro_tray as rt
+        self.assertEqual(rt._exec_name('env FOO=1 "/usr/bin/artcraft-launcher" --hidden'), "artcraft-launcher")
+        apps = pathlib.Path(os.environ["XDG_DATA_HOME"]) / "applications"
+        apps.mkdir(parents=True, exist_ok=True)
+        (apps / "ai.storyteller.artcraft-launcher.desktop").write_text(
+            "[Desktop Entry]\nType=Application\nName=ArtCraft Launcher\nExec=/usr/bin/artcraft-launcher\n"
+            "Icon=ai.storyteller.artcraft-launcher\n")
+        self.assertEqual(rt.desktop_icon("artcraft-launcher", "ArtCraft Launcher", "artcraft-launcher"),
+                         "ai.storyteller.artcraft-launcher")
+        self.assertEqual(rt.desktop_icon("nothing-like-it", "", ""), rt.GENERIC)
+        self.assertIn("disabledStatusNotifiers", rt.TRAY_JS)
+
+    def test_screensaver(self):
+        from aiws import screensaver
+        self.assertEqual(screensaver.minutes(), 3)
+        src = (ROOT / "src" / "aiws" / "screensaver.py").read_text()
+        self.assertIn("background_opacity=0", src)           # only the characters, over the desktop
+        for unit in ("aiws-retro-screensaver.service", "aiws-retro-tray.service"):
+            self.assertTrue((ROOT / "system" / "systemd" / "user" / unit).is_file())
+            self.assertIn(unit, (ROOT / "system" / "presets" / "90-aiws-user.preset").read_text())
 
 
 if __name__ == "__main__":
