@@ -10,35 +10,37 @@ OpenSUSE AIWS ships KDE Connect (Plasma installs) with its firewall ports open, 
 3. On the phone, in KDE Connect > this PC > Plugin settings, keep **Notification sync**
    on and allow **Contacts synchronizer** (names instead of numbers in Messages).
 
-## Why RCS needs extra help
+## Messages: Google Messages as an app
 
-Android shares SMS and MMS with other apps, so KDE Connect's SMS window shows those.
-Google Messages keeps RCS chats ("chat messages") to itself; they reach the PC only as
-notifications, shown live and then gone. AIWS keeps them:
+**Messages** (app menu, taskbar, `aiws phone messages`) is Google Messages for Web in your
+browser's app window (Vivaldi by default, or any Chromium-based browser): no tabs or address
+bar, its own taskbar entry with the Messages icon. Everything Google Messages does works:
+live conversations, photos, GIFs, videos and voice messages, sending pictures (attach,
+paste, drag and drop), reactions, group chats, the full history, RCS and SMS.
 
-* `aiws-phone.service` (every login) records each message notification from the phone's
-  Messages app in `~/.local/share/aiws/phone/messages.sqlite` (only you can read it; nothing
-  leaves the PC).
-* **Messages** (app menu, or `aiws phone messages`) shows texts and chats together; a chat
-  with someone you also text is one conversation.
+* Sign in once with the Google account your phone's Messages app uses.
+* Opening Messages again brings the same window forward (never a second one).
+* Once you have used it, it starts **minimized at login**, so messages arrive live.
+* Why a browser and not a window of its own: Google refuses sign-in inside embedded web
+  engines ("This browser or app may not be secure"); a real browser is what Google accepts.
 
-## Replying
+## KDE Connect and RCS
 
-| Conversation | Sent as | How |
-|---|---|---|
-| A chat whose notification is still on the phone | **RCS** | the phone's own notification reply (Google Messages sends it) |
-| A chat whose notification is gone | SMS | KDE Connect, to the chat's number (needs synced contacts); the box says so first |
-| A text conversation | SMS | KDE Connect |
+KDE Connect gets what Android shares with other apps: SMS/MMS and the phone's notifications.
+RCS chats reach it only as notifications, text only (no pictures), with a Reply field that
+answers as RCS. AIWS keeps those notifications (`aiws-phone.service`), and **Phone texts
+(KDE Connect)** (right-click Messages, or `aiws phone kdeconnect`) shows them next to the SMS
+conversations, for phones without Google Messages.
 
-Limits, all from Android: chat messages you type *on the phone* raise no notification, so they
-do not show here; chats from before the PC first saw them are not here either. **Google
-Messages for Web** (button in Messages, or `aiws phone web`) has the complete RCS history.
+Both on at once means two notifications per message (Messages' own, with pictures, and KDE
+Connect's, with a Reply field). To keep one: in the KDE Connect app on the phone, Plugin
+settings > Notification sync > untick Messages; or don't allow notifications in Messages.
 
 ## Commands
 
 ```
 aiws phone            KDE Connect status: firewall, phones, chats kept
-aiws phone messages   the Messages window
-aiws phone web        Google Messages for Web in an app window
+aiws phone messages   Messages (Google Messages app window)
+aiws phone kdeconnect the phone's texts through KDE Connect
 aiws phone firewall   open KDE Connect's ports again
 ```

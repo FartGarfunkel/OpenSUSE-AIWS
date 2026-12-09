@@ -1,7 +1,9 @@
 """Your phone on the desktop: KDE Connect, texts and RCS chats.
 
   aiws phone                 KDE Connect: firewall, paired phones, chats kept so far
-  aiws phone messages        Messages: texts (SMS) and chats (RCS) in one window, reply from the PC
+  aiws phone messages        Messages: Google Messages (RCS + SMS, photos, GIFs, sending pictures) as a
+                             desktop app with tray, notifications and unread badge
+  aiws phone kdeconnect      the phone's texts through KDE Connect alone (+ chats kept from notifications)
   aiws phone web             Google Messages for Web in an app window (full RCS history)
   aiws phone watch           keep the phone's message notifications (aiws-phone.service)
   aiws phone firewall        open KDE Connect's ports (1714-1764) in the firewall (asks for root)
@@ -14,10 +16,13 @@ that vanish. aiws-phone.service keeps them, and Messages shows them with the tex
 from __future__ import annotations
 
 import json
+import os
+import re
 import shutil
 import subprocess
+from pathlib import Path
 
-from . import util
+from . import paths, util
 
 MESSAGES_URL = "https://messages.google.com/web/conversations"
 # browsers with an app-window mode (--app): own window, own taskbar icon, no tabs
@@ -101,8 +106,139 @@ def ensure_watch_service() -> list[str]:
     return ["phone: keeping text and chat notifications for Messages (aiws-phone.service)"]
 
 
-def open_messages() -> int:
-    """The Messages window; Google Messages for Web when its pieces (Qt, GObject) are missing."""
+# ---- Messages: Google Messages as an app window of your browser -----------------------------
+# Google refuses sign-in inside embedded web engines ("This browser or app may not be secure"),
+# so Messages runs in a real browser (Vivaldi by default, any Chromium-based one) as an app
+# window: no tabs, no address bar, its own taskbar entry. AIWS adds what a browser tab lacks:
+# one window (opening Messages again brings it forward), the Messages name and icon on the
+# taskbar, and a minimized start at login once you have used it, so messages arrive live.
+
+MSG_URL = "https://messages.google.com/web/conversations"
+MSG_MATCH = "messages.google.com__web"          # in the app window's class, whichever browser
+MSG_USED = paths.STATE / "messages-app-used"
+
+
+def _kwin_js(js: str) -> list[str]:
+    """Run a KWin script; return what it logged with the AIWSMSG mark (KWin scripts cannot
+    return values; their console goes to the journal)."""
+    import tempfile
+    import time
+    q = shutil.which("qdbus6") or shutil.which("qdbus")
+    if not q:
+        return []
+    since = time.time() - 1
+    name = f"aiwsmsg{os.getpid()}"
+    with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False,
+                                     dir=os.environ.get("XDG_RUNTIME_DIR") or None) as f:
+        f.write(js)
+        path = f.name
+    try:
+        rc, sid = _run([q, "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.loadScript", path, name])
+        if rc != 0 or not sid.strip():
+            return []
+        _run([q, "org.kde.KWin", f"/Scripting/Script{sid.strip()}", "org.kde.kwin.Script.run"])
+        out: list[str] = []
+        for _ in range(10):
+            time.sleep(0.15)
+            rc, log = _run(["journalctl", "--user", "--since", f"@{since:.0f}", "-o", "cat", "--no-pager",
+                            "-g", f"AIWSMSG {name}"], timeout=5)
+            out = [ln.split(f"AIWSMSG {name} ", 1)[1] for ln in log.splitlines() if f"AIWSMSG {name} " in ln]
+            if out:
+                break
+        _run([q, "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.unloadScript", name])
+        return out
+    finally:
+        os.unlink(path)
+
+
+def _kwin_messages(action: str) -> str | None:
+    """action: activate | minimize | none (only look). The Messages window's class when there is one."""
+    name = f"aiwsmsg{os.getpid()}"
+    do = {"activate": "w.minimized = false; workspace.activeWindow = w;", "minimize": "w.minimized = true;"}.get(action, "")
+    js = ("var hit = null; workspace.windowList().forEach(function (w) {"
+          f" if (!hit && w.normalWindow && String(w.resourceClass).indexOf('{MSG_MATCH}') >= 0) {{ hit = w; {do} }} }});"
+          f" console.info('AIWSMSG {name} ' + (hit ? hit.resourceClass : '-'));")
+    out = _kwin_js(js)
+    return out[0] if out and out[0] != "-" else None
+
+
+def _hypr_messages() -> str | None:
+    rc, out = _run(["hyprctl", "clients", "-j"])
+    try:
+        for c in json.loads(out or "[]"):
+            if MSG_MATCH in str(c.get("class", "")):
+                return c.get("address")
+    except ValueError:
+        pass
+    return None
+
+
+def _messages_launcher(wm_class: str) -> None:
+    """Your copy of the Messages launcher names the browser's app window, so the taskbar
+    shows Messages with its icon (Plasma matches windows to launchers by this)."""
+    src = next((c for c in (Path("/usr/share/applications/aiws-messages.desktop"),
+                            paths.DATA / "phone" / "aiws-messages.desktop") if c.is_file()), None)
+    if src is None:
+        return
+    dst = Path(os.environ.get("XDG_DATA_HOME") or paths.USER_HOME / ".local" / "share") / "applications" / "aiws-messages.desktop"
+    text = src.read_text()
+    text = re.sub(r"^StartupWMClass=.*$", f"StartupWMClass={wm_class}", text, flags=re.M)
+    try:
+        if dst.is_file() and dst.read_text() == text:
+            return
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_text(text)
+    except OSError:
+        pass
+
+
+def open_messages(argv: list[str] | None = None) -> int:
+    """Messages: Google Messages in your browser as an app window (one window; minimized
+    at login with --background, once used). No Chromium-based browser: a normal browser
+    window; no browser at all: the KDE Connect window."""
+    import time
+    from . import desktop
+    argv = argv or []
+    background = "--background" in argv
+    if background and not MSG_USED.exists():
+        return 0                                   # never used: nothing to start at login
+    de = desktop.current()
+    # already open: bring it forward (or leave it be at login)
+    if de == "kde" and (cls := _kwin_messages("activate" if not background else "none")):
+        _messages_launcher(cls)
+        return 0
+    if de == "hyprland" and (addr := _hypr_messages()):
+        if not background:
+            _run(["hyprctl", "dispatch", "focuswindow", f"address:{addr}"])
+        return 0
+    b = _app_browser()
+    if not b:
+        if background:
+            return 0
+        if shutil.which("xdg-open"):
+            subprocess.Popen(["xdg-open", MSG_URL], start_new_session=True,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return 0
+        return open_kdeconnect()
+    cmd = [*b, f"--app={MSG_URL}"]
+    if de == "hyprland" and background:
+        _run(["hyprctl", "dispatch", "exec", "[workspace special:minimized silent] " + " ".join(cmd)])
+    else:
+        subprocess.Popen(cmd, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    MSG_USED.parent.mkdir(parents=True, exist_ok=True)
+    MSG_USED.touch()
+    if de == "kde":
+        for _ in range(60):                        # the window takes a moment (a cold browser: longer)
+            time.sleep(0.5)
+            cls = _kwin_messages("minimize" if background else "none")
+            if cls:
+                _messages_launcher(cls)
+                break
+    return 0
+
+
+def open_kdeconnect() -> int:
+    """The phone's texts (KDE Connect) and the chats kept from its notifications."""
     try:
         import gi  # noqa: F401
         from .gui import messages
@@ -158,7 +294,9 @@ def main(argv: list[str]) -> int:
     words = [a for a in argv if not a.startswith("-")]
     sub = words[0] if words else "status"
     if sub in ("messages", "rcs", "sms"):
-        return open_messages()
+        return open_messages([a for a in argv if a.startswith("--")])
+    if sub == "kdeconnect":
+        return open_kdeconnect()
     if sub == "web":
         return open_web()
     if sub == "watch":
@@ -167,7 +305,7 @@ def main(argv: list[str]) -> int:
     if sub == "firewall":
         return util.privileged("kdeconnect-firewall", check=False)
     if sub != "status":
-        util.die(f"unknown: aiws phone {sub} (status | messages | web | watch | firewall)")
+        util.die(f"unknown: aiws phone {sub} (status | messages | kdeconnect | web | watch | firewall)")
     st = status()
     if "--json" in argv:
         print(json.dumps(st))

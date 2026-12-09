@@ -125,6 +125,40 @@ class Kept(unittest.TestCase):
         self.assertIn("enable aiws-phone.service", (ROOT / "system" / "presets" / "90-aiws-user.preset").read_text())
 
 
+class MessagesApp(unittest.TestCase):
+    def test_kwin_script_actions(self):
+        from unittest import mock
+        seen = []
+        with mock.patch.object(phone, "_kwin_js", lambda js: seen.append(js) or ["vivaldi-messages.google.com__web_conversations-Default"]):
+            self.assertEqual(phone._kwin_messages("activate"), "vivaldi-messages.google.com__web_conversations-Default")
+            phone._kwin_messages("minimize")
+            phone._kwin_messages("none")
+        self.assertIn("workspace.activeWindow = w", seen[0])
+        self.assertIn("w.minimized = true", seen[1])
+        self.assertNotIn("minimized", seen[2].split("console.info")[0].replace("w.minimized = false", ""))
+        for js in seen:
+            self.assertIn(phone.MSG_MATCH, js)
+
+    def test_background_only_after_use(self):
+        import tempfile
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as t:
+            with mock.patch.object(phone, "MSG_USED", Path(t) / "used"), \
+                    mock.patch.object(phone.subprocess, "Popen") as po:
+                self.assertEqual(phone.open_messages(["--background"]), 0)
+                po.assert_not_called()
+
+    def test_launcher_names_the_window(self):
+        import tempfile
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as t:
+            with mock.patch.dict(os.environ, {"XDG_DATA_HOME": t}):
+                phone._messages_launcher("chromium-messages.google.com__web_conversations-Default")
+                text = (Path(t) / "applications" / "aiws-messages.desktop").read_text()
+        self.assertIn("StartupWMClass=chromium-messages.google.com__web_conversations-Default", text)
+        self.assertIn("Exec=aiws phone messages", text)
+
+
 class PromptAndIcons(unittest.TestCase):
     def test_prompt_has_no_agent_by_default(self):
         import tempfile

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Messages (in the tray)
+Comment=Google Messages keeps receiving in the tray (only once it has been paired)
+Exec=aiws phone messages --background
+Icon=internet-chat
+Terminal=false
+NoDisplay=true
+X-KDE-autostart-phase=2
+X-GNOME-Autostart-enabled=true
+X-AIWS=true

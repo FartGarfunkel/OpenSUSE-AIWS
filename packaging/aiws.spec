@@ -439,6 +439,8 @@ install -Dm0644 system/systemd/aiws-gpu-driver.service %{buildroot}%{_unitdir}/a
 install -Dm0755 data/gaming/os-session-select %{buildroot}%{_prefix}/lib/os-session-select
 install -Dm0644 data/gaming/90-aiws-gaming.conf %{buildroot}%{_prefix}/lib/sysctl.d/90-aiws-gaming.conf
 install -Dm0644 data/phone/aiws-messages.desktop %{buildroot}%{_datadir}/applications/aiws-messages.desktop
+# Messages starts in the tray at login once paired (aiws phone messages --background exits otherwise)
+install -Dm0644 data/phone/aiws-messages-autostart.desktop %{buildroot}%{_sysconfdir}/xdg/autostart/aiws-messages.desktop
 install -Dm0644 data/gaming/aiws-game-mode.desktop %{buildroot}%{_datadir}/applications/aiws-game-mode.desktop
 install -Dm0644 system/tmpfiles/aiws.conf %{buildroot}%{_tmpfilesdir}/aiws.conf
 install -Dm0644 system/polkit/org.opensuse.aiws.policy %{buildroot}%{_datadir}/polkit-1/actions/org.opensuse.aiws.policy
@@ -611,6 +613,7 @@ fi
 %config(noreplace) %{_sysconfdir}/aiws/firstboot.conf
 %config(noreplace) %{_sysconfdir}/zypp/repos.d/aiws.repo
 %config %{_sysconfdir}/xdg/autostart/aiws-setup.desktop
+%config %{_sysconfdir}/xdg/autostart/aiws-messages.desktop
 %{_datadir}/applications/aiws.desktop
 %{_datadir}/applications/aiws-*.desktop
 %exclude %{_datadir}/applications/aiws-control-center.desktop
