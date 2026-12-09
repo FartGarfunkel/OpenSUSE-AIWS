@@ -1,5 +1,6 @@
 // AIWS Desk: the user's pre-divided layout, pinned to the desktop layer and
-// sized from the real screen (any resolution, follows monitor changes).
+// sized from the real screen (any resolution, follows monitor changes), locked in
+// place on its desktop (only the layout settings move it).
 //
 //   aiws-desktop-shell   left, shellRatio of the width (pre-split kitty window)
 //   aiws-hud-cpu         right column, top    (~26%)
@@ -145,8 +146,24 @@ function watch(w) {
         placeAllSettled();
         w.frameGeometryChanged.connect(placeAllSettled);
     } else if (role(w)) {
+        // Locked in place: the desk is where its layout puts it (Control Center > Desktop:
+        // the desk's settings), never where a drag, a resize, maximise, minimise, fullscreen
+        // or a move to another desktop put it - each is undone at once (a drag or a resize
+        // snaps back when it ends)
         w.frameGeometryChanged.connect(function () {
             if (!w.move && !w.resize) place(w);
+        });
+        w.interactiveMoveResizeFinished.connect(function () { place(w); });
+        w.desktopsChanged.connect(function () { place(w); });
+        w.keepBelowChanged.connect(function () { place(w); });
+        w.minimizedChanged.connect(function () { if (w.minimized) w.minimized = false; });
+        w.maximizedChanged.connect(function () {
+            if (w.maximizeMode !== 0) w.setMaximize(false, false);
+            place(w);
+        });
+        w.fullScreenChanged.connect(function () {
+            if (w.fullScreen) w.fullScreen = false;
+            place(w);
         });
         w.outputChanged.connect(function () { place(w); });
         place(w);

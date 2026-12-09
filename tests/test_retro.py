@@ -818,6 +818,30 @@ class EveryIconEverywhere(unittest.TestCase):
             self.assertIn("org.kde.kglobalaccel.Component.invokeShortcut", call.call_args[0][0])
         cc = (ROOT / "src" / "aiws" / "gui" / "control_center.py").read_text()
         self.assertIn('button("Put panels back", self.place_desk', cc)
+        # locked in place: a drag, a resize, maximise, minimise, fullscreen, another desktop: undone
+        for undo in ("w.interactiveMoveResizeFinished.connect(function () { place(w); });",
+                     "w.desktopsChanged.connect(function () { place(w); });",
+                     "if (w.minimized) w.minimized = false;", "if (w.maximizeMode !== 0) w.setMaximize(false, false);",
+                     "if (w.fullScreen) w.fullScreen = false;"):
+            self.assertIn(undo, js)
+        # the AIWS menu in AIWS Retro: panels back, reset desk, a fresh shell (a second click confirms)
+        qml = (ROOT / "data" / "plasma" / "plasmoids" / "org.opensuse.aiws" / "contents" / "ui" / "RetroPanel.qml").read_text()
+        for cmd in ('root.aiws("desk place"', 'root.aiws("desk reset"', 'root.aiws("desk fresh --yes"'):
+            self.assertIn(cmd, qml)
+        self.assertIn("if (!armed) {", qml)
+        # a fresh shell: only after asking, and the work runs outside the shell it closes
+        with mock.patch("sys.stdin") as stdin, mock.patch.object(desk.subprocess, "Popen") as popen, \
+                mock.patch.object(desk, "reset") as reset:
+            stdin.isatty.return_value = False
+            with self.assertRaises(SystemExit):
+                desk.fresh(yes=False)
+            popen.assert_not_called()
+            with mock.patch.dict(desk.os.environ, {}, clear=False):
+                desk.os.environ.pop("AIWS_DESK_FRESH", None)
+                self.assertEqual(desk.fresh(yes=True), 0)
+            self.assertTrue(popen.call_args.kwargs["start_new_session"])
+            self.assertEqual(popen.call_args.kwargs["env"]["AIWS_DESK_FRESH"], "1")
+            reset.assert_not_called()
 
     def test_screensaver(self):
         from aiws import screensaver

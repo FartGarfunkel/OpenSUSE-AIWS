@@ -340,5 +340,41 @@ Item {
                 }
             }
         }
+
+        // the desk on desktop 1: its panels back in place (nothing closes), the desk's windows
+        // started afresh (its shell session kept), or a fresh shell (everything running in the
+        // Desktop Shell closes: a second click within a few seconds confirms)
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Math.round(panel.px * 0.4)
+            Box {
+                Layout.fillWidth: true
+                label: "PANELS BACK"
+                onActivated: root.aiws("desk place", { close: true })
+            }
+            Box {
+                Layout.fillWidth: true
+                label: "RESET DESK"
+                onActivated: root.aiws("desk reset", { close: true })
+            }
+            Box {
+                id: freshBox
+                property bool armed: false
+                Layout.fillWidth: true
+                tone: armed ? panel.amber : panel.fg
+                lit: armed
+                label: armed ? "CLOSE ALL IN IT?" : "FRESH SHELL"
+                onActivated: {
+                    if (!armed) {
+                        armed = true
+                        disarm.restart()
+                        return
+                    }
+                    armed = false
+                    root.aiws("desk fresh --yes", { close: true })
+                }
+                Timer { id: disarm; interval: 4000; onTriggered: freshBox.armed = false }
+            }
+        }
     }
 }

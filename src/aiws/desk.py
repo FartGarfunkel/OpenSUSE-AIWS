@@ -455,6 +455,36 @@ def reset() -> int:
     return rc
 
 
+def fresh(yes: bool = False) -> int:
+    """A clean start: the Desktop Shell's session itself closes - everything running in it
+    (programs, an agent working there, the scrollback) - and the desk starts afresh with a
+    new shell. The agent console and every other window keep running. Asks first (the
+    AIWS menu asks with a second click and passes --yes)."""
+    if not yes:
+        import sys
+        if not sys.stdin.isatty():
+            util.die("aiws desk fresh --yes  (closes everything running in the Desktop Shell)")
+        ans = input("Close everything running in the Desktop Shell and start a fresh one? [y/N] ")
+        if ans.strip().lower() not in ("y", "yes"):
+            util.say("desk: nothing closed")
+            return 1
+    if not os.environ.get("AIWS_DESK_FRESH"):
+        # the work runs in a session of its own: typed in the Desktop Shell itself, closing that
+        # shell would end this command before the new desk is up
+        env = {k: v for k, v in os.environ.items() if k not in ("TMUX", "TMUX_PANE")}
+        env["AIWS_DESK_FRESH"] = "1"
+        subprocess.Popen([shutil.which("aiws") or "aiws", "desk", "fresh", "--yes"], env=env, cwd=str(paths.USER_HOME),
+                         start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL)
+        util.say("desk: a fresh Desktop Shell is starting")
+        return 0
+    from . import shared
+    if shutil.which("tmux"):
+        subprocess.call(["tmux", "-L", shared.SOCKET, "kill-session", "-t", "=desk"],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return reset()
+
+
 _respawns: list[float] = []
 
 
