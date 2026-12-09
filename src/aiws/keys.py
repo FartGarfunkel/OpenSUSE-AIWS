@@ -208,15 +208,15 @@ BINDINGS: list[Bind] = [
     Bind(("Meta+Tab",), "Next desktop", "Workspaces", ("kwin", "Switch to Next Desktop")),
     Bind(("Meta+Shift+Tab",), "Previous desktop", "Workspaces", ("kwin", "Switch to Previous Desktop")),
     # Terminal panes: kitty (theme.py) and Konsole (konsole_shortcuts) - same keys everywhere
-    Bind(("Alt+Return",), "Split pane below", "Terminal panes"),
-    Bind(("Alt+Shift+Return",), "Split pane to the right", "Terminal panes"),
-    Bind(("Alt+Escape",), "Close pane", "Terminal panes"),
+    Bind(("Alt+Return", "Ctrl+Shift+O"), "Split pane below", "Terminal panes"),
+    Bind(("Alt+Shift+Return", "Ctrl+Shift+E"), "Split pane to the right", "Terminal panes"),
+    Bind(("Alt+Escape", "Ctrl+Shift+D"), "Close pane (Ctrl+Shift+D: kitty; Konsole keeps its own)", "Terminal panes"),
     Bind(("Ctrl+Alt+Arrows",), "Move between panes", "Terminal panes"),
     Bind(("Ctrl+Alt+Shift+Arrows",), "Resize pane", "Terminal panes"),
     Bind(("Ctrl+Alt+Z",), "Zoom one pane (toggle)", "Terminal panes"),
     # AIWS Shell: kitty keys (kitty.CONF via theme.py) and fish keys (data/shell/aiws.fish)
     Bind(("Ctrl+Shift+A",), "AI chat panel (split, seeded with the last output)", "AIWS Shell"),
-    Bind(("Ctrl+Shift+E",), "View a path on screen in a split (aiws view)", "AIWS Shell"),
+    Bind(("Ctrl+Shift+Y",), "View a path on screen in a split (aiws view)", "AIWS Shell"),
     Bind(("Ctrl+Shift+W",), "Workspaces: save / switch (aiws ws)", "AIWS Shell"),
     Bind(("Ctrl+Shift+S",), "SSH connections picker (aiws ssh)", "AIWS Shell"),
     Bind(("Alt+A",), "Ask AI about the line / fix the last command", "AIWS Shell"),
@@ -727,29 +727,57 @@ def configure_terminal() -> list[str]:
 _KONSOLE_UI = {
     # konsoleui.rc (main window / view manager)
     "konsoleui.rc": ("konsole", {
-        "split-view-top-bottom": "Alt+Return", "split-view-left-right": "Alt+Shift+Return",
+        "split-view-top-bottom": "Alt+Return; Ctrl+Shift+O", "split-view-left-right": "Alt+Shift+Return; Ctrl+Shift+E",
         "focus-view-left": "Ctrl+Alt+Left", "focus-view-right": "Ctrl+Alt+Right",
         "focus-view-above": "Ctrl+Alt+Up", "focus-view-below": "Ctrl+Alt+Down",
         "shrink-active-view": "Ctrl+Alt+Shift+Left; Ctrl+Alt+Shift+Up",
         "expand-active-view": "Ctrl+Alt+Shift+Right; Ctrl+Alt+Shift+Down",
         "toggle-maximize-current-view": "Ctrl+Alt+Z"}),
     # sessionui.rc (per terminal): closing the session closes the pane
+    # (Ctrl+Shift+D is Konsole's own already: adding it here makes it ambiguous, so it stays out)
     "sessionui.rc": ("session", {"close-session": "Alt+Escape; Ctrl+Shift+W"}),
 }
 
 
+# what earlier AIWS releases wrote: still those, they are AIWS's and may be updated
+_KONSOLE_UI_BEFORE = {
+    "split-view-top-bottom": ("Alt+Return",), "split-view-left-right": ("Alt+Shift+Return",),
+    "close-session": ("Alt+Escape; Ctrl+Shift+W", "Alt+Escape; Ctrl+Shift+D; Ctrl+Shift+W"),
+}
+
+
 def konsole_shortcuts() -> None:
-    """Konsole split keys, written as kxmlgui ActionProperties (merged into newer UI files)."""
+    """Konsole split keys, written as kxmlgui ActionProperties. Konsole merges these files
+    into its own full UI files (and drops our marker), so each action is set in place: when
+    it has no shortcut yet, or still the one AIWS wrote - a key the user set stays."""
     d = DATA_HOME / "kxmlgui5" / "konsole"
     d.mkdir(parents=True, exist_ok=True)
     for fname, (gui, acts) in _KONSOLE_UI.items():
         f = d / fname
-        if f.exists() and "AIWS" not in f.read_text():
-            continue          # the user's own customisation wins
-        lines = "\n".join(f'  <Action name="{n}" shortcut="{s}"/>' for n, s in acts.items())
-        f.write_text('<?xml version="1.0"?>\n<!DOCTYPE gui SYSTEM "kpartgui.dtd">\n'
-                     f'<!-- AIWS: Omarchy pane keys (aiws keys apply) -->\n<gui name="{gui}" version="1">\n'
-                     f' <ActionProperties scheme="Default">\n{lines}\n </ActionProperties>\n</gui>\n')
+        if not f.exists():
+            lines = "\n".join(f'  <Action name="{n}" shortcut="{s}"/>' for n, s in acts.items())
+            f.write_text('<?xml version="1.0"?>\n<!DOCTYPE gui SYSTEM "kpartgui.dtd">\n'
+                         f'<!-- AIWS: Omarchy pane keys (aiws keys apply) -->\n<gui name="{gui}" version="1">\n'
+                         f' <ActionProperties scheme="Default">\n{lines}\n </ActionProperties>\n</gui>\n')
+            continue
+        text = f.read_text()
+        props = re.search(r"<ActionProperties[^>]*>(.*?)</ActionProperties>", text, re.S)
+        if not props:
+            block = " <ActionProperties scheme=\"Default\">\n </ActionProperties>\n"
+            text = text.replace("</gui>", block + "</gui>") if "</gui>" in text else text
+            props = re.search(r"<ActionProperties[^>]*>(.*?)</ActionProperties>", text, re.S)
+            if not props:
+                continue
+        body = props.group(1)
+        for name, keys_ in acts.items():
+            m = re.search(rf'<Action\s+name="{re.escape(name)}"\s+shortcut="([^"]*)"\s*/>', body)
+            if m:
+                if m.group(1) in (keys_, *_KONSOLE_UI_BEFORE.get(name, ())):
+                    body = body.replace(m.group(0), f'<Action name="{name}" shortcut="{keys_}"/>')
+            elif not re.search(rf'<Action\s+name="{re.escape(name)}"', body):
+                body = body.rstrip(" ") + f'  <Action name="{name}" shortcut="{keys_}"/>\n '
+        text = text[:props.start(1)] + body + text[props.end(1):]
+        f.write_text(text)
 
 
 def configure_console() -> list[str]:

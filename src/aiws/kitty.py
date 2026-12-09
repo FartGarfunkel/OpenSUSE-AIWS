@@ -30,7 +30,7 @@ allow_remote_control socket-only
 listen_on unix:${XDG_RUNTIME_DIR}/kitty-{kitty_pid}
 shell_integration enabled
 map ctrl+shift+a launch --location=vsplit --bias=38 --cwd=current --title "AIWS AI" --var aiws=ai aiws ai chat --from-window @active-kitty-window-id
-map ctrl+shift+e kitten hints --type path --program "launch --location=vsplit --var aiws=view aiws view --here"
+map ctrl+shift+y kitten hints --type path --program "launch --location=vsplit --var aiws=view aiws view --here"
 map ctrl+shift+w launch --type=overlay --cwd=current aiws ws pick
 map ctrl+shift+s launch --type=overlay --cwd=current aiws ssh --pick
 """

@@ -332,6 +332,10 @@ enabled_layouts splits,stack
 map alt+enter launch --location=hsplit --cwd=current
 map alt+shift+enter launch --location=vsplit --cwd=current
 map alt+escape close_window
+# the classic split keys too (Terminator / Tilix style)
+map ctrl+shift+e launch --location=vsplit --cwd=current
+map ctrl+shift+o launch --location=hsplit --cwd=current
+map ctrl+shift+d close_window
 map ctrl+alt+left neighboring_window left
 map ctrl+alt+right neighboring_window right
 map ctrl+alt+up neighboring_window up
@@ -787,13 +791,87 @@ def apply_agents(p: dict) -> list[str]:
         except (OSError, ValueError, AttributeError):
             picked = False
         if not picked:
+            # AIWS Retro: its own theme, so an AI's replies are in colour (amber headings, cyan
+            # code, blue links...) on the see-through canvas; elsewhere the terminal's colours
+            name = "system"
+            if p.get("id") == "aiws-retro":
+                write_opencode_theme(p, oc / "themes" / f"{OPENCODE_RETRO_THEME}.json")
+                name = OPENCODE_RETRO_THEME
+            # the value AIWS put there before (system) may be swapped, never the user's own
+            mine = ("system", OPENCODE_RETRO_THEME)
+            old1 = (settings.get("theme.agent_owned.opencode1") or {}).get("theme")
+            old2 = (settings.get("theme.agent_owned.opencode") or {}).get("theme")
+            if not isinstance(old2, dict) or not old2:
+                old2 = {"name": old1} if old1 in mine else {}   # OpenCode 2 migrated AIWS's tui.json value
+            if old1 in mine and old1 != name:
+                _swap_owned(oc / "tui.json", "theme", old1, "theme.agent_owned.opencode1")
+            if old2.get("name") in mine and old2.get("name") != name:
+                _swap_owned(oc / "cli.json", "theme", old2, "theme.agent_owned.opencode")
             # OpenCode 1 reads tui.json; OpenCode 2 migrates it into cli.json on its first start
-            ok = _merge_owned(oc / "tui.json", {"theme": "system"}, "theme.agent_owned.opencode1")
+            ok = _merge_owned(oc / "tui.json", {"theme": name}, "theme.agent_owned.opencode1")
             if (oc / "cli.json").exists():
-                ok = _merge_owned(oc / "cli.json", {"theme": {"name": "system"}}, "theme.agent_owned.opencode") or ok
+                ok = _merge_owned(oc / "cli.json", {"theme": {"name": name}}, "theme.agent_owned.opencode") or ok
             if ok:
-                done.append("OpenCode (system theme: see-through, terminal colours)")
+                done.append(f"OpenCode ({name} theme: see-through, " + ("AIWS Retro colours)" if name != "system"
+                                                                         else "terminal colours)"))
     return done
+
+
+OPENCODE_RETRO_THEME = "aiws-retro"
+
+
+def _swap_owned(path: Path, key: str, value, owner_key: str) -> None:
+    """Forget a value AIWS wrote (so _merge_owned may write the new one), but only while the
+    file still holds exactly that value - the user's own choice is never touched."""
+    import json as _json
+    try:
+        cur = _json.loads(path.read_text())
+    except (OSError, ValueError):
+        return
+    if isinstance(cur, dict) and cur.get(key) == value:
+        del cur[key]
+        path.write_text(_json.dumps(cur, indent=2) + "\n")
+        owned = settings.get(owner_key) or {}
+        owned.pop(key, None)
+        settings.set(owner_key, owned)
+
+
+def opencode_theme(p: dict) -> dict:
+    """An OpenCode theme from an AIWS palette: the canvas left to the terminal (Glass shows
+    through), the text in the phosphor, and colour where an AI's reply has meaning -
+    headings amber, code cyan, links blue, emphasis magenta, errors red."""
+    u, a = p["ui"], p["ansi"]
+    t = {
+        "primary": a["yellow"], "secondary": a["cyan"], "accent": a["yellow"],
+        "error": a["red"], "warning": a["yellow"], "success": u["fg"], "info": a["cyan"],
+        "text": u["fg"], "textMuted": u["fg_dim"],
+        "background": "none", "backgroundPanel": u["bg1"], "backgroundElement": u["bg2"],
+        "backgroundMenu": u["bg1"],
+        "border": u["line"], "borderActive": u["fg"], "borderSubtle": u["bg3"],
+        "diffAdded": u["fg"], "diffRemoved": a["red"], "diffContext": u["fg_dim"],
+        "diffHunkHeader": a["cyan"], "diffHighlightAdded": u["accent_bright"],
+        "diffHighlightRemoved": a["bright_red"], "diffAddedBg": u["bg3"], "diffRemovedBg": "#2a0d0d",
+        "diffContextBg": "none", "diffLineNumber": u["fg_faint"],
+        "diffAddedLineNumberBg": u["bg3"], "diffRemovedLineNumberBg": "#2a0d0d",
+        "markdownText": u["fg"], "markdownHeading": a["yellow"], "markdownLink": a["blue"],
+        "markdownLinkText": a["cyan"], "markdownCode": a["cyan"], "markdownBlockQuote": u["fg_dim"],
+        "markdownEmph": a["magenta"], "markdownStrong": u["accent_bright"],
+        "markdownHorizontalRule": u["line"], "markdownListItem": a["yellow"],
+        "markdownListEnumeration": a["yellow"], "markdownImage": a["blue"],
+        "markdownImageText": a["cyan"], "markdownCodeBlock": u["fg"],
+        "syntaxComment": u["fg_faint"], "syntaxKeyword": a["magenta"], "syntaxFunction": a["blue"],
+        "syntaxVariable": u["fg"], "syntaxString": a["yellow"], "syntaxNumber": a["bright_red"],
+        "syntaxType": a["cyan"], "syntaxOperator": u["fg_dim"], "syntaxPunctuation": u["fg_dim"],
+    }
+    return {"$schema": "https://opencode.ai/theme.json", "theme": t}
+
+
+def write_opencode_theme(p: dict, path: Path) -> None:
+    import json as _json
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = _json.dumps(opencode_theme(p), indent=2) + "\n"
+    if not path.exists() or path.read_text() != text:
+        path.write_text(text)
 
 
 def apply_btop(p: dict) -> list[str]:

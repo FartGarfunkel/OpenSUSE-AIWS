@@ -11,7 +11,7 @@ prompt. Wave itself can still be installed as a separate app.
 | `wsh ai` | `aiws ai "question"` | Streams an answer. `--with-screen`, `--last-output`, `--file PATH`, stdin (`git diff \| aiws ai "review"`) |
 | AI on a failed command | **Alt+A** (fish/bash) | Line empty: explains the last command (exit status + kitty's captured output) and puts the fix on the line. Line not empty: explains it. `aiws ai fix` does the same |
 | — | **Alt+Shift+A** | English on the line becomes a command on the line. Nothing runs until you press Enter |
-| `wsh view` / `wsh edit` | `aiws view PATH\|URL`, `aiws edit FILE`, **Ctrl+Shift+E** (pick a path on screen) | New kitty split: images (`kitten icat`), Markdown and code (rich), folders (tree, Enter opens), PDFs (`pdftotext`), URLs in the browser (`--term`: w3m) |
+| `wsh view` / `wsh edit` | `aiws view PATH\|URL`, `aiws edit FILE`, **Ctrl+Shift+Y** (pick a path on screen) | New kitty split: images (`kitten icat`), Markdown and code (rich), folders (tree, Enter opens), PDFs (`pdftotext`), URLs in the browser (`--term`: w3m) |
 | Workspaces | `aiws ws save\|open\|list\|rm`, **Ctrl+Shift+W** | kitty session files in `~/.local/share/aiws/workspaces/`, exact splits, cwds and programs. `open` switches to the workspace if it is already open (kitty `goto_session`). Autosaved every 5 minutes and when a shell exits (`autosave`) |
 | Connections | `aiws ssh`, **Ctrl+Shift+S** | fzf (or Textual) picker over `~/.ssh/config` and recent hosts; opens `kitten ssh` in a new tab |
 | Durable sessions | `aiws ssh --durable HOST` | Remote shell in tmux session `aiws`, re-attached on reconnect |
@@ -42,8 +42,9 @@ runtime directory, which other local users can't open. An abstract `unix:@kitty-
 would be reachable by every local user. Open a new kitty window after applying.
 
 The AIWS keys replace kitty's defaults on those chords: Ctrl+Shift+W (close window: use
-Alt+Escape), Ctrl+Shift+E (URL hints), Ctrl+Shift+S (paste selection) and the
-Ctrl+Shift+A>… background-opacity sequences.
+Alt+Escape or Ctrl+Shift+D), Ctrl+Shift+E (URL hints: a split side by side now, with
+Ctrl+Shift+O one under, as in Konsole), Ctrl+Shift+O (pass selection), Ctrl+Shift+Y,
+Ctrl+Shift+S (paste selection) and the Ctrl+Shift+A>… background-opacity sequences.
 
 ## Files
 

@@ -101,6 +101,19 @@ The owner's standing requirements:
   account `FartGarfunkel`.
 - The owner's laptop (the old dev machine) got its pending `zypper dup` on December 9.
 
+## On the owner's desktop (December 9, later)
+
+- Real hardware: Ryzen 5 7600, RX 6950 XT, 46 GiB, two monitors (3440x1440@240 + 1920x1080).
+- The CRT effect is built on this PC in a rootless podman container `aiws-kwin-build`
+  (Tumbleweed with kwin6-devel matching the host; never dev packages on the host), and
+  tuned live without logging out: a dev build under another plugin name
+  (`-DAIWS_RETRO_PLUGIN=aiws_retro_devN`), kwinrc `ShaderDir`, `DebugMask` (docs/RETRO.md).
+- CRT 1.1.0: pictures drawn whole (region fill up to the page), every app's dark background
+  in the Control Center's tint, colour modes reworked (blend keeps hues; muted is paper:
+  e-paper / NXTPAPER), always-phosphor apps without pictures. OpenCode gets an `aiws-retro`
+  theme in Retro. Terminals: Ctrl+Shift+E/O split, Ctrl+Shift+D closes (kitty), view moved
+  to Ctrl+Shift+Y. Agents' bin folders on PATH from the first shell.
+
 ## Next
 
 1. On the new desktop: check AIWS Retro and Plasma on real hardware (GPU effect speed,

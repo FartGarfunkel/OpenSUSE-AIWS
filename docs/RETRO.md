@@ -48,9 +48,12 @@ either one.
   btop the phosphor palette.
 - **White pages and light apps** turn dark like e-paper: a light background becomes the
   dark screen and its dark text phosphor, pictures untouched.
-- **Dark backgrounds look like the Control Center's**: every window's dark background keeps
-  the same smoky tint as the Control Center and the terminals, and with see-through windows
-  on, the frosted desktop shows through every app the same way; text and lines stay phosphor.
+- **Dark backgrounds look like the Control Center's**: every window's dark background,
+  whatever grey the app paints (a web page, Google Messages, Discord), is drawn in the
+  Control Center's smoky phosphor tint, and with see-through windows on, the frosted
+  desktop shows through every app the same way; text and lines stay phosphor.
+- **Always in phosphor** apps (the software stores, Steam: *Customise → Always in
+  phosphor*) have no pictures at all: their app icons and screenshots are phosphor too.
 - **Icons**: every app's icon is redrawn as a phosphor line icon in the AIWS-Retro icon
   theme. Well-known apps (Steam, Firefox and the other browsers, Discord, Spotify, VLC,
   OBS, Blender, Krita, GIMP, Inkscape, Audacity, LibreOffice, Thunderbird, VS Code, Zed,
@@ -85,9 +88,9 @@ Control Center → **AIWS Retro → Colours on screen**, or `aiws retro colors M
 
 | Mode | What you see |
 |---|---|
-| `blend` (default) | The phosphor and faded 80s colour blended: colours stay, tinted and soft. **Colour strength** (`aiws retro color-strength 0..100`) moves it from all phosphor to the muted 80s colour. |
+| `blend` (default) | The phosphor and paper colour blended: greys and whites take the phosphor, real colours (coloured text in terminals and AI replies, links, photos) keep their hue, softly. **Colour strength** (`aiws retro color-strength 0..100`) moves it from all phosphor to the paper colour. |
 | `phosphor` | Everything in your one phosphor colour, like a real terminal. |
-| `muted` | Colour, faded like an old Polaroid: soft dyes, milky blacks, cream highlights. |
+| `muted` | Paper colour, like an e-paper or NXTPAPER screen: matte, soft colours, warm paper whites, soft ink blacks, a little less blue. |
 | `full` | Pictures and videos as they are (photo and video work). |
 
 These apply on the fly to pictures, websites, videos and games, through the CRT effect.

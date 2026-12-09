@@ -335,11 +335,13 @@ bool RetroEffect::paintScreen(const RenderTarget &renderTarget, const RenderView
     QList<QVector4D> maskWeb;     // the browsers again, in the tube's texture (the picture mask)
     int barCount = 0;
     int webCount = 0;
+    int pureCount = 0;
     if (m_panelMono || m_phosphorApps || !m_monoClasses.isEmpty()) {
         const RectF screenRect = viewport.renderRect();
         Region bar;
         Region apps;
         Region web;
+        Region pure;      // always-phosphor apps (MonoClasses): no pictures in them at all
         for (EffectWindow *w : effects->stackingOrder()) {
             if (!w->isVisible() || w->isMinimized() || !w->isOnCurrentDesktop() || w->isDesktop()) {
                 continue;
@@ -350,11 +352,13 @@ bool RetroEffect::paintScreen(const RenderTarget &renderTarget, const RenderView
             }
             const bool dock = m_panelMono && w->isDock();
             bool app = false;
+            bool always = false;
             bool browser = false;
             if (!dock) {
                 const QString cls = w->windowClass();
                 if (isMonoApp(cls)) {
-                    app = true;                       // always phosphor, whatever else
+                    app = true;
+                    always = true;                       // always phosphor, whatever else
                 } else if (m_phosphorApps && !w->isFullScreen() && !matches(m_colorClasses, cls)
                            && (w->isNormalWindow() || w->isDialog() || w->isUtility() || w->isMenu()
                                || w->isDropdownMenu() || w->isPopupMenu() || w->isTooltip() || w->isComboBox())) {
@@ -366,9 +370,12 @@ bool RetroEffect::paintScreen(const RenderTarget &renderTarget, const RenderView
             bar = bar.subtracted(whole);
             apps = apps.subtracted(whole);
             web = web.subtracted(whole);
+            pure = pure.subtracted(whole);
             if (dock) {
                 g.setTop(std::min(g.bottom(), g.top() + m_panelInset));
                 bar = bar.united(g.toAlignedRect());
+            } else if (always && !browser) {
+                pure = pure.united(whole);
             } else if (browser) {
                 web = web.united(whole);
             } else if (app) {
@@ -388,6 +395,8 @@ bool RetroEffect::paintScreen(const RenderTarget &renderTarget, const RenderView
         barCount = rects.size();
         add(web, barCount + 14);
         webCount = rects.size() - barCount;
+        add(pure, barCount + webCount + 6);
+        pureCount = rects.size() - barCount - webCount;
         add(apps, 32);
         for (const Rect &r : web.rects()) {
             if (maskWeb.size() >= 16) {
@@ -410,6 +419,7 @@ bool RetroEffect::paintScreen(const RenderTarget &renderTarget, const RenderView
     m_shader->setUniform("monoCount", int(rects.size()));
     m_shader->setUniform("barCount", barCount);
     m_shader->setUniform("webCount", webCount);
+    m_shader->setUniform("pureCount", pureCount);
     m_shader->setUniform("pictures", pictures ? 1 : 0);
     m_shader->setUniform("debugMask", m_debugMask);
     m_shader->setUniform("maskTex", 1);

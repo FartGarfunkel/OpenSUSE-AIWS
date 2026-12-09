@@ -3923,11 +3923,11 @@ class RetroPage(Page):
                                          "and every app's icons, changed on the fly as they are shown.")
         self.modes = {}
         for key, name, desc in (("blend", "Phosphor and 80s colour",
-                                 "The phosphor and faded 80s colour blended: colours stay, tinted and soft (default)."),
+                                 "The phosphor and soft paper colour blended: greys take the phosphor, colours stay (default)."),
                                 ("phosphor", "Phosphor only",
                                  "Everything in your one phosphor colour, like a real terminal."),
-                                ("muted", "Muted 80s colour",
-                                 "Colour, but faded like an old Polaroid: soft dyes, milky blacks, cream highlights."),
+                                ("muted", "Paper colour",
+                                 "Colour like an e-paper or NXTPAPER screen: matte, soft colours, warm paper whites, soft ink blacks."),
                                 ("full", "Full colour", "Pictures and videos as they are (photo and video work).")):
             rb = QRadioButton(name)
             rb.toggled.connect(lambda on, k=key: on and self._colors(k))
@@ -3947,7 +3947,7 @@ class RetroPage(Page):
                 sh.setContentsMargins(0, 0, 0, 0)
                 sh.addWidget(self.strength, 1)
                 sh.addWidget(self.strength_val)
-                self.strength_row = setting_row("Colour strength", "Left: all phosphor · right: the muted 80s colour",
+                self.strength_row = setting_row("Colour strength", "Left: all phosphor · right: soft paper colour",
                                                 sw)
                 l.addWidget(self.strength_row)
         self.lay.addWidget(c)

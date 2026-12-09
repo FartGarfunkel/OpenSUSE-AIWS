@@ -7,7 +7,12 @@
 [ -n "${AIWS_SHELL_LOADED:-}" ] && return 0
 AIWS_SHELL_LOADED=1
 
-case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) PATH="$HOME/.local/bin:$PATH" ;; esac
+# the coding agents' own folders, even before they exist: a shell opened before an agent is
+# installed (the desk's, at first boot) finds it afterwards
+for _d in "$HOME/.grok/bin" "$HOME/.opencode/bin" "$HOME/.local/bin"; do
+  case ":$PATH:" in *":$_d:"*) ;; *) PATH="$_d:$PATH" ;; esac
+done
+unset _d
 
 if [ "$(id -u)" -ne 0 ] && id -nG 2>/dev/null | tr ' ' '\n' | grep -qx aiws-nopass \
    && sudo -n true 2>/dev/null; then

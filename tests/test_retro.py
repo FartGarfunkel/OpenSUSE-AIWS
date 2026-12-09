@@ -576,7 +576,6 @@ class Customise(unittest.TestCase):
         self.assertIn("{m_fillReach, 3}", cpp)
         self.assertIn("maskWeb.size() >= 16", cpp)       # never more than mask.frag holds
         self.assertIn("pageNear(dir) && pageNear(-dir)", frag)   # a picture's edge stays picture
-        self.assertIn("mix(phosphor(lu, tl, lt), mode, keep)", frag)   # the Control Center's glass
         spec = (ROOT / "packaging" / "kwin6-effect-aiws-retro.spec").read_text()
         cmake = (k / "CMakeLists.txt").read_text()
         ver = re.search(r"^Version:\s*(\S+)", spec, re.M).group(1)
@@ -584,6 +583,63 @@ class Customise(unittest.TestCase):
         self.assertIn("AIWS_RETRO_PLUGIN", cmake)        # dev builds load without logging out
         aiws = (ROOT / "packaging" / "aiws.spec").read_text()
         self.assertIn("%{py}-linkify-it-py", aiws)       # Textual's Markdown needs it (the AI chat)
+
+    def test_colour_mode_paper_and_always_phosphor(self):
+        k = ROOT / "packaging" / "kwin-aiws-retro"
+        frag = (k / "shaders" / "retro.frag").read_text()
+        cpp = (k / "retro.cpp").read_text()
+        self.assertIn("vec3 colourMode(", frag)
+        self.assertIn("smoothstep(0.12, 0.5, sat)", frag)        # colours keep their hue in blend
+        self.assertNotIn("teal", frag.split("vec3 colourMode(")[1].split("}")[0])   # paper, not Polaroid
+        # every app's dark background is the Control Center's: the phosphor's tint, then the mode
+        self.assertIn("colourMode(phosphor(l, tl, lt), l, tl, lt)", frag)
+        self.assertIn("where == 4 ? 0.0 : mk.r", frag)           # the store: never pictures
+        self.assertIn('setUniform("pureCount", pureCount)', cpp)
+        self.assertIn("add(pure, barCount + webCount + 6)", cpp)
+
+    def test_opencode_retro_theme(self):
+        from aiws import theme
+        t = theme.opencode_theme(art.palette())["theme"]
+        self.assertEqual(t["background"], "none")                 # Glass shows through
+        self.assertEqual(t["markdownHeading"], art.palette()["ansi"]["yellow"])
+        self.assertNotEqual(t["markdownCode"], t["markdownText"])  # replies in colour
+        home = pathlib.Path(tempfile.mkdtemp())
+        oc = home / "oc"
+        oc.mkdir()
+        (oc / "cli.json").write_text('{"theme": {"name": "system"}}')
+        (oc / "tui.json").write_text('{"theme": "system"}')
+        saved = {}
+        old = (theme.CFG, theme.paths.USER_HOME, theme.settings.get, theme.settings.set)
+        try:
+            theme.CFG, theme.paths.USER_HOME = home, home
+            (home / "opencode").symlink_to(oc)
+            theme.settings.get = lambda k, d=None: saved.get(k, {"theme.agent_owned.opencode1": {"theme": "system"}}.get(k, d))
+            theme.settings.set = lambda k, v: saved.__setitem__(k, v)
+            theme.apply_agents(art.palette())
+            self.assertEqual(json.loads((oc / "cli.json").read_text())["theme"], {"name": "aiws-retro"})
+            self.assertTrue((oc / "themes" / "aiws-retro.json").is_file())
+            # the user's own theme is never touched
+            (oc / "cli.json").write_text('{"theme": {"name": "tokyonight"}}')
+            theme.apply_agents(art.palette())
+            self.assertEqual(json.loads((oc / "cli.json").read_text())["theme"], {"name": "tokyonight"})
+        finally:
+            theme.CFG, theme.paths.USER_HOME, theme.settings.get, theme.settings.set = old
+
+    def test_split_keys_and_agent_paths(self):
+        theme_src = (ROOT / "src" / "aiws" / "theme.py").read_text()
+        self.assertIn("map ctrl+shift+e launch --location=vsplit", theme_src)
+        self.assertIn("map ctrl+shift+o launch --location=hsplit", theme_src)
+        self.assertIn("map ctrl+shift+d close_window", theme_src)
+        self.assertIn("map ctrl+shift+y kitten hints", (ROOT / "src" / "aiws" / "kitty.py").read_text())
+        from aiws import keys
+        ui = keys._KONSOLE_UI
+        self.assertIn("Ctrl+Shift+E", ui["konsoleui.rc"][1]["split-view-left-right"])
+        self.assertNotIn("Ctrl+Shift+D", ui["sessionui.rc"][1]["close-session"])   # Konsole's own
+        for f in ("aiws.fish", "aiws.bash"):
+            sh = (ROOT / "data" / "shell" / f).read_text()
+            self.assertIn(".opencode/bin", sh)          # shells opened before an agent install find it
+        doc = (ROOT / "data" / "applications" / "aiws-doctor.desktop").read_text()
+        self.assertIn("less -R", doc)                   # the report stays open
 
 
 class BrowserMenus(unittest.TestCase):

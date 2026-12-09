@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=AIWS Doctor
-Exec=kitty --class aiws-doctor aiws doctor
+Exec=kitty --class aiws-doctor --title "AIWS Doctor" sh -c "aiws doctor | less -R"
 Icon=aiws
 Terminal=false
 NoDisplay=true

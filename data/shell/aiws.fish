@@ -12,7 +12,11 @@
 #   set -g aiws_keys 0        no Alt+A / Alt+Shift+A
 #   set -g aiws_autosave 0    no workspace autosave (or: aiws settings set shell.ws_autosave false)
 status is-interactive; or exit 0
-fish_add_path -g $HOME/.local/bin
+# the coding agents' own folders, even before they exist: a shell opened before an agent is
+# installed (the desk's, at first boot) finds it afterwards (fish_add_path skips missing ones)
+for d in $HOME/.local/bin $HOME/.opencode/bin $HOME/.grok/bin
+    contains -- $d $PATH; or set -gx PATH $d $PATH
+end
 set -gx AIWS_SHELL fish
 
 if test (id -u) -ne 0; and id -nG | string split ' ' | string match -q aiws-nopass; and sudo -n true 2>/dev/null

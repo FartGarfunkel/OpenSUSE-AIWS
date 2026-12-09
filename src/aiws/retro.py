@@ -67,9 +67,9 @@ def crt() -> int:
 
 
 # the colours on screen: (CRT effect Mono, Fade) per mode. blend (the default): the phosphor
-# and the muted 80s colour mixed - colours still there, tinted toward the phosphor and faded;
-# phosphor: everything in the one colour (pictures, web, video, games, icons); muted: faded
-# Polaroid colour; full: as it is
+# and the paper colour mixed - greys take the phosphor, colours keep their hue, softly;
+# phosphor: everything in the one colour (pictures, web, video, games, icons); muted: paper
+# colour like an e-paper / NXTPAPER screen; full: as it is
 COLOR_MODES = {"blend": (0.5, 0.6), "phosphor": (1.0, 0.0), "muted": (0.0, 1.0), "full": (0.0, 0.0)}
 
 
@@ -79,7 +79,7 @@ def colors() -> str:
 
 
 def color_strength() -> int:
-    """The blend's colour strength, 0 (all phosphor) .. 100 (the muted 80s colour)."""
+    """The blend's colour strength, 0 (all phosphor) .. 100 (the paper colour)."""
     try:
         return max(0, min(100, int(settings.get("retro.color_strength", 60))))
     except (TypeError, ValueError):
@@ -898,9 +898,9 @@ def set_colors(mode: str) -> list[str]:
     if mode not in COLOR_MODES:
         raise ValueError("aiws retro colors blend|phosphor|muted|full")
     settings.set("retro.colors", mode)
-    return _effect_live() + [{"blend": "colours: phosphor and muted 80s colour, blended",
+    return _effect_live() + [{"blend": "colours: phosphor and paper colour, blended",
                               "phosphor": "colours: everything in the phosphor",
-                              "muted": "colours: muted 80s colour", "full": "colours: full colour"}[mode]]
+                              "muted": "colours: paper colour (e-paper / NXTPAPER)", "full": "colours: full colour"}[mode]]
 
 
 def set_color_strength(value: int) -> list[str]:

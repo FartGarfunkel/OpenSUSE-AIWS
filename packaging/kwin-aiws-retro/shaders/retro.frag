@@ -8,23 +8,24 @@ out vec4 fragColor;
 
 uniform vec3 tint;          // the phosphor, sRGB 0..1
 uniform float mono;         // 1 = phosphor only: everything in the one colour (pictures, video, icons)
-uniform float fade;         // 1 = muted 80s colour: faded dyes, milky blacks, cream highlights
+uniform float fade;         // 1 = paper: colour like an e-paper / NXTPAPER screen (matte, soft, warm)
 uniform float scanlines;    // how dark the gaps between scan lines are, 0..1
 uniform float glow;         // bloom around bright text and lines, 0..1
 uniform float vignette;     // darker toward the edges of the tube, 0..1
 uniform float lift;         // the tube's own faint glow: black is a dark phosphor (linear)
 uniform float scanPeriod;   // device pixels per scan line
 uniform vec2 texSize;       // the screen, device pixels
-uniform vec4 monoRects[32]; // the bar, then browsers, then other apps (device px, top-left origin: x0 y0 x1 y1)
+uniform vec4 monoRects[32]; // the bar, browsers, always-phosphor apps, other apps (device px, top-left: x0 y0 x1 y1)
 uniform int monoCount;
 uniform int barCount;       // the first barCount rects are the bar
 uniform int webCount;       // the next webCount rects are browsers (web pages: any coloured element is content)
+uniform int pureCount;      // the next pureCount rects are always-phosphor apps (no pictures at all)
 uniform sampler2D maskTex;  // r: where the pictures are, g: how light the background is (1/8 size)
 uniform int pictures;       // 1: the mask is there
 uniform float targetHeight; // the render target, device pixels (gl_FragCoord counts from its bottom)
 uniform int debugMask;      // 1: show the picture mask (red: picture, blue: page) - for tuning
 
-// 0: elsewhere, 1: the bar, 2: an app's window, 3: a browser's window
+// 0: elsewhere, 1: the bar, 2: an app's window, 3: a browser's window, 4: an always-phosphor app
 int region()
 {
     vec2 p = vec2(gl_FragCoord.x, targetHeight - gl_FragCoord.y);
@@ -32,7 +33,7 @@ int region()
         if (i >= monoCount) break;
         vec4 r = monoRects[i];
         if (p.x >= r.x && p.x < r.z && p.y >= r.y && p.y < r.w) {
-            return i < barCount ? 1 : i < barCount + webCount ? 3 : 2;
+            return i < barCount ? 1 : i < barCount + webCount ? 3 : i < barCount + webCount + pureCount ? 4 : 2;
         }
     }
     return 0;
@@ -48,6 +49,32 @@ vec3 phosphor(float l, vec3 tl, float lt)
     return min(p, vec3(1.0)) + min(over, 1.0) * 0.35 * (vec3(1.0) - tl);
 }
 vec3 tap(vec2 o) { return texture(sampler, texcoord0 + o / texSize).rgb; }
+
+// the colour mode (Colours on screen): mono takes the phosphor - greys and whites all the
+// way, real colours (coloured text, a red error, a blue link, a photo's hues) only a little,
+// so they stay what they are; at full strength everything is the phosphor. fade is paper,
+// like an e-paper or NXTPAPER screen: matte, colours softened, warm paper whites, soft ink
+// blacks, a little less blue
+vec3 colourMode(vec3 c, float l, vec3 tl, float lt)
+{
+    vec3 mode = c;
+    if (mono > 0.0) {
+        vec3 gc = pow(max(c, vec3(0.0)), vec3(1.0 / 2.2));
+        float hi = max(gc.r, max(gc.g, gc.b));
+        float sat = hi > 0.02 ? (hi - min(gc.r, min(gc.g, gc.b))) / hi : 0.0;
+        float pull = mono * (1.0 - 0.85 * smoothstep(0.12, 0.5, sat) * (1.0 - mono));
+        mode = mix(mode, phosphor(l, tl, lt), pull);
+    }
+    if (fade > 0.0) {
+        vec3 g = pow(max(mode, vec3(0.0)), vec3(1.0 / 2.2));
+        float y = dot(g, vec3(0.299, 0.587, 0.114));
+        vec3 f = mix(vec3(y), g, 0.62);                                       // matte: softer colour
+        f = mix(vec3(0.105, 0.098, 0.090), vec3(0.935, 0.915, 0.860), f);     // ink to paper
+        f *= vec3(1.0, 0.985, 0.94);                                           // less blue
+        mode = mix(mode, pow(max(f, vec3(0.0)), vec3(2.2)), fade);
+    }
+    return mode;
+}
 
 // the page two pixels away along dir: flat, dark and colourless
 bool pageNear(vec2 dir)
@@ -79,20 +106,7 @@ void main()
     // itself, brighter than it (white text, a sunny photo) overdrives toward white
     float lt = max(luma(tl), 0.05);
 
-    // the colour mode (Colours on screen): mono mixes toward the phosphor, fade is the
-    // faded Polaroid (dyes washed out, milky blacks, teal shadows, cream highlights)
-    vec3 mode = c;
-    if (mono > 0.0) {
-        mode = mix(mode, phosphor(l, tl, lt), mono);
-    }
-    if (fade > 0.0) {
-        vec3 g = pow(max(mode, vec3(0.0)), vec3(1.0 / 2.2));
-        float y = dot(g, vec3(0.299, 0.587, 0.114));
-        vec3 f = mix(vec3(y), g, 0.55);
-        f = f * 0.86 + vec3(0.075, 0.068, 0.06);
-        f *= mix(vec3(0.94, 1.0, 1.03), vec3(1.0, 0.97, 0.87), clamp(y, 0.0, 1.0));
-        mode = mix(mode, pow(max(f, vec3(0.0)), vec3(2.2)), fade);
-    }
+    vec3 mode = colourMode(c, l, tl, lt);
 
     // an interface is one phosphor: its white text the same green as its grey text
     float li = min(l, lt);
@@ -104,7 +118,7 @@ void main()
         vec4 mk = pictures == 1 ? texture(maskTex, texcoord0) : vec4(0.0);
         vec3 o = texture(sampler, texcoord0).rgb;
         float chroma = length(vec2(o.r - o.g, 0.5 * (o.r + o.g) - o.b));
-        float picture = mk.r;
+        float picture = where == 4 ? 0.0 : mk.r;      // always-phosphor apps: no pictures at all
         if (picture > 0.0 && chroma < 0.06) {
             // text beside or over pictures: a colourless pixel with a flat, dark, colourless
             // background two pixels away on BOTH sides (left and right, or above and below)
@@ -136,11 +150,12 @@ void main()
         // (not in browsers: Dark Reader darkens the page itself; never inside a picture)
         float light = where == 2 ? smoothstep(0.55, 0.75, mk.g) * (1.0 - picture) : 0.0;
         float lu = mix(li, min(pow(1.0 - pow(l, 1.0 / 2.2), 2.2), lt), light);
-        // glass: a window's dark background keeps the colour mode, exactly as the Control
-        // Center and the terminals are drawn - its smoky tint and the frosted desktop behind
-        // a see-through window show the same in every app; its text and lines are phosphor
+        // glass: a window's dark background is drawn as the Control Center's is - the
+        // phosphor's own dark tint at that brightness, through the colour mode - so every
+        // app has its smoky tint and, with see-through windows, the same frosted desktop
+        // behind it, whatever grey the app paints; its text and lines are phosphor
         float keep = (1.0 - smoothstep(0.04, 0.07, l)) * (1.0 - light);
-        vec3 ui = mix(phosphor(lu, tl, lt), mode, keep);
+        vec3 ui = mix(phosphor(lu, tl, lt), colourMode(phosphor(l, tl, lt), l, tl, lt), keep);
         c = mix(ui, mode, picture);
         if (debugMask == 1) {
             c = mix(c, vec3(mk.r, 0.0, mk.b), 0.6);

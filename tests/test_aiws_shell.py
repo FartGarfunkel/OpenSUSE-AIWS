@@ -358,7 +358,7 @@ class KittyTest(KittyMixin, Isolated):
     def test_conf_is_socket_only_in_runtime_dir(self):
         self.assertIn("allow_remote_control socket-only", kitty.CONF)
         self.assertIn("listen_on unix:${XDG_RUNTIME_DIR}/kitty-{kitty_pid}", kitty.CONF)
-        for key in ("ctrl+shift+a", "ctrl+shift+e", "ctrl+shift+w", "ctrl+shift+s"):
+        for key in ("ctrl+shift+a", "ctrl+shift+y", "ctrl+shift+w", "ctrl+shift+s"):
             self.assertEqual(sum(1 for ln in kitty.CONF.splitlines() if ln.startswith(f"map {key} ")), 1, key)
         self.assertIn("@active-kitty-window-id", kitty.CONF)
 
