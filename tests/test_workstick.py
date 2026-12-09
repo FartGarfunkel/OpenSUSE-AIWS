@@ -75,5 +75,20 @@ class Restore(unittest.TestCase):
                 self.assertEqual((dest / "README.md").read_text(), "mine")
 
 
+
+class WriteStick(unittest.TestCase):
+    def test_copy_to_the_stick_never_fills_the_whole_dirty_page_pool(self):
+        # a multi-GB buffered copy to a slow stick stalled every program writing to disk
+        # (OpenCode's service missed its health check): the stick's share is capped, and
+        # restored on exit, before the first copy
+        s = (ROOT / "iso" / "write-stick.sh").read_text()
+        cap = s.index('tee "$BDI/max_bytes"')
+        self.assertIn('tee "$BDI/strict_limit"', s[:cap])
+        self.assertLess(cap, s.index('rsync -a --exclude'))
+        trap = s[s.index("trap 'bdi_restore;"):]
+        self.assertLess(s.index("trap 'bdi_restore;"), s.index('rsync -a --exclude'))
+        self.assertIn('tee "$BDI/max_ratio"', s[s.index("bdi_restore() {"):])
+        self.assertIn("umount", trap.splitlines()[0])
+
 if __name__ == "__main__":
     unittest.main()

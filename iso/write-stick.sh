@@ -48,7 +48,25 @@ PART=$(lsblk -lnpo NAME "$DEV" | tail -1)
 sudo -n mkfs.ext4 -q -F -L AIWS-WORK -m 0 "$PART"
 MNT=$(mktemp -d)
 sudo -n mount "$PART" "$MNT"
-trap 'sudo -n umount "$MNT" 2>/dev/null; rmdir "$MNT" 2>/dev/null' EXIT
+# The copies below go through the page cache, and a USB stick takes them far slower than the
+# cache fills: GBs of the stick's unwritten data fill the system-wide dirty-page pool, and then
+# every program that writes to any disk waits - the desktop stutters, and a stalled OpenCode
+# background service misses its 2 s health check, so `opencode` typed meanwhile tries to start
+# a second server ("port ... already in use"). Cap this stick's share of the pool while
+# copying (only the copy waits).
+BDI=/sys/class/bdi/$(lsblk -dno MAJ:MIN "$DEV" | tr -d ' ')
+bdi_old=""
+if [[ -f $BDI/max_bytes && -f $BDI/strict_limit ]]; then
+  bdi_old="$(cat "$BDI/strict_limit") $(cat "$BDI/max_ratio")"
+  echo 1 | sudo -n tee "$BDI/strict_limit" >/dev/null
+  echo $(( 128 * 2**20 )) | sudo -n tee "$BDI/max_bytes" >/dev/null
+fi
+bdi_restore() {
+  [[ -n $bdi_old && -d $BDI ]] || return 0
+  echo "${bdi_old#* }" | sudo -n tee "$BDI/max_ratio" >/dev/null
+  echo "${bdi_old%% *}" | sudo -n tee "$BDI/strict_limit" >/dev/null
+}
+trap 'bdi_restore; sudo -n umount "$MNT" 2>/dev/null; rmdir "$MNT" 2>/dev/null' EXIT
 sudo -n chown "$(id -u):$(id -g)" "$MNT"
 
 say "copying the project (git history included; no built ISOs or VM disks)"
@@ -83,4 +101,4 @@ On a PC installed from this stick: the first login with the stick plugged in put
 by itself. By hand: aiws work restore
 EOF
 sync
-say "done: $(du -sh "$MNT" | cut -f1) of AIWS work on $PART (label AIWS-WORK)"
+say "done: $(du -sh --exclude=lost+found "$MNT" 2>/dev/null | cut -f1) of AIWS work on $PART (label AIWS-WORK)"

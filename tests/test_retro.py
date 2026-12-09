@@ -939,15 +939,16 @@ class EveryIconEverywhere(unittest.TestCase):
 
     def test_desktop_windows_never_carry_an_agents_session(self):
         # a desk restarted from an agent's shell gave every desk terminal the agent's session
-        # (OPENCODE=1...): `opencode` there took itself for a nested session and failed
+        # (OPENCODE=1, its session id, AGENT, AI_AGENT) and the agent's tmux pane
         from aiws import util
         env = {"PATH": "/usr/bin", "HOME": "/home/x", "WAYLAND_DISPLAY": "wayland-1", "OPENCODE": "1",
                "OPENCODE_SESSION_ID": "ses_x", "OPENCODE_TERMINAL": "1", "CLAUDECODE": "1",
                "CLAUDE_CODE_ENTRYPOINT": "cli", "TMUX": "/run/tmux/1000/aiws,1,0", "TMUX_PANE": "%0",
-               "KITTY_WINDOW_ID": "3", "KITTY_LISTEN_ON": "unix:/x", "AIWS_HOME": "/usr/lib/aiws"}
+               "KITTY_WINDOW_ID": "3", "KITTY_LISTEN_ON": "unix:/x", "AIWS_HOME": "/usr/lib/aiws",
+               "AGENT": "1", "AI_AGENT": "opencode", "AGENTS_HOME": "/home/x/.agents"}
         with mock.patch.dict(os.environ, env, clear=True):
             out = util.desktop_env({"EXTRA": "1"})
-        self.assertEqual(sorted(out), ["AIWS_HOME", "EXTRA", "HOME", "PATH", "WAYLAND_DISPLAY"])
+        self.assertEqual(sorted(out), ["AGENTS_HOME", "AIWS_HOME", "EXTRA", "HOME", "PATH", "WAYLAND_DISPLAY"])
         for f in ("desk.py", "screensaver.py", "desktop.py", "keys.py"):
             self.assertIn("env=util.desktop_env()", (ROOT / "src" / "aiws" / f).read_text(), f)
 

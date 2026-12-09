@@ -108,19 +108,20 @@ def notify(title: str, body: str = "", icon: str = "aiws") -> None:
 
 # Variables that belong to the terminal or agent a command was typed in, never to a window
 # it opens on the desktop. A desk restarted from an agent's shell carried that agent's
-# session (OPENCODE=1, its session id, OPENCODE_TERMINAL) into every terminal of the desk,
-# and `opencode` typed there then took itself for a nested session and tried to start a
-# second server; tmux's and kitty's own ids point at the old pane and window.
+# session (OPENCODE=1, its session id, OPENCODE_TERMINAL, AGENT, AI_AGENT) into every
+# terminal of the desk, so every tool there took itself for that agent's subprocess; tmux's
+# and kitty's own ids pointed at the agent's pane and window.
 PRIVATE_ENV = ("OPENCODE", "CLAUDECODE", "CLAUDE_CODE_", "CODEX_", "GEMINI_CLI", "TMUX", "KITTY_WINDOW_ID",
                "KITTY_PID", "KITTY_LISTEN_ON", "KITTY_PUBLIC_KEY", "WINDOWID", "TERM_PROGRAM",
                "AIWS_DESK_FRESH", "AIWS_CAPPED")
+PRIVATE_NAMES = {"AGENT", "AI_AGENT"}    # exact names only (agents set them in their shells)
 
 
 def desktop_env(extra: dict[str, str] | None = None) -> dict[str, str]:
     """The environment for a window opened on the desktop: this process's, minus what
     belongs to the terminal or agent it runs in (PRIVATE_ENV: those names, and any name
-    starting with one of them)."""
-    env = {k: v for k, v in os.environ.items() if not k.startswith(PRIVATE_ENV)}
+    starting with one of them; PRIVATE_NAMES)."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith(PRIVATE_ENV) and k not in PRIVATE_NAMES}
     env.update(extra or {})
     return env
 
