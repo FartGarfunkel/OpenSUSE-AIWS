@@ -90,16 +90,12 @@ vec3 fromOklab(vec3 lab)
 // itself as it has, in proportion to its perceptual chroma (Oklab), all of it from 0.12 (a
 // strong red, a blue sky). In proportion, so compression noise, a face's shadow side or a
 // beige ceiling change it as little as they change the picture: nothing can break into
-// patches. The phosphor's own hue is the phosphor (text already drawn in it), easing in
-// over 35 degrees so a greenish area never flips either
-float colourWeight(vec3 lab, vec3 tlab)
+// patches. Every hue alike: colours near the phosphor's own hue used to count as phosphor,
+// which with an amber phosphor turned skin, wood and every warm colour into flat amber
+// (text drawn in the phosphor comes out the same either way)
+float colourWeight(vec3 lab)
 {
-    float away = 1.0;
-    if (length(tlab.yz) > 0.05) {
-        float d = abs(atan(lab.z, lab.y) - atan(tlab.z, tlab.y));
-        away = smoothstep(0.0, 0.6109, min(d, 6.2831853 - d));
-    }
-    return clamp(length(lab.yz) / 0.12, 0.0, 1.0) * away;
+    return clamp(length(lab.yz) / 0.12, 0.0, 1.0);
 }
 
 // the colours on screen - one model for every pixel, after colour e-paper and TCL's
@@ -192,7 +188,7 @@ void main()
             l = clamp(luma(c), 0.0, 1.0);
             li = min(l, lt);
         }
-        float w = where == 4 ? 0.0 : colourWeight(toOklab(max(c, vec3(0.0))), toOklab(tl));
+        float w = where == 4 ? 0.0 : colourWeight(toOklab(max(c, vec3(0.0))));
         // e-paper: an app that is light on the whole (a white document, a light theme) turns
         // into the dark screen, its dark text phosphor; a white card in a dark app stays light
         // (Discord's QR code stays scannable); never in browsers (Dark Reader darkens pages)

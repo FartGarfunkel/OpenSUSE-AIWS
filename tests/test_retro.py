@@ -510,8 +510,9 @@ class Customise(unittest.TestCase):
         self.assertEqual(retro.look()[retro._kid("kwinrc", ("Effect-aiws_retro",), "PanelMonoInset")], "0")
 
     def test_phosphor_apps(self):
-        self.assertIn("org.kde.discover", retro.phosphor_apps())
-        self.assertIn("steam", retro.phosphor_apps())          # the client; its games are steam_app_...
+        # none by default: every app's pictures (Steam's art, your profile picture, a store's
+        # screenshots) get the paper colour like a web page's; you can still add apps
+        self.assertEqual(retro.phosphor_apps(), [])
         from aiws import settings
         settings.set("retro.phosphor_apps", ["Steam ", "", "a,b"])
         self.assertEqual(retro.phosphor_apps(), ["steam"])
@@ -623,8 +624,10 @@ class Customise(unittest.TestCase):
         # the tube: one curve for every pixel - whites and greys the phosphor, a colour as much of
         # itself as it has (in proportion to its chroma); no switch, no picture finder, no area:
         # noise and shading can never break into patches
-        self.assertIn("return clamp(length(lab.yz) / 0.12, 0.0, 1.0) * away;", frag)
-        self.assertIn("float w = where == 4 ? 0.0 : colourWeight(toOklab(max(c, vec3(0.0))), toOklab(tl));", frag)
+        self.assertIn("return clamp(length(lab.yz) / 0.12, 0.0, 1.0);", frag)
+        # every hue alike: with an amber phosphor, skin and warm colours counted as phosphor
+        self.assertNotIn("away", frag.split("float colourWeight(")[1].split("}")[0])
+        self.assertIn("float w = where == 4 ? 0.0 : colourWeight(toOklab(max(c, vec3(0.0))));", frag)
         for gone in ("smoothstep(0.012, 0.04, C)", "float ramp", "region, picture", "maskAt(texcoord0).a"):
             self.assertNotIn(gone, frag)
         self.assertNotIn("colourful", (k / "shaders" / "mask.frag").read_text())
@@ -636,7 +639,7 @@ class Customise(unittest.TestCase):
         self.assertIn("glDisable(GL_BLEND);", cpp)                          # mask values never blend
         # a fullscreen browser is like any page: its video follows the same ramp, phosphor whites
         self.assertNotIn("w->isFullScreen() && matches(m_webClasses, cls)", cpp)
-        self.assertIn("away = smoothstep(0.0, 0.6109, min(d, 6.2831853 - d));", frag)   # its own hue: the phosphor
+
         self.assertIn("1.0 - 0.5 * paper", frag)                           # paper chroma
         self.assertIn("ink + (white - ink) * o.x", frag)                    # ink to paper lightness
         # an interface pixel by pixel (colours paper, greys phosphor), a picture as a whole

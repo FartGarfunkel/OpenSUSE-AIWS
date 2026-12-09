@@ -4070,8 +4070,9 @@ class RetroPage(Page):
         self.mono_apps.editingFinished.connect(
             lambda: self._apply("set_phosphor_apps", [x for x in self.mono_apps.text().replace(" ", "").split(",") if x]))
         l.addWidget(setting_row("Always in phosphor",
-                                "Apps drawn entirely in the phosphor whatever the colours: software stores, whose "
-                                "app pictures no icon theme reaches (window names, comma-separated; name* for a prefix)", self.mono_apps))
+                                "Apps you want drawn entirely in the phosphor, pictures too - none by default: every "
+                                "app's pictures get the paper colour (window names, comma-separated; name* for a "
+                                "prefix)", self.mono_apps))
         self.lay.addWidget(c)
 
         c, l = card("Picture", "Brightness, contrast and gamma of everything on screen, on top of the colours: "

@@ -117,11 +117,12 @@ def color_amounts() -> tuple[float, float]:
     return round(1.0 - c, 2), round(0.6 - 0.3 * c, 2)
 
 
-# apps drawn in pure phosphor whatever the colour mode: software stores and Steam show
-# pictures from their catalogues and their own web UI, which no theme reaches. Window
-# names (Wayland app id / X11 class), exact or a prefix with "*": "steam" is the Steam
-# client, not its games (steam_app_...)
-PHOSPHOR_APPS = ["org.kde.discover", "plasma-discover", "myrlyn*", "org.opensuse.myrlyn", "steam"]
+# apps drawn in pure phosphor whatever the colour mode, if you want one that way (Control
+# Center > Always in phosphor). Window names (Wayland app id / X11 class), exact or a prefix
+# with "*": "steam" is the Steam client, not its games (steam_app_...)
+PHOSPHOR_APPS: list[str] = []   # none by default: the tube gives every picture its paper colour
+                                #  (earlier: Discover, Myrlyn and Steam, whose catalogue pictures
+                                #  broke into patches under the old per-pixel colour switch)
 
 
 # Every app matches: each app's interface is drawn in the phosphor - its own colours, logos

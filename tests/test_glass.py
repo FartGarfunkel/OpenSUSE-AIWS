@@ -76,8 +76,11 @@ class GlassKeysTest(unittest.TestCase):
     def test_glass_script_keeps_fullscreen_media_and_desk_solid(self):
         js = (Path(__file__).resolve().parent.parent / "data/kwin/aiws-glass/contents/code/main.js").read_text()
         self.assertIn("w.fullScreen", js)
-        for cls in ("aiws-desktop-shell", "vlc", "obs", "blender", "steam"):
+        for cls in ("aiws-desktop-shell", "vlc", "obs", "blender"):
             self.assertIn(f'"{cls}"', js)
+        # Steam's games stay solid; the Steam client is see-through like any app
+        self.assertIn('cls.startsWith("steam_app_")', js)
+        self.assertNotIn('"steam",', js)
 
 
 if __name__ == "__main__":

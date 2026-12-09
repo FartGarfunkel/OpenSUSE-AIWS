@@ -61,15 +61,11 @@ def phosphor(l, tl, lt):
 SEE_THROUGH = 0.0035     # retro.frag: the background of AIWS's own windows (linear)
 
 
-def colour_weight(lab, tlab):
-    """retro.frag colourWeight: the tube - one curve for every pixel. A grey or a white is the
-    phosphor (0); a colour keeps as much of itself as it has, in proportion to its chroma (all
-    from 0.12); the phosphor's own hue is the phosphor, easing in over 35 degrees."""
-    away = np.ones(lab.shape[:-1])
-    if np.hypot(tlab[1], tlab[2]) > 0.05:
-        d = np.abs(np.angle(np.exp(1j * (np.arctan2(lab[..., 2], lab[..., 1]) - np.arctan2(tlab[2], tlab[1])))))
-        away = smoothstep(0.0, 0.6109, d)
-    return np.clip(np.hypot(lab[..., 1], lab[..., 2]) / 0.12, 0, 1) * away
+def colour_weight(lab, tlab=None):
+    """retro.frag colourWeight: the tube - one curve for every pixel and every hue. A grey or
+    a white is the phosphor (0); a colour keeps as much of itself as it has, in proportion
+    to its chroma (all from 0.12). tlab: unused (the phosphor's hue is no exception)."""
+    return np.clip(np.hypot(lab[..., 1], lab[..., 2]) / 0.12, 0, 1)
 
 
 def paper_model(x, w, neutral_pull, mono, fade, tl, lt, contrast=0.0):

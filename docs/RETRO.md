@@ -60,8 +60,10 @@ either one.
   whatever grey the app paints (a web page, Google Messages, Discord), is drawn in the
   Control Center's smoky phosphor tint, and with see-through windows on, the frosted
   desktop shows through every app the same way; text and lines stay phosphor.
-- **Always in phosphor** apps (the software stores, Steam: *Customise → Always in
-  phosphor*) have no pictures at all: their app icons and screenshots are phosphor too.
+- **Every app's pictures** get the paper colour, the software stores' and Steam's too (game
+  art, profile pictures, screenshots), and the Steam client is see-through like any app
+  (its games stay solid). An app you add under *Customise → Always in phosphor* is drawn
+  entirely in the phosphor, pictures included (none by default).
 - **Icons**: every app's icon is redrawn as a phosphor line icon in the AIWS-Retro icon
   theme. Well-known apps (Steam, Firefox and the other browsers, Discord, Spotify, VLC,
   OBS, Blender, Krita, GIMP, Inkscape, Audacity, LibreOffice, Thunderbird, VS Code, Zed,
@@ -117,7 +119,7 @@ for every pixel:
 
 | Part | What it does |
 |---|---|
-| How much colour | In proportion to perceptual chroma, all of it from 0.12 (a strong red, a blue sky); a grey or a white keeps none (it is the phosphor), a faint colour a little; the phosphor's own hue counts as phosphor (text already drawn in it), easing in over 35 degrees. Never a threshold: an earlier switch ("grey or colour?", then "inside a picture?") turned compression noise and soft shading into green patches on faces and photos |
+| How much colour | In proportion to perceptual chroma, all of it from 0.12 (a strong red, a blue sky); a grey or a white keeps none (it is the phosphor), a faint colour a little; every hue alike (colours near the phosphor's own hue once counted as phosphor: with an amber phosphor that turned skin, wood and every warm colour flat amber). Never a threshold: an earlier switch ("grey or colour?", then "inside a picture?") turned compression noise and soft shading into green patches on faces and photos |
 | Greys and whites | The phosphor, everywhere - pages, photos, video (only in picture windows - games, players, viewers - a tint) |
 | Colours | Keep their hue exactly; chroma scaled like paper (about half at the default) |
 | The phosphor | Softened like paper too: sage, never neon (a matte reflective screen softens everything alike) - the taskbar included |
@@ -165,7 +167,7 @@ recompile), the bar moves and resizes in place.
 | ☰ APPS launcher: app icons | Taskbar | `aiws retro launcher-icons on\|off` |
 | Every app in the phosphor | Customise | `aiws retro every-app on\|off` |
 | Keep colours for | Customise | `aiws retro color-apps firefox*,mpv,…` |
-| Always in phosphor (even with every-app off) | Customise | `aiws retro phosphor-apps org.kde.discover,steam` |
+| Always in phosphor, pictures too (none by default) | Customise | `aiws retro phosphor-apps APP,APP` (empty: none) |
 
 `aiws retro` shows the current state.
 
