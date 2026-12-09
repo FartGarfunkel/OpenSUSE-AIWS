@@ -43,8 +43,19 @@ rebuilt for openSUSE: no Arch, no pacman, and no lock-in to one desktop.
 
 ## Install
 
-**New machine:** boot the OpenSUSE AIWS ISO, pick your desktop, and install. On first boot the
-user is passwordless with automatic login (policy: `/etc/aiws/firstboot.conf`).
+**New machine:** download the installer from the
+[latest release](https://github.com/FartGarfunkel/OpenSUSE-AIWS/releases/latest) (split into parts
+for GitHub's file limit), put it on a USB stick, boot it, pick your desktop and install:
+
+```bash
+cat OpenSUSE-AIWS-*.iso.part-* > OpenSUSE-AIWS.iso
+sha256sum -c OpenSUSE-AIWS-*.iso.sha256 --ignore-missing   # or compare by hand
+sudo dd if=OpenSUSE-AIWS.iso of=/dev/sdX bs=4M status=progress conv=fsync
+```
+
+On first boot the user is passwordless with automatic login (policy: `/etc/aiws/firstboot.conf`).
+Installed systems stay current with `sudo zypper dup` (or `aiws update`): AIWS updates come from
+its signed repository, https://fartgarfunkel.github.io/OpenSUSE-AIWS/repo/tumbleweed/.
 
 **Existing Tumbleweed:**
 
