@@ -3891,6 +3891,8 @@ class RetroPage(Page):
     def __init__(self, win):
         super().__init__(win)
         self.st: dict = {}
+        self._live_pending: dict = {}      # settings applied as their sliders move (_live)
+        self._live_busy = False
         c, l = card("Your desktop", "openSUSE Plasma and AIWS Retro are both built on KDE Plasma, so one runs at "
                                     "a time: switching logs out and straight back in (save your work first). "
                                     "Hyprland runs next to either one.")
@@ -3941,7 +3943,7 @@ class RetroPage(Page):
                 self.strength.setMinimumWidth(240)
                 self.strength_val = label("", "kvVal")
                 self.strength.valueChanged.connect(lambda v: self.strength_val.setText(f"{v}%"))
-                self.strength.sliderReleased.connect(self._strength)
+                self.strength.valueChanged.connect(lambda _v: self._strength())
                 sw = QWidget()
                 sh = QHBoxLayout(sw)
                 sh.setContentsMargins(0, 0, 0, 0)
@@ -3960,18 +3962,41 @@ class RetroPage(Page):
         l.addWidget(setting_row("Glass", "Applies at once", self.glass))
         self.lay.addWidget(c)
 
-        c, l = card("Customise", "Make the retro desktop yours. Everything applies at once.")
-        self.l_icons = QCheckBox("Show icons")
-        self.l_icons.toggled.connect(lambda on: self._apply("set_launcher_icons", on))
-        l.addWidget(setting_row("Launcher: app icons", "Each app's phosphor line icon before its name", self.l_icons))
+        c, l = card("Taskbar", "The bar along the screen: where it is, how big, when it shows, its colours "
+                               "and what is on it. Everything applies at once.")
+        self.bar: dict[str, QComboBox] = {}
+        for name, title, desc, items in (
+                ("position", "Position", "Along the bottom or the top of the screen",
+                 (("Bottom", "bottom"), ("Top", "top"))),
+                ("size", "Size", "How tall the bar is", (("Small", "small"), ("Normal", "normal"), ("Large", "large"))),
+                ("hide", "Hide", "Auto-hide: shows when the pointer touches the screen edge · Dodge windows: hides "
+                                 "while a window covers it",
+                 (("Never", "never"), ("Auto-hide", "auto"), ("Dodge windows", "dodge"))),
+                ("colours", "Colours", "Phosphor only: every tray icon in the one colour · Like the screen: tray "
+                                       "icons keep some of their colour, like everything else",
+                 (("Phosphor only", "phosphor"), ("Like the screen", "paper")))):
+            box = QComboBox()
+            for text, data in items:
+                box.addItem(text, data)
+            box.currentIndexChanged.connect(lambda _i, n=name, b=box: self._apply("set_bar", n, b.currentData()))
+            l.addWidget(setting_row(title, desc, box))
+            self.bar[name] = box
+        self.stripe = QCheckBox("Colour stripe")
+        self.stripe.toggled.connect(lambda on: self._apply("set_bar_stripe", on))
+        l.addWidget(setting_row("Colour stripe", "The era's rainbow stripe along the top edge of the bar "
+                                                 "(a bar at the bottom)", self.stripe))
         self.pager = QComboBox()
         self.pager.addItem("2 x 2 grid", "grid")
         self.pager.addItem("One row", "row")
         self.pager.currentIndexChanged.connect(lambda _i: self._apply("set_pager", self.pager.currentData()))
-        l.addWidget(setting_row("Bar: desktops", "The numbered desktop boxes", self.pager))
-        self.stripe = QCheckBox("Colour stripe")
-        self.stripe.toggled.connect(lambda on: self._apply("set_bar_stripe", on))
-        l.addWidget(setting_row("Bar: colour stripe", "The era's stripe along the top of the bar", self.stripe))
+        l.addWidget(setting_row("Desktops", "The numbered desktop boxes", self.pager))
+        self.l_icons = QCheckBox("Show icons")
+        self.l_icons.toggled.connect(lambda on: self._apply("set_launcher_icons", on))
+        l.addWidget(setting_row("☰ APPS launcher: app icons", "Each app's phosphor line icon before its name",
+                                self.l_icons))
+        self.lay.addWidget(c)
+
+        c, l = card("Customise", "Make the retro desktop yours. Everything applies at once.")
         self.every = QCheckBox("Every app")
         self.every.toggled.connect(lambda on: self._apply("set_phosphor_all", on))
         l.addWidget(setting_row("Every app in the phosphor",
@@ -4027,7 +4052,7 @@ class RetroPage(Page):
             sl.setMinimumWidth(240)
             val = label("", "kvVal")
             sl.valueChanged.connect(lambda v, lab=val: lab.setText(f"{v}%"))
-            sl.sliderReleased.connect(lambda n=name: self._picture(n))
+            sl.valueChanged.connect(lambda _v, n=name: self._picture(n))
             pw = QWidget()
             ph = QHBoxLayout(pw)
             ph.setContentsMargins(0, 0, 0, 0)
@@ -4049,7 +4074,7 @@ class RetroPage(Page):
         self.crt.setMinimumWidth(240)
         self.crt_val = label("", "kvVal")
         self.crt.valueChanged.connect(lambda v: self.crt_val.setText("off" if v == 0 else f"{v}%"))
-        self.crt.sliderReleased.connect(self._crt)
+        self.crt.valueChanged.connect(lambda _v: self._crt())
         w = QWidget()
         h = QHBoxLayout(w)
         h.setContentsMargins(0, 0, 0, 0)
@@ -4113,6 +4138,11 @@ class RetroPage(Page):
         self.pager.blockSignals(True)
         self.pager.setCurrentIndex(max(0, self.pager.findData(st.get("pager", "grid"))))
         self.pager.blockSignals(False)
+        for name, box in self.bar.items():
+            box.blockSignals(True)
+            box.setCurrentIndex(max(0, box.findData(st.get(f"bar_{name}"))))
+            box.blockSignals(False)
+        self.stripe.setEnabled(st.get("bar_position", "bottom") == "bottom")
         if not self.mono_apps.hasFocus():
             self.mono_apps.setText(", ".join(st.get("phosphor_apps") or []))
         if not self.color_apps.hasFocus():
@@ -4126,20 +4156,22 @@ class RetroPage(Page):
         self.every.blockSignals(True)
         self.every.setChecked(bool(st.get("phosphor_all", True)))
         self.every.blockSignals(False)
-        self.strength.blockSignals(True)
-        self.strength.setValue(int(st.get("color_strength", 60)))
-        self.strength.blockSignals(False)
+        if not self.strength.isSliderDown() and "strength" not in self._live_pending:
+            self.strength.blockSignals(True)
+            self.strength.setValue(int(st.get("color_strength", 60)))
+            self.strength.blockSignals(False)
         self.strength_val.setText(f"{self.strength.value()}%")
         self.strength_row.setEnabled(st.get("colors", "blend") == "blend")
         for name, (sl, val) in self.picture.items():
-            if not sl.isSliderDown():
+            if not sl.isSliderDown() and name not in self._live_pending:
                 sl.blockSignals(True)
                 sl.setValue(int(st.get(name, {"brightness": 100, "contrast": 0, "gamma": 100}[name])))
                 sl.blockSignals(False)
                 val.setText(f"{sl.value()}%")
-        self.crt.blockSignals(True)
-        self.crt.setValue(int(st.get("crt", 40)))
-        self.crt.blockSignals(False)
+        if not self.crt.isSliderDown() and "crt" not in self._live_pending:
+            self.crt.blockSignals(True)
+            self.crt.setValue(int(st.get("crt", 40)))
+            self.crt.blockSignals(False)
         self.crt_val.setText("off" if self.crt.value() == 0 else f"{self.crt.value()}%")
         self.crt_note.setText("" if st.get("effect") else
                               "The CRT effect (kwin6-effect-aiws-retro) is not installed: the setting is kept "
@@ -4168,10 +4200,10 @@ class RetroPage(Page):
         if c.isValid():
             self._color(c.name())
 
-    def _apply(self, fn: str, value) -> None:
+    def _apply(self, fn: str, *args) -> None:
         def work():
             from .. import retro
-            return getattr(retro, fn)(value)
+            return getattr(retro, fn)(*args)
 
         self.win.runner.run(work, done=lambda _notes: self.refresh())
 
@@ -4182,6 +4214,30 @@ class RetroPage(Page):
 
         self.win.runner.run(work, done=lambda _notes: self.refresh())
 
+    def _live(self, key: str, fn) -> None:
+        """Apply a setting while its control moves (a slider dragged, clicked or stepped with
+        the keys): one job at a time, the latest value wins - jobs side by side could land
+        an older value last."""
+        self._live_pending[key] = fn
+        if not self._live_busy:
+            self._live_next()
+
+    def _live_next(self) -> None:
+        if not self._live_pending:
+            self._live_busy = False
+            return
+        self._live_busy = True
+        todo = list(self._live_pending.values())
+        self._live_pending.clear()
+
+        def work():
+            notes = []
+            for fn in todo:
+                notes = fn()
+            return notes
+
+        self.win.runner.run(work, done=lambda _n: self._live_next(), error=lambda _e: self._live_next())
+
     def _strength(self) -> None:
         v = self.strength.value()
 
@@ -4189,7 +4245,7 @@ class RetroPage(Page):
             from .. import retro
             return retro.set_color_strength(v)
 
-        self.win.runner.run(work, done=lambda _notes: self.refresh())
+        self._live("strength", work)
 
     def _colors(self, mode: str) -> None:
         def work():
@@ -4205,7 +4261,7 @@ class RetroPage(Page):
             from .. import retro
             return retro.set_picture(name, v)
 
-        self.win.runner.run(work, done=lambda _notes: self.refresh())
+        self._live(name, work)
 
     def _picture_reset(self) -> None:
         def work():
@@ -4224,7 +4280,7 @@ class RetroPage(Page):
             from .. import retro
             return retro.set_crt(v)
 
-        self.win.runner.run(work, done=lambda _notes: self.refresh())
+        self._live("crt", work)
 
 
 NAV = [

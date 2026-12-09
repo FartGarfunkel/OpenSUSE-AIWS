@@ -144,15 +144,23 @@ solid panel).
 
 ## Options
 
+Everything applies at once, on the running desktop: the sliders follow while they move
+(only the CRT re-reads its numbers - no KWin-wide reload, no wallpaper redraw, no shader
+recompile), the bar moves and resizes in place.
+
 | Setting | Control Center | Command line |
 |---|---|---|
 | Phosphor colour (green, amber, white, any) | Phosphor colour | `aiws retro color green\|amber\|white\|#rrggbb` |
 | CRT strength (scan lines, glow, darker edges) | CRT | `aiws retro crt 0..100` |
 | See-through windows (like Plasma's Glass) | See-through windows | `aiws retro glass on\|off` |
 | Brightness, contrast (soft paper blacks .. deep blacks), gamma | Picture | `aiws retro brightness 30..200`, `contrast 0..100`, `gamma 40..250` |
-| Launcher: app icons | Customise | `aiws retro launcher-icons on\|off` |
-| Bar: desktops 2 × 2 or one row | Customise | `aiws retro pager grid\|row` |
-| Bar: colour stripe | Customise | `aiws retro bar-stripe on\|off` |
+| Bar position: bottom or top | Taskbar | `aiws retro bar position bottom\|top` |
+| Bar size: small, normal, large | Taskbar | `aiws retro bar size small\|normal\|large` |
+| Bar hiding: never, auto-hide, dodge windows | Taskbar | `aiws retro bar hide never\|auto\|dodge` |
+| Bar colours: phosphor only, or like the screen (tray icons keep some colour) | Taskbar | `aiws retro bar colours phosphor\|paper` |
+| Bar: colour stripe (a bar at the bottom) | Taskbar | `aiws retro bar-stripe on\|off` |
+| Bar: desktops 2 × 2 or one row | Taskbar | `aiws retro pager grid\|row` |
+| ☰ APPS launcher: app icons | Taskbar | `aiws retro launcher-icons on\|off` |
 | Every app in the phosphor | Customise | `aiws retro every-app on\|off` |
 | Keep colours for | Customise | `aiws retro color-apps firefox*,mpv,…` |
 | Always in phosphor (even with every-app off) | Customise | `aiws retro phosphor-apps org.kde.discover,steam` |

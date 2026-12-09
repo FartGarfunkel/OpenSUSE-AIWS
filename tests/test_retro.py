@@ -563,7 +563,17 @@ class Customise(unittest.TestCase):
 
     def test_effect_always_loaded_in_retro(self):
         src = (ROOT / "src" / "aiws" / "retro.py").read_text()
-        self.assertIn('verb = "loadEffect" if effect_installed() else "unloadEffect"', src)
+        self.assertIn("on = effect_installed()               # the bar's phosphor, always", src)
+        # a setting reaches the screen at once: only the tube re-reads (no KWin-wide reconfigure,
+        # no wallpaper) and only changed keys are written, so a slider is followed as it moves
+        live = src.split("def _effect_live()")[1].split("\ndef ")[0]
+        self.assertNotIn('"/KWin", "reconfigure"', live)
+        self.assertNotIn("plasma-apply-wallpaperimage", live)
+        self.assertIn("_reconfigure_tube(q)", live)
+        self.assertIn("have.get(key) == v", live)
+        # the tube recompiles its shaders only when they can have changed (a ShaderDir)
+        cpp_ = (ROOT / "packaging" / "kwin-aiws-retro" / "retro.cpp").read_text()
+        self.assertIn("if (!m_shaderDir.isEmpty() || m_shaderDir != dir) {", cpp_)
         frag = (ROOT / "packaging" / "kwin-aiws-retro" / "shaders" / "retro.frag").read_text()
         self.assertIn("monoRects[64]", frag)
         qrc = (ROOT / "packaging" / "kwin-aiws-retro" / "retro.qrc.in").read_text()
@@ -768,6 +778,27 @@ class EveryIconEverywhere(unittest.TestCase):
                          "ai.storyteller.artcraft-launcher")
         self.assertEqual(rt.desktop_icon("nothing-like-it", "", ""), rt.GENERIC)
         self.assertIn("disabledStatusNotifiers", rt.TRAY_JS)
+
+    def test_taskbar_settings(self):
+        from aiws import retro
+        self.assertEqual({n: retro.bar(n) for n in retro.BAR},
+                         {"position": "bottom", "size": "normal", "hide": "never", "colours": "phosphor"})
+        vals = {"retro.bar_colours": "paper", "retro.bar_position": "top"}
+        real = retro.settings.get
+        with mock.patch.object(retro.settings, "get", side_effect=lambda k, d=None: vals.get(k, real(k, d))):
+            keys = retro.look()
+            self.assertEqual(keys[retro._kid("kwinrc", ("Effect-aiws_retro",), "PanelMono")], "false")
+            self.assertEqual(keys[retro._kid("kwinrc", ("Effect-aiws_retro",), "PanelMonoInset")], "0")
+        with self.assertRaises(ValueError):
+            retro.set_bar("size", "huge")
+        self.assertEqual(retro.BAR_HIDING, {"never": "none", "auto": "autohide", "dodge": "dodgewindows"})
+        src = (ROOT / "src" / "aiws" / "retro.py").read_text()
+        self.assertIn("p.location = %s; p.height = Math.round(gridUnit * %s); p.hiding = %s;", src)
+        cc = (ROOT / "src" / "aiws" / "gui" / "control_center.py").read_text()
+        self.assertIn('card("Taskbar"', cc)
+        # sliders apply as they move, one job at a time (the latest value wins)
+        self.assertNotIn("sliderReleased", cc.split("class RetroPage")[1].split("\nNAV = ")[0])
+        self.assertIn("self._live(name, work)", cc)
 
     def test_screensaver(self):
         from aiws import screensaver

@@ -241,6 +241,45 @@ def set_bar_stripe(on: bool) -> list[str]:
     return ["bar: colour stripe " + ("on" if on else "off")]
 
 
+# the bar (Control Center > AIWS Retro > Taskbar, aiws retro bar NAME VALUE): each setting's
+# choices, the first the default. colours: phosphor - the bar always in the pure phosphor
+# (every tray icon matches); paper - the same tube as the rest of the screen (tray icons
+# keep some colour)
+BAR = {"position": ("bottom", "top"), "size": ("normal", "small", "large"),
+       "hide": ("never", "auto", "dodge"), "colours": ("phosphor", "paper")}
+BAR_HEIGHT = {"small": 1.6, "normal": 2.0, "large": 2.6}          # grid units (layout.js: 2)
+BAR_HIDING = {"never": "none", "auto": "autohide", "dodge": "dodgewindows"}
+
+
+def bar(name: str) -> str:
+    v = str(settings.get(f"retro.bar_{name}", BAR[name][0]) or BAR[name][0])
+    return v if v in BAR[name] else BAR[name][0]
+
+
+def _bar_live() -> bool:
+    """The bar (the panel holding the retro task buttons) takes its position, size and
+    hiding now, through plasmashell; Plasma keeps them in the shell's own layout file."""
+    js = ("var ps = panels(); for (var i = 0; i < ps.length; i++) { var p = ps[i];"
+          " if (p.widgets(%s).length === 0) continue;"
+          " p.location = %s; p.height = Math.round(gridUnit * %s); p.hiding = %s; }"
+          ) % (json.dumps(TASKS_APPLET), json.dumps(bar("position")), BAR_HEIGHT[bar("size")],
+               json.dumps(BAR_HIDING[bar("hide")]))
+    return _plasma_script(js)
+
+
+def set_bar(name: str, value: str) -> list[str]:
+    if name not in BAR or value not in BAR[name]:
+        raise ValueError("aiws retro bar position bottom|top · size small|normal|large · "
+                         "hide never|auto|dodge · colours phosphor|paper")
+    settings.set(f"retro.bar_{name}", value)
+    notes = []
+    if name != "colours" and running():
+        _bar_live()
+    if name in ("colours", "position"):       # the tube: the bar's phosphor, its stripe's place
+        notes = _effect_live()
+    return notes + [f"bar {name}: {value}"]
+
+
 def _saver_minutes() -> int:
     from . import screensaver
     return screensaver.minutes()
@@ -436,8 +475,11 @@ def look(p: dict | None = None) -> dict[str, str | None]:
         _kid("kwinrc", ("Effect-aiws_retro",), "Contrast"): f"{picture('contrast') / 100:g}",
         _kid("kwinrc", ("Effect-aiws_retro",), "Gamma"): f"{picture('gamma') / 100:g}",
         # the bar always in pure phosphor (every tray icon matches), its colour stripe kept
-        _kid("kwinrc", ("Effect-aiws_retro",), "PanelMono"): "true",
-        _kid("kwinrc", ("Effect-aiws_retro",), "PanelMonoInset"): str(len(art.RAINBOW) if bar_stripe() else 0),
+        # (Taskbar > Colours: paper - the bar in the same tube as everything else). On a bar at
+        # the top Plasma draws no edge along the screen's, so no stripe either
+        _kid("kwinrc", ("Effect-aiws_retro",), "PanelMono"): "true" if bar("colours") == "phosphor" else "false",
+        _kid("kwinrc", ("Effect-aiws_retro",), "PanelMonoInset"):
+            str(len(art.RAINBOW) if bar_stripe() and bar("position") == "bottom" else 0),
         # apps always in pure phosphor (their pictures can't follow the icon theme)
         _kid("kwinrc", ("Effect-aiws_retro",), "MonoClasses"): ",".join(phosphor_apps()),
         # every app matches the desktop; these keep colour (and anything fullscreen)
@@ -898,22 +940,7 @@ def _live(colours: bool = False) -> None:
                         stderr=subprocess.DEVNULL)
     if q:
         subprocess.call([q, "org.kde.KWin", "/KWin", "reconfigure"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        # a development build of the CRT (aiws_retro_devN, docs/RETRO.md) may be the one
-        # running: then it is the one to reconfigure - loading aiws_retro next to it would
-        # draw the tube twice
-        loaded = subprocess.run([q, "org.kde.KWin", "/Effects", "org.kde.kwin.Effects.loadedEffects"],
-                                capture_output=True, text=True).stdout.split()
-        dev = [e for e in loaded if e.startswith("aiws_retro_dev")]
-        if dev:
-            names = dev
-        else:
-            verb = "loadEffect" if effect_installed() else "unloadEffect"     # the bar's phosphor, always
-            subprocess.call([q, "org.kde.KWin", "/Effects", f"org.kde.kwin.Effects.{verb}", "aiws_retro"],
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            names = ["aiws_retro"]
-        for name in names:
-            subprocess.call([q, "org.kde.KWin", "/Effects", "org.kde.kwin.Effects.reconfigureEffect", name],
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        _reconfigure_tube(q)
     if shutil.which("plasma-apply-wallpaperimage") and wallpaper_file().is_file():
         subprocess.call(["plasma-apply-wallpaperimage", str(wallpaper_file())], stdout=subprocess.DEVNULL,
                         stderr=subprocess.DEVNULL)
@@ -969,15 +996,73 @@ def set_crt(value: int) -> list[str]:
     return notes + ([f"CRT {crt()}%" if crt() else "CRT off"] if not notes else [])
 
 
+def _loaded_effects(q: str) -> list[str]:
+    # a property: read as one (a plain call makes KWin log "Could not find slot")
+    r = subprocess.run([q, "org.kde.KWin", "/Effects", "org.freedesktop.DBus.Properties.Get", "org.kde.kwin.Effects",
+                        "loadedEffects"], capture_output=True, text=True)
+    return r.stdout.split() if r.returncode == 0 else []
+
+
+def _reconfigure_tube(q: str) -> None:
+    """The running CRT re-reads its settings. A development build (aiws_retro_devN,
+    docs/RETRO.md) may be the one running: then it is the one - loading aiws_retro next to
+    it would draw the tube twice."""
+    loaded = _loaded_effects(q)
+    dev = [e for e in loaded if e.startswith("aiws_retro_dev")]
+    if dev:
+        names = dev
+    else:
+        on = effect_installed()               # the bar's phosphor, always
+        if on != ("aiws_retro" in loaded):
+            subprocess.call([q, "org.kde.KWin", "/Effects", f"org.kde.kwin.Effects.{'loadEffect' if on else 'unloadEffect'}",
+                             "aiws_retro"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        names = ["aiws_retro"] if on else []
+    for name in names:
+        subprocess.call([q, "org.kde.KWin", "/Effects", "org.kde.kwin.Effects.reconfigureEffect", name],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def _config_group(file: str, group: str) -> dict[str, str]:
+    """One group of a KDE config file, read at once (kreadconfig6 is a process per key)."""
+    try:
+        lines = (CFG / file).read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return {}
+    out: dict[str, str] = {}
+    inside = False
+    for line in lines:
+        s = line.strip()
+        if s.startswith("["):
+            inside = s == f"[{group}]"
+        elif inside and "=" in s and not s.startswith("#"):
+            k, v = s.split("=", 1)
+            out[k.strip()] = v.strip()
+    return out
+
+
 def _effect_live() -> list[str]:
-    """Write the effect's settings and the Hyprland shader, apply them now."""
+    """Write the CRT's settings and have the running tube re-read them - only the tube (no
+    KWin-wide reconfigure, no wallpaper, no app themes) and only the keys that changed, so
+    the Control Center can follow a slider while it moves. The AIWS Hyprland desktop's
+    screen shader is written from the same settings."""
     if active():
-        _theme_apps()          # the Hyprland desktop's screen shader
-        want = look()
-        for k, v in want.items():
-            if "aiws_retro" in k:
-                _write(*_split(k), v)
-        _live()
+        try:
+            from . import theme
+            theme.apply(["hyprland"])
+        except Exception:  # noqa: BLE001 - never stop a setting over the other desktop's files
+            pass
+        groups: dict[tuple[str, str], dict[str, str]] = {}
+        for k, v in look().items():
+            if "aiws_retro" not in k:
+                continue
+            f, g, key = _split(k)
+            have = groups.setdefault((f, "/".join(g)), _config_group(f, g[0]) if len(g) == 1 else {})
+            if v is not None and have.get(key) == v:
+                continue
+            _write(f, g, key, v)
+        q = _qdbus()
+        if q and running():
+            _reconfigure_tube(q)
     if not effect_installed():
         return ["(the CRT effect, kwin6-effect-aiws-retro, is not installed)"]
     return []
@@ -1290,6 +1375,7 @@ def status() -> dict:
             **{name: picture(name) for name in PICTURE},
             "colors": colors(), "color_strength": color_strength(), "glass": glass(),
             "launcher_icons": launcher_icons(), "pager": pager(), "bar_stripe": bar_stripe(),
+            **{f"bar_{name}": bar(name) for name in BAR},
             "phosphor_apps": phosphor_apps(), "phosphor_all": phosphor_all(), "color_apps": color_apps(),
             "web_apps": web_apps(), "screensaver": _saver_minutes(),
             "font": font(), "effect": effect_installed(), "enabled": bool(settings.get("retro.enabled", False))}
@@ -1326,6 +1412,14 @@ def main(argv: list[str]) -> int:
             util.die(f"aiws retro {sub} on|off")
         fn = set_launcher_icons if sub == "launcher-icons" else set_bar_stripe
         for n in fn(words[1] == "on"):
+            util.say(n)
+        return 0
+    if sub == "bar":             # aiws retro bar position|size|hide|colours VALUE
+        try:
+            notes = set_bar(words[1] if len(words) > 1 else "", words[2] if len(words) > 2 else "")
+        except ValueError as e:
+            util.die(str(e))
+        for n in notes:
             util.say(n)
         return 0
     if sub == "pager":

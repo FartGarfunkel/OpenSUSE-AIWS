@@ -307,8 +307,14 @@ bool RetroEffect::isActive() const
 
 void RetroEffect::reconfigure(ReconfigureFlags)
 {
+    const QString dir = m_shaderDir;
     readConfig();
-    dropShaders();
+    // the shaders are compiled again only when they can have changed (a ShaderDir set,
+    // changed or in use - development): a slider moving in the Control Center sends a
+    // reconfigure per step, and only the numbers change
+    if (!m_shaderDir.isEmpty() || m_shaderDir != dir) {
+        dropShaders();
+    }
     m_fullFrames = 3;
     effects->addRepaintFull();
 }
