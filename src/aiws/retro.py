@@ -353,7 +353,7 @@ def font() -> str:
 
 
 def palette() -> dict:
-    return art.palette(tint(), font())
+    return art.palette(tint(), font(), accents())
 
 
 def installed() -> bool:
@@ -567,7 +567,8 @@ def _wallpaper(p: dict) -> Path | None:
 def write_art(p: dict | None = None, *, force: bool = False) -> list[str]:
     """Colour scheme, window frames, Plasma style, wallpaper, fonts: for this account."""
     p = p or palette()
-    stamp = {"v": ART_VERSION, "tint": p["retro"]["tint"], "font": p["retro"]["font"]}
+    stamp = {"v": ART_VERSION, "tint": p["retro"]["tint"], "font": p["retro"]["font"],
+             "accents": p["retro"].get("accents", {})}
     try:
         same = json.loads(ART_STAMP.read_text()) == stamp
     except (OSError, ValueError):
@@ -946,34 +947,115 @@ def _live(colours: bool = False) -> None:
                         stderr=subprocess.DEVNULL)
 
 
+def _restyle(*, icons: bool = False, fonts: bool = False) -> list[str]:
+    """The look follows a changed palette (the phosphor, an accent, the font): artwork,
+    colour scheme, GTK, terminals and editors, the frames, the browsers' menus, the desk.
+    icons: the app icons are drawn again (they carry the phosphor, not the accents);
+    fonts: the font settings too (KDE's fonts, fontconfig's monospace)."""
+    if not active():
+        return []
+    p = palette()
+    write_art(p, force=True)
+    _gtk(p)
+    want = look(p)
+    keys = [_kid("kdeglobals", ("General",), "AccentColor"), _kid("kwinrc", ("Effect-aiws_retro",), "Tint")]
+    if fonts:
+        keys += [k for k in want if k.startswith("kdeglobals|") and "font" in k.lower()]
+        _fonts(True)
+    for k in keys:
+        _write(*_split(k), want[k])
+    _apply_scheme(SCHEME)
+    prof = _profiles()
+    prof["scheme_applied"] = f"{p['retro']['tint']}:{ART_VERSION}"
+    _save_profiles(prof)
+    _theme_apps()
+    _live(colours=True)
+    firefox_chrome(True)         # the browsers' menus take the new colour at their next start
+    if icons:
+        from . import retro_icons    # the drawn app icons carry the colour for GTK apps
+        retro_icons.start_background()
+    try:   # the desk's terminals take their border colours on the command line: restart them
+        from . import desk
+        desk.refresh_if_running()
+    except Exception:  # noqa: BLE001 - its keep-alive brings it back anyway
+        pass
+    return ["applied (apps started from now on pick it up; open ones at their next start)"]
+
+
 def set_color(value: str) -> list[str]:
     c = art.norm(value)            # ValueError: not a colour
     settings.set("retro.color", c)
-    notes = [f"phosphor colour {c}"]
-    if active():
-        p = palette()
-        write_art(p, force=True)
-        _gtk(p)
-        for k in (_kid("kdeglobals", ("General",), "AccentColor"), _kid("kwinrc", ("Effect-aiws_retro",), "Tint")):
-            _write(*_split(k), look(p)[k])
-        _apply_scheme(SCHEME)
-        prof = _profiles()
-        prof["scheme_applied"] = f"{p['retro']['tint']}:{ART_VERSION}"
-        _save_profiles(prof)
-        _theme_apps()
-        _live(colours=True)
-        firefox_chrome(True)         # the browsers' menus take the new colour at their next start
-        from . import retro_icons    # the drawn app icons carry the colour for GTK apps
-        retro_icons.start_background()
-        try:   # the desk's terminals take their border colours on the command line: restart them
-            from . import desk
-            desk.refresh_if_running()
-        except Exception:  # noqa: BLE001 - its keep-alive brings it back anyway
-            pass
-        notes.append("applied (apps started from now on pick it up; open ones at their next start)")
+    notes = [f"phosphor colour {c}"] + _restyle(icons=True)
     if settings.get("retro.enabled", False):
         notes += system_screens(True)
     return notes
+
+
+# ---- your own font and accents (Control Center > AIWS Retro > Phosphor colour) ----
+
+def accents() -> dict[str, str]:
+    """The accents you set (the others follow the phosphor): name -> #rrggbb."""
+    v = settings.get("retro.accents", {})
+    out = {}
+    for k, c in (v.items() if isinstance(v, dict) else []):
+        try:
+            if k in art.ACCENTS and c:
+                out[k] = art.norm(str(c))
+        except ValueError:
+            continue
+    return out
+
+
+def accent_colours() -> dict[str, str]:
+    """Every accent as it is drawn now (yours or the phosphor's)."""
+    u = palette()["ui"]
+    return {"highlight": u["accent_bright"], "selection": u["selection"], "warning": u["neutral"],
+            "error": u["negative"], "link": u["link"]}
+
+
+def set_accent(name: str, value: str) -> list[str]:
+    """One accent your colour, or back to following the phosphor ("auto")."""
+    if name not in art.ACCENTS:
+        raise ValueError("aiws retro accent " + "|".join(art.ACCENTS) + " #rrggbb|auto")
+    mine = accents()
+    if value in ("", "auto", "default"):
+        mine.pop(name, None)
+        note = f"{name}: follows the phosphor"
+    else:
+        mine[name] = art.norm(value)       # ValueError: not a colour
+        note = f"{name} {mine[name]}"
+    settings.set("retro.accents", mine)
+    return [note] + _restyle()
+
+
+def fonts_installed(mono_only: bool = True) -> list[str]:
+    """Font families on this system (fontconfig), monospaced ones by default."""
+    if not shutil.which("fc-list"):
+        return []
+    args = ["fc-list", ":spacing=mono" if mono_only else ":", "family"]
+    try:
+        out = subprocess.run(args, capture_output=True, text=True, timeout=15).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return sorted({line.split(",")[0].strip() for line in out.splitlines() if line.strip()}, key=str.lower)
+
+
+def set_font(name: str) -> list[str]:
+    """The desktop's font (menus, windows, terminals), or back to the default."""
+    name = (name or "").strip()
+    if name.lower() in ("", "default", "auto"):
+        settings.set("retro.font", None)
+        note = f"font: {art.FONT} (the default)"
+    else:
+        if any(c in name for c in "\n\r\"'=[]") or len(name) > 80:
+            raise ValueError(f"not a font name: {name!r}")
+        known = {f.lower(): f for f in fonts_installed(mono_only=False)}
+        if known and name.lower() not in known:
+            raise ValueError(f"{name} is not installed (aiws retro font lists what is)")
+        name = known.get(name.lower(), name)
+        settings.set("retro.font", name)
+        note = f"font: {name}"
+    return [note] + _restyle(fonts=True)
 
 
 def set_colors(mode: str) -> list[str]:
@@ -1378,7 +1460,8 @@ def status() -> dict:
             **{f"bar_{name}": bar(name) for name in BAR},
             "phosphor_apps": phosphor_apps(), "phosphor_all": phosphor_all(), "color_apps": color_apps(),
             "web_apps": web_apps(), "screensaver": _saver_minutes(),
-            "font": font(), "effect": effect_installed(), "enabled": bool(settings.get("retro.enabled", False))}
+            "font": font(), "font_default": art.FONT, "accents": accents(), "accent_colours": accent_colours(),
+            "effect": effect_installed(), "enabled": bool(settings.get("retro.enabled", False))}
 
 
 def main(argv: list[str]) -> int:
@@ -1412,6 +1495,33 @@ def main(argv: list[str]) -> int:
             util.die(f"aiws retro {sub} on|off")
         fn = set_launcher_icons if sub == "launcher-icons" else set_bar_stripe
         for n in fn(words[1] == "on"):
+            util.say(n)
+        return 0
+    if sub == "font":            # aiws retro font [NAME|default]: no name lists the installed ones
+        if len(words) < 2:
+            print(f"font: {font()}  (aiws retro font NAME|default)")
+            for f in fonts_installed():
+                print(("* " if f == font() else "  ") + f)
+            return 0
+        try:
+            notes = set_font(" ".join(words[1:]))
+        except ValueError as e:
+            util.die(str(e))
+        for n in notes:
+            util.say(n)
+        return 0
+    if sub == "accent":          # aiws retro accent [NAME COLOUR|auto]
+        if len(words) < 3:
+            mine = accents()
+            for k, c in accent_colours().items():
+                print(f"{k:10} {c}  {'yours' if k in mine else 'from the phosphor'}  - {art.ACCENTS[k]}")
+            print("aiws retro accent " + "|".join(art.ACCENTS) + " #rrggbb|auto")
+            return 0
+        try:
+            notes = set_accent(words[1], words[2])
+        except ValueError as e:
+            util.die(str(e))
+        for n in notes:
             util.say(n)
         return 0
     if sub == "bar":             # aiws retro bar position|size|hide|colours VALUE

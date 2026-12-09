@@ -151,6 +151,8 @@ recompile), the bar moves and resizes in place.
 | Setting | Control Center | Command line |
 |---|---|---|
 | Phosphor colour (green, amber, white, any) | Phosphor colour | `aiws retro color green\|amber\|white\|#rrggbb` |
+| Font (menus, windows, terminals, editors) | Phosphor colour | `aiws retro font NAME\|default` (no name: the installed ones) |
+| Accents: highlight, selection, warning, error, links (each follows the phosphor until you pick one) | Phosphor colour | `aiws retro accent NAME #rrggbb\|auto` (no name: the current ones) |
 | CRT strength (scan lines, glow, darker edges) | CRT | `aiws retro crt 0..100` |
 | See-through windows (like Plasma's Glass) | See-through windows | `aiws retro glass on\|off` |
 | Brightness, contrast (soft paper blacks .. deep blacks), gamma | Picture | `aiws retro brightness 30..200`, `contrast 0..100`, `gamma 40..250` |

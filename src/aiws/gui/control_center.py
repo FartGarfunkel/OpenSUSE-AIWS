@@ -3931,6 +3931,30 @@ class RetroPage(Page):
         self.hexlbl = label("", "mono")
         row.append(self.hexlbl)
         l.addLayout(hbox(*row))
+        # the font, and the accents: each follows the phosphor until you pick your own
+        self.font_box = QComboBox()
+        self.font_box.setMinimumWidth(240)
+        self.font_box.currentIndexChanged.connect(self._font_chosen)
+        l.addWidget(setting_row("Font", "Menus, windows, terminals and editors (monospaced fonts installed here)",
+                                self.font_box))
+        self.accent_btns: dict[str, tuple[QPushButton, QPushButton]] = {}
+        from .. import retro_art
+        titles = {"highlight": "Highlight", "selection": "Selection", "warning": "Warning", "error": "Error",
+                  "link": "Links"}
+        for name, desc in retro_art.ACCENTS.items():
+            sw = QPushButton()
+            sw.setFixedSize(54, 26)
+            sw.setCursor(Qt.CursorShape.PointingHandCursor)
+            sw.clicked.connect(lambda _c=False, n=name: self._accent_pick(n))
+            auto = button("Auto", lambda n=name: self._apply("set_accent", n, "auto"),
+                          tip="Follow the phosphor colour again")
+            w = QWidget()
+            h = QHBoxLayout(w)
+            h.setContentsMargins(0, 0, 0, 0)
+            h.addWidget(sw)
+            h.addWidget(auto)
+            l.addWidget(setting_row(titles[name], desc + " · click the swatch to pick", w))
+            self.accent_btns[name] = (sw, auto)
         self.lay.addWidget(c)
 
         c, l = card("Colours on screen", "How everything on screen is coloured - pictures, websites, videos, games "
@@ -4136,6 +4160,13 @@ class RetroPage(Page):
         col = st.get("color", "#33ff66")
         self.swatch.setStyleSheet(f"background: {col}; border: 1px solid {BORDER2}; border-radius: 0;")
         self.hexlbl.setText(col)
+        mine = st.get("accents") or {}
+        for name, (sw, auto) in self.accent_btns.items():
+            hexv = (st.get("accent_colours") or {}).get(name, "#000000")
+            sw.setStyleSheet(f"QPushButton {{ background: {hexv}; border: 1px solid {BORDER2}; border-radius: 0; }}")
+            sw.setToolTip(f"{hexv} · " + ("your colour" if name in mine else "from the phosphor"))
+            auto.setEnabled(name in mine)
+        self._fill_fonts(st.get("font") or "", st.get("font_default") or "")
         for k, rb in self.modes.items():
             rb.blockSignals(True)
             rb.setChecked(k == st.get("colors", "blend"))
@@ -4206,6 +4237,34 @@ class RetroPage(Page):
         self.swatch.setStyleSheet(f"background: {hexv}; border: 1px solid {BORDER2}; border-radius: 3px;")
         self.hexlbl.setText(hexv)
         self.win.runner.run(work, done=lambda _notes: self.refresh())
+
+    def _fill_fonts(self, current: str, default: str) -> None:
+        """The installed monospaced fonts (asked once), the current one selected."""
+        if not getattr(self, "_fonts", None):
+            from .. import retro
+            self._fonts = retro.fonts_installed() or [default]
+        names = list(self._fonts)
+        for f in (default, current):
+            if f and f not in names:
+                names.append(f)
+        names.sort(key=str.lower)
+        self.font_box.blockSignals(True)
+        self.font_box.clear()
+        for f in names:
+            self.font_box.addItem(f + ("  (default)" if f == default else ""), f)
+        self.font_box.setCurrentIndex(max(0, self.font_box.findData(current or default)))
+        self.font_box.blockSignals(False)
+
+    def _font_chosen(self, _i: int) -> None:
+        f = self.font_box.currentData()
+        if f and f != self.st.get("font"):
+            self._apply("set_font", "default" if f == self.st.get("font_default") else f)
+
+    def _accent_pick(self, name: str) -> None:
+        now = (self.st.get("accent_colours") or {}).get(name, "#33ff66")
+        c = QColorDialog.getColor(QColor(now), self, name.capitalize())
+        if c.isValid():
+            self._apply("set_accent", name, c.name())
 
     def _pick(self) -> None:
         c = QColorDialog.getColor(QColor(self.st.get("color", "#33ff66")), self, "Phosphor colour")

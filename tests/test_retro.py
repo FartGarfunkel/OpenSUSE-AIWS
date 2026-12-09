@@ -891,6 +891,49 @@ class EveryIconEverywhere(unittest.TestCase):
             self.assertIn(piece, qml)
         self.assertEqual(qml.count('["ADD TO DESKTOP", "desktop"]'), 1)
 
+    def test_your_own_font_and_accents(self):
+        # every accent follows the phosphor until you pick your own; yours reach the colour
+        # scheme, the widget style and the terminals' palette
+        p = art.palette("#33ff66", accents={"selection": "#ff00aa", "warning": "#ff8800", "bogus": "#000000"})
+        self.assertEqual(p["ui"]["selection"], "#ff00aa")
+        self.assertEqual(p["ui"]["neutral"], "#ff8800")
+        self.assertEqual(p["ansi"]["yellow"], "#ff8800")
+        self.assertEqual(p["retro"]["accents"], {"selection": "#ff00aa", "warning": "#ff8800"})
+        self.assertIn("BackgroundNormal=255,0,170", art.kde_colors(p))
+        self.assertEqual(art.palette("#33ff66")["ui"]["selection"],
+                         art.palette("#33ff66", accents={"selection": "not a colour"})["ui"]["selection"])
+        with mock.patch.object(retro, "active", return_value=False):
+            retro.set_accent("selection", "#ff00aa")
+            self.assertEqual(retro.accents(), {"selection": "#ff00aa"})
+            self.assertEqual(retro.accent_colours()["selection"], "#ff00aa")
+            retro.set_accent("selection", "auto")
+            self.assertEqual(retro.accents(), {})
+            with self.assertRaises(ValueError):
+                retro.set_accent("selection", "not a colour")
+            with self.assertRaises(ValueError):
+                retro.set_accent("nothing", "#ffffff")
+            with mock.patch.object(retro, "fonts_installed", return_value=["IBM Plex Mono", "Hack"]):
+                retro.set_font("hack")
+                self.assertEqual(retro.font(), "Hack")                     # the installed name
+                with self.assertRaises(ValueError):
+                    retro.set_font("Not Installed Sans")
+                retro.set_font("default")
+                self.assertEqual(retro.font(), art.FONT)
+        # a font change writes KDE's fonts and fontconfig's monospace too
+        writes = []
+        with mock.patch.object(retro, "active", return_value=True), \
+                mock.patch.object(retro, "write_art"), mock.patch.object(retro, "_gtk"), \
+                mock.patch.object(retro, "_apply_scheme"), mock.patch.object(retro, "_theme_apps"), \
+                mock.patch.object(retro, "_live"), mock.patch.object(retro, "firefox_chrome"), \
+                mock.patch.object(retro, "_fonts") as fonts, \
+                mock.patch.object(retro, "_write", side_effect=lambda *a: writes.append(a)):
+            retro._restyle(fonts=True)
+            fonts.assert_called_once_with(True)
+            self.assertTrue(any(w[0] == "kdeglobals" and w[2] == "font" for w in writes))
+        cc = (ROOT / "src" / "aiws" / "gui" / "control_center.py").read_text()
+        self.assertIn('setting_row("Font", ', cc)
+        self.assertIn("self._accent_pick(n)", cc)
+
     def test_screensaver(self):
         from aiws import screensaver
         self.assertEqual(screensaver.minutes(), 3)

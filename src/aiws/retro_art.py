@@ -82,8 +82,20 @@ def _amberish(c: str) -> bool:
 
 # ---- palette -------------------------------------------------------------------
 
-def palette(tint: str = DEFAULT_TINT, font: str = FONT) -> dict:
-    """The phosphor palette in AIWS theme format, plus a "retro" block."""
+# the accents you can set yourself (Control Center > AIWS Retro > Phosphor colour, aiws
+# retro accent NAME COLOUR); unset, each is worked out from the phosphor
+ACCENTS = {
+    "highlight": "Bright text: the active item, hover, a focused title",
+    "selection": "The bar behind selected text and list items",
+    "warning": "Warnings and things asking for attention (amber by default)",
+    "error": "Errors (red by default)",
+    "link": "Links",
+}
+
+
+def palette(tint: str = DEFAULT_TINT, font: str = FONT, accents: dict | None = None) -> dict:
+    """The phosphor palette in AIWS theme format, plus a "retro" block. accents: your own
+    colours for some of ACCENTS (the rest follow the phosphor)."""
     t = norm(tint)
     # a dark phosphor (deep blue, say) gets lifted toward white so text stays readable
     fg = mix(t, "#ffffff", min(0.6, max(0.0, (0.42 - luma(t)) * 1.4))) if luma(t) < 0.42 else t
@@ -109,6 +121,25 @@ def palette(tint: str = DEFAULT_TINT, font: str = FONT) -> dict:
         "cyan": CYAN, "bright_cyan": "#8af0e6",
         "white": fg, "bright_white": ui["accent_bright"],
     }
+    mine = {}
+    for k, v in (accents or {}).items():
+        try:
+            if k in ACCENTS and v:
+                mine[k] = norm(v)
+        except ValueError:
+            continue                    # a broken setting: that accent follows the phosphor
+    if "highlight" in mine:
+        ui["accent_bright"] = ansi["bright_white"] = mine["highlight"]
+    if "selection" in mine:
+        ui["selection"] = mine["selection"]
+    if "warning" in mine:
+        ui["neutral"] = ansi["yellow"] = mine["warning"]
+        ansi["bright_yellow"] = mix(mine["warning"], "#ffffff", 0.35)
+    if "error" in mine:
+        ui["negative"] = ansi["red"] = mine["error"]
+        ansi["bright_red"] = mix(mine["error"], "#ffffff", 0.35)
+    if "link" in mine:
+        ui["link"] = mine["link"]
     return {
         "id": "aiws-retro", "name": "AIWS Retro", "mode": "dark",
         "description": "Retro mode: an 80s/90s phosphor terminal workstation",
@@ -116,7 +147,8 @@ def palette(tint: str = DEFAULT_TINT, font: str = FONT) -> dict:
         "terminal": {"background": ui["bg0"], "foreground": fg, "cursor": fg,
                      "selection_bg": fg, "selection_fg": ui["bg0"], "opacity": 1.0,
                      "font": font, "font_size": 10.5},
-        "retro": {"tint": t, "rainbow": list(RAINBOW), "font": font, "head_font": HEAD_FONT, "pixel_font": PIXEL_FONT},
+        "retro": {"tint": t, "rainbow": list(RAINBOW), "font": font, "head_font": HEAD_FONT, "pixel_font": PIXEL_FONT,
+                  "accents": mine},
     }
 
 
