@@ -112,8 +112,11 @@ The owner's standing requirements:
   the ISO is 1.2.0, built on this PC (KWin 6.8.3); `aiws-retro-effect` rebuilds it when
   KWin differs, and `aiws update` when AIWS ships a newer effect version - so bump
   `Version:` in `packaging/kwin6-effect-aiws-retro.spec` (and CMakeLists) with every shader
-  change. The USB stick still holds the older installer (rewrite it with
-  `iso/write-stick.sh` when wanted). `omarchy-folio` in the repo is the build from before
+  change. The USB stick (Kingston DataTraveler) holds the `v2.0.0-161` installer (read
+  back byte-exact) and an AIWS-WORK partition with this project, the build cache, the DVD and
+  the key (`iso/write-stick.sh ISO /dev/sdX --work`). The repository is at release 164 since
+  (`a6211ba`: desktop windows without an agent's variables; write-stick caps the stick's
+  dirty pages); a new ISO is only needed for changes that must be there at first boot. `omarchy-folio` in the repo is the build from before
   its portal fix (rebuild in the VM: `vm/build-omarchy-apps.sh folio`).
 - Real hardware: Ryzen 5 7600, RX 6950 XT, 46 GiB, two monitors (3440x1440@240 + 1920x1080).
 - The CRT effect is built on this PC in a rootless podman container `aiws-kwin-build`
