@@ -452,6 +452,7 @@ class ColourModes(unittest.TestCase):
         from aiws import settings
         off = retro.look()
         self.assertEqual(off[retro._kid("kwinrc", ("Plugins",), "aiws-glassEnabled")], "false")
+        self.assertEqual(off[retro._kid("kwinrc", ("Plugins",), "blurEnabled")], "true")    # the screensaver asks
         settings.set("retro.glass", True)
         try:
             on = retro.look()
@@ -562,6 +563,34 @@ class Customise(unittest.TestCase):
         self.assertIn("rects.size() >= limit", cpp)
 
 
+class BrowserMenus(unittest.TestCase):
+    def test_userchrome_block_in_and_out(self):
+        home = pathlib.Path(tempfile.mkdtemp())
+        prof = home / ".mozilla" / "firefox" / "abc.default"
+        prof.mkdir(parents=True)
+        (home / ".mozilla" / "firefox" / "profiles.ini").write_text("[Profile0]\nName=default\nIsRelative=1\nPath=abc.default\n")
+        (prof / "chrome").mkdir()
+        (prof / "chrome" / "userChrome.css").write_text("/* mine */\n#nav-bar { color: red; }\n")
+        old = retro.paths.USER_HOME
+        retro.paths.USER_HOME = home
+        try:
+            self.assertEqual(retro.firefox_profiles(), [prof])
+            retro.firefox_chrome(True)
+            css = (prof / "chrome" / "userChrome.css").read_text()
+            self.assertIn(retro.CHROME_BEGIN, css)
+            self.assertIn("--panel-border-radius: 0px", css)
+            self.assertIn("/* mine */", css)                # your own rules stay
+            retro.firefox_chrome(True)                       # once, not twice
+            self.assertEqual((prof / "chrome" / "userChrome.css").read_text().count(retro.CHROME_BEGIN), 1)
+            retro.firefox_chrome(False)
+            self.assertEqual((prof / "chrome" / "userChrome.css").read_text(), "/* mine */\n#nav-bar { color: red; }\n")
+        finally:
+            retro.paths.USER_HOME = old
+        import json as _j
+        ff = _j.loads((ROOT / "system" / "browser-policies" / "firefox-policies.json").read_text())
+        self.assertTrue(ff["policies"]["Preferences"]["toolkit.legacyUserProfileCustomizations.stylesheets"]["Value"])
+
+
 class EveryIconEverywhere(unittest.TestCase):
     def test_outline_drawing(self):
         from aiws import retro_icons as ri
@@ -593,7 +622,8 @@ class EveryIconEverywhere(unittest.TestCase):
         from aiws import screensaver
         self.assertEqual(screensaver.minutes(), 3)
         src = (ROOT / "src" / "aiws" / "screensaver.py").read_text()
-        self.assertIn("background_opacity=0", src)           # only the characters, over the desktop
+        self.assertIn("background_opacity=0", src)           # only the characters, over the screen
+        self.assertIn('("layer", "overlay")', src)            # above the bar and everything else
         for unit in ("aiws-retro-screensaver.service", "aiws-retro-tray.service"):
             self.assertTrue((ROOT / "system" / "systemd" / "user" / unit).is_file())
             self.assertIn(unit, (ROOT / "system" / "presets" / "90-aiws-user.preset").read_text())

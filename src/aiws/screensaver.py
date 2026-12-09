@@ -127,14 +127,47 @@ def _pids() -> list[int]:
     return [int(p) for p in r.stdout.split()]
 
 
+RULE = "aiws-screensaver"
+
+
+def ensure_rule() -> None:
+    """A KWin rule: the rain covers the whole screen - above the bar and everything else
+    (the lock screen still comes on top), fullscreen, focused, not in the taskbar."""
+    w, r = shutil.which("kwriteconfig6"), shutil.which("kreadconfig6")
+    if not w or not r:
+        return
+    ids = [i for i in subprocess.run([r, "--file", "kwinrulesrc", "--group", "General", "--key", "rules"],
+                                     capture_output=True, text=True).stdout.strip().split(",") if i]
+    have = subprocess.run([r, "--file", "kwinrulesrc", "--group", RULE, "--key", "layer"],
+                          capture_output=True, text=True).stdout.strip() == "overlay"
+    if RULE in ids and have:
+        return
+    if RULE not in ids:
+        ids.append(RULE)
+        subprocess.call([w, "--file", "kwinrulesrc", "--group", "General", "--key", "rules", ",".join(ids)])
+        subprocess.call([w, "--file", "kwinrulesrc", "--group", "General", "--key", "count", str(len(ids))])
+    for k, v in (("Description", "AIWS Retro: the screensaver covers the whole screen"), ("wmclass", CLASS),
+                 ("wmclassmatch", "1"), ("wmclasscomplete", "false"),
+                 ("layer", "overlay"), ("layerrule", "2"), ("fullscreen", "true"), ("fullscreenrule", "2"),
+                 ("fsplevel", "0"), ("fsplevelrule", "2"), ("skiptaskbar", "true"), ("skiptaskbarrule", "2"),
+                 ("skipswitcher", "true"), ("skipswitcherrule", "2")):
+        subprocess.call([w, "--file", "kwinrulesrc", "--group", RULE, "--key", k, v])
+    q = shutil.which("qdbus6") or shutil.which("qdbus")
+    if q:
+        subprocess.call([q, "org.kde.KWin", "/KWin", "reconfigure"], stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL)
+
+
 def start() -> int:
     """Open the rain fullscreen (unless it is already up)."""
     if _pids() or not shutil.which("kitty"):
         return 0
+    ensure_rule()
     aiws = shutil.which("aiws") or "aiws"
     subprocess.Popen(["kitty", "--class", CLASS, "--title", "AIWS", "--start-as=fullscreen",
-                      # no background: only the falling characters, over the desktop
-                      "-o", "background=#000000", "-o", "background_opacity=0", "-o", "background_blur=0",
+                      # no background of its own: the falling characters over the whole screen,
+                      # blurred behind them
+                      "-o", "background=#000000", "-o", "background_opacity=0", "-o", "background_blur=64",
                       "-o", "window_padding_width=0",
                       "-o", "cursor_shape=block", "-o", "confirm_os_window_close=0", "-o", "hide_window_decorations=yes",
                       aiws, "retro", "screensaver"],

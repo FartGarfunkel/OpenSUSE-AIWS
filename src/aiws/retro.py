@@ -247,7 +247,9 @@ def _glass_keys() -> dict[str, str]:
         _kid("kwinrc", ("Plugins",), "aiws-glassEnabled"): "true" if on else "false",
         _kid("kwinrc", ("Plugins",), "contrastEnabled"): "false",
         _kid("kwinrc", ("Plugins",), "better_blur_dxEnabled"): "true" if frost else "false",
-        _kid("kwinrc", ("Plugins",), "blurEnabled"): "true" if on and not frost else "false",
+        # KWin's blur stays available (it only blurs windows that ask: the screensaver),
+        # unless Better Blur does it all with see-through windows on
+        _kid("kwinrc", ("Plugins",), "blurEnabled"): "false" if frost else "true",
     }
     if on:
         keys |= {_kid("kwinrc", ("Script-aiws-glass",), "activeOpacity"): str(a),
@@ -272,8 +274,10 @@ def set_glass(on: bool) -> list[str]:
         from . import glass as g
         if on:
             g._install_glass_script()
-        g._kwin_reconfigure(load=("better_blur_dx",) if on and g.better_blur_installed() else ("blur",) if on else (),
-                            unload=() if on else ("blur", "better_blur_dx"))
+        frost = on and g.better_blur_installed()
+        # KWin's own blur stays loaded without Better Blur (the screensaver asks for it)
+        g._kwin_reconfigure(load=("better_blur_dx",) if frost else ("blur",),
+                            unload=("blur",) if frost else ("better_blur_dx",))
         _theme_apps()          # terminals' own transparency
         try:
             from . import desk
@@ -638,11 +642,106 @@ def _to_plasma() -> list[str]:
     return ["openSUSE Plasma look"]
 
 
+# ---- Firefox-family browsers: their own menus, panels and tooltips in the retro style ----
+
+CHROME_BEGIN = "/* AIWS Retro: begin (written by AIWS while AIWS Retro is your desktop) */"
+CHROME_END = "/* AIWS Retro: end */"
+# Firefox, Zen (package and Flatpak), Floorp, LibreWolf, Waterfox: where their profiles live
+FIREFOX_ROOTS = (".mozilla/firefox", ".zen", ".var/app/app.zen_browser.zen/.zen", ".floorp",
+                 ".var/app/one.ablaze.floorp/.floorp", ".librewolf", ".var/app/io.gitlab.librewolf-community/.librewolf",
+                 ".waterfox", ".var/app/org.mozilla.firefox/.mozilla/firefox")
+
+
+def firefox_profiles() -> list[Path]:
+    out = []
+    for root in FIREFOX_ROOTS:
+        ini = paths.USER_HOME / root / "profiles.ini"
+        try:
+            text = ini.read_text(errors="replace")
+        except OSError:
+            continue
+        for path in re.findall(r"^Path=(.+)$", text, re.M):
+            pth = Path(path.strip())
+            prof = pth if pth.is_absolute() else ini.parent / pth
+            if prof.is_dir():
+                out.append(prof)
+    return list(dict.fromkeys(out))
+
+
+def firefox_css(p: dict) -> str:
+    u, font = p["ui"], p["retro"]["font"]
+    return f"""{CHROME_BEGIN}
+:root, menupopup, panel, tooltip {{
+  --panel-border-radius: 0px !important;
+  --arrowpanel-border-radius: 0px !important;
+  --panel-background: {u["bg1"]} !important;
+  --arrowpanel-background: {u["bg1"]} !important;
+  --panel-color: {u["fg"]} !important;
+  --arrowpanel-color: {u["fg"]} !important;
+  --panel-border-color: {u["line"]} !important;
+  --arrowpanel-border-color: {u["line"]} !important;
+  --menu-background-color: {u["bg1"]} !important;
+  --menu-color: {u["fg"]} !important;
+  --menu-border-color: {u["line"]} !important;
+  --menuitem-hover-background-color: {u["bg3"]} !important;
+  --menuitem-border-radius: 0px !important;
+  --menuitem-padding: 4px 10px !important;
+  --toolbarbutton-border-radius: 0px !important;
+  --tab-border-radius: 0px !important;
+}}
+menupopup, panel, tooltip, #contentAreaContextMenu, menupopup menuitem, menupopup menu {{
+  font-family: "{font}", monospace !important;
+  border-radius: 0 !important;
+}}
+menupopup, tooltip {{
+  appearance: none !important;
+  background: {u["bg1"]} !important;
+  color: {u["fg"]} !important;
+  border: 1px solid {u["line"]} !important;
+}}
+menupopup menuitem[_moz-menuactive], menupopup menu[_moz-menuactive] {{
+  background: {u["bg3"]} !important;
+  color: {u["accent_bright"]} !important;
+}}
+menupopup menuitem[disabled="true"] {{ color: {u["fg_faint"]} !important; }}
+menuseparator {{ border-top: 1px solid {u["line"]} !important; padding: 0 !important; margin: 3px 0 !important; }}
+{CHROME_END}
+"""
+
+
+def firefox_chrome(on: bool) -> list[str]:
+    """Write (AIWS Retro) or remove (Plasma) our block in each Firefox-family profile's
+    chrome/userChrome.css; anything of your own in the file stays as it is."""
+    done = 0
+    block = firefox_css(palette()) if on else ""
+    for prof in firefox_profiles():
+        css = prof / "chrome" / "userChrome.css"
+        try:
+            cur = css.read_text() if css.exists() else ""
+        except OSError:
+            continue
+        if CHROME_BEGIN in cur:
+            i = cur.index(CHROME_BEGIN)
+            j = cur.find(CHROME_END, i)
+            cur = cur[:i] + (cur[j + len(CHROME_END):].lstrip("\n") if j >= 0 else "")
+        new = (block + cur) if on else cur
+        if new == (css.read_text() if css.exists() else ""):
+            continue
+        if not new.strip() and css.exists():
+            css.unlink()
+        elif new.strip():
+            css.parent.mkdir(parents=True, exist_ok=True)
+            css.write_text(new)
+        done += 1
+    return [f"Firefox-family browsers: menus {'retro' if on else 'their own'} ({done} profiles)"] if done else []
+
+
 def env(kind: str) -> list[str]:
     """Login (aiws-desktop.sh, before KWin): the look of the desktop that is starting.
     Quick when it is already in place."""
     if kind == "retro":
         notes = _to_retro()
+        notes += firefox_chrome(True)
         from . import retro_icons    # every app's icon drawn in phosphor: before Plasma starts when
         if retro_icons.outdated():   # the drawing itself changed (once, a few seconds), else in
             retro_icons.generate(quiet=True)   # the background (new and changed apps only)
@@ -650,6 +749,7 @@ def env(kind: str) -> list[str]:
             retro_icons.start_background()
     elif kind == "plasma":
         notes = _to_plasma()
+        notes += firefox_chrome(False)
     else:
         util.die("aiws retro env retro|plasma")
     if notes:
@@ -780,6 +880,7 @@ def set_color(value: str) -> list[str]:
         _save_profiles(prof)
         _theme_apps()
         _live(colours=True)
+        firefox_chrome(True)         # the browsers' menus take the new colour at their next start
         from . import retro_icons    # the drawn app icons carry the colour for GTK apps
         retro_icons.start_background()
         try:   # the desk's terminals take their border colours on the command line: restart them
