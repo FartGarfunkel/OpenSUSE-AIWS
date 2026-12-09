@@ -47,7 +47,14 @@ either one.
   style, GTK apps a matching style, Kate, VS Code and Zed a phosphor theme, terminals and
   btop the phosphor palette.
 - **White pages and light apps** turn dark like e-paper: a light background becomes the
-  dark screen and its dark text phosphor, pictures untouched.
+  dark screen and its dark text phosphor, pictures untouched. Only apps that are light on
+  the whole: a white card in a dark app (Discord's login QR code) stays light, so a phone
+  can still scan it.
+- **One colour rule for every pixel**: grey, black and white (every background, a page, a
+  video's dark corners) take the phosphor, and every clear colour, in any app or page, keeps
+  its hue in the paper colour. Nothing depends on where a picture was found, so pictures,
+  videos and pages never show patches or block-shaped edges, and a fullscreen video looks
+  like the same video in a window.
 - **Dark backgrounds look like the Control Center's**: every window's dark background,
   whatever grey the app paints (a web page, Google Messages, Discord), is drawn in the
   Control Center's smoky phosphor tint, and with see-through windows on, the frosted

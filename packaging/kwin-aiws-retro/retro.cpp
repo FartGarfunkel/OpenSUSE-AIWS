@@ -64,6 +64,44 @@ void RetroEffect::dropShaders()
     m_maskShader.reset();
     m_morphShader.reset();
     m_holdShader.reset();
+    m_winShader.reset();
+}
+
+bool RetroEffect::buildWindowLight(Offscreen *off, const QList<QVector4D> &rects)
+{
+    // one texel per window rect: how light that window is on the whole (from the mask's
+    // lightness), so e-paper turns light apps dark but never a white card in a dark app
+    if (!m_winShader) {
+        m_winShader = loadShader(QStringLiteral("winlight.frag"));
+    }
+    if (!m_winShader || !off->mask[0]) {
+        return false;
+    }
+    const QSize size(32, 1);
+    if (!off->win) {
+        off->win = GLTexture::allocate(GL_RGBA8, size);
+        if (!off->win) {
+            return false;
+        }
+        off->win->setFilter(GL_NEAREST);
+        off->win->setWrapMode(GL_CLAMP_TO_EDGE);
+        off->winFbo = std::make_unique<GLFramebuffer>(off->win.get());
+    }
+    QMatrix4x4 projection;
+    projection.ortho(QRectF(0, 0, size.width(), size.height()));
+    GLFramebuffer::pushFramebuffer(off->winFbo.get());
+    ShaderManager::instance()->pushShader(m_winShader.get());
+    m_winShader->setUniform(GLShader::Mat4Uniform::ModelViewProjectionMatrix, projection);
+    m_winShader->setUniform("sceneSize", QVector2D(off->texture->width(), off->texture->height()));
+    m_winShader->setUniform("count", int(std::min<qsizetype>(rects.size(), 32)));
+    m_winShader->setUniform("flipY", m_maskFlipY ? 1 : 0);
+    for (int i = 0; i < rects.size() && i < 32; ++i) {
+        m_winShader->setUniform(QStringLiteral("rects[%1]").arg(i).toLatin1().constData(), rects[i]);
+    }
+    off->mask[0]->render(QSizeF(size));
+    ShaderManager::instance()->popShader();
+    GLFramebuffer::popFramebuffer();
+    return true;
 }
 
 bool RetroEffect::buildPictureMask(Offscreen *off, const QList<QVector4D> &webRects)
@@ -333,6 +371,7 @@ bool RetroEffect::paintScreen(const RenderTarget &renderTarget, const RenderView
     // coordinates, then mapped like KWin's own blits (the output's rotation and flips).
     QList<QVector4D> rects;
     QList<QVector4D> maskWeb;     // the browsers again, in the tube's texture (the picture mask)
+    QList<QVector4D> maskAll;     // every rect again, in the tube's texture (how light each window is)
     int barCount = 0;
     int webCount = 0;
     int pureCount = 0;
@@ -389,6 +428,8 @@ bool RetroEffect::paintScreen(const RenderTarget &renderTarget, const RenderView
                 }
                 const RectF d = viewport.mapToRenderTarget(RectF(r.x(), r.y(), r.width(), r.height()));
                 rects.append(QVector4D(d.left(), d.top(), d.left() + d.width(), d.top() + d.height()));
+                const RectF m = offViewport.mapToRenderTarget(RectF(r.x(), r.y(), r.width(), r.height()));
+                maskAll.append(QVector4D(m.left(), m.top(), m.left() + m.width(), m.top() + m.height()));
             }
         };
         add(bar, 4);
@@ -407,6 +448,7 @@ bool RetroEffect::paintScreen(const RenderTarget &renderTarget, const RenderView
         }
     }
     const bool pictures = rects.size() > barCount && buildPictureMask(off, maskWeb);
+    const bool winLight = pictures && buildWindowLight(off, maskAll);
 
     ShaderManager::instance()->pushShader(m_shader.get());
     QMatrix4x4 matrix;
@@ -423,9 +465,16 @@ bool RetroEffect::paintScreen(const RenderTarget &renderTarget, const RenderView
     m_shader->setUniform("pictures", pictures ? 1 : 0);
     m_shader->setUniform("debugMask", m_debugMask);
     m_shader->setUniform("maskTex", 1);
+    m_shader->setUniform("winLight", 2);
+    m_shader->setUniform("haveWinLight", winLight ? 1 : 0);
     if (pictures) {
         glActiveTexture(GL_TEXTURE1);
         off->shown[off->current]->bind();
+        glActiveTexture(GL_TEXTURE0);
+    }
+    if (winLight) {
+        glActiveTexture(GL_TEXTURE2);
+        off->win->bind();
         glActiveTexture(GL_TEXTURE0);
     }
     for (int i = 0; i < rects.size(); ++i) {
@@ -443,6 +492,11 @@ bool RetroEffect::paintScreen(const RenderTarget &renderTarget, const RenderView
     if (pictures) {
         glActiveTexture(GL_TEXTURE1);
         off->shown[off->current]->unbind();
+        glActiveTexture(GL_TEXTURE0);
+    }
+    if (winLight) {
+        glActiveTexture(GL_TEXTURE2);
+        off->win->unbind();
         glActiveTexture(GL_TEXTURE0);
     }
     return true;

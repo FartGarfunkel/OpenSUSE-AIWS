@@ -589,13 +589,29 @@ class Customise(unittest.TestCase):
         frag = (k / "shaders" / "retro.frag").read_text()
         cpp = (k / "retro.cpp").read_text()
         self.assertIn("vec3 colourMode(", frag)
-        self.assertIn("smoothstep(0.12, 0.5, sat)", frag)        # colours keep their hue in blend
-        self.assertNotIn("teal", frag.split("vec3 colourMode(")[1].split("}")[0])   # paper, not Polaroid
-        # every app's dark background is the Control Center's: the phosphor's tint, then the mode
-        self.assertIn("colourMode(phosphor(l, tl, lt), l, tl, lt)", frag)
+        self.assertIn("float realColour(", frag)
+        self.assertNotIn("teal", frag.split("vec3 colourMode(")[1].split("return mode;")[0])   # paper
+        # one rule for every pixel: what the mask decides never shows as patches - the
+        # interface and the pictures go through the same colour mode, every clear colour is
+        # content in every app, a background (grey, near-black, faint tint) never keeps a tint
+        self.assertIn("c = colourMode(mix(phosphor(lu, tl, lt), c, picture), tl, lt);", frag)
+        self.assertIn("picture = max(picture, realColour(c));", frag)
+        self.assertIn("smoothstep(0.1, 0.35, hi)", frag)
+        self.assertNotIn("float keep", frag)                     # no second rule for dark pixels
         self.assertIn("where == 4 ? 0.0 : mk.r", frag)           # the store: never pictures
+        self.assertIn("if (where != 4)", frag)
         self.assertIn('setUniform("pureCount", pureCount)', cpp)
         self.assertIn("add(pure, barCount + webCount + 6)", cpp)
+
+    def test_epaper_only_in_light_apps(self):
+        k = ROOT / "packaging" / "kwin-aiws-retro"
+        frag = (k / "shaders" / "retro.frag").read_text()
+        cpp = (k / "retro.cpp").read_text()
+        self.assertIn("shaders/winlight.frag", (k / "retro.qrc").read_text())
+        self.assertIn("rects[32]", (k / "shaders" / "winlight.frag").read_text())
+        self.assertIn("texelFetch(winLight, ivec2(hit, 0), 0)", frag)   # a QR code in a dark app stays light
+        self.assertIn("smoothstep(0.45, 0.6, wl)", frag)
+        self.assertIn("buildWindowLight(off, maskAll)", cpp)
 
     def test_opencode_retro_theme(self):
         from aiws import theme

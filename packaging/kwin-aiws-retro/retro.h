@@ -61,12 +61,15 @@ private:
         std::unique_ptr<KWin::GLTexture> shown[2];       // the mask over time (ping-pong)
         std::unique_ptr<KWin::GLFramebuffer> shownFbo[2];
         int current = 0;                                  // which of shown[] the screen uses
+        std::unique_ptr<KWin::GLTexture> win;             // how light each window is (winlight.frag)
+        std::unique_ptr<KWin::GLFramebuffer> winFbo;
     };
     Offscreen *ensure(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
                       KWin::LogicalOutput *screen);
     void readConfig();
     bool isMonoApp(const QString &windowClass) const;
     bool buildPictureMask(Offscreen *off, const QList<QVector4D> &webRects);
+    bool buildWindowLight(Offscreen *off, const QList<QVector4D> &rects);
     std::unique_ptr<KWin::GLShader> loadShader(const QString &name) const;
     void dropShaders();
     static bool matches(const QStringList &entries, const QString &windowClass);
@@ -94,6 +97,7 @@ private:
     std::unique_ptr<KWin::GLShader> m_maskShader;
     std::unique_ptr<KWin::GLShader> m_morphShader;
     std::unique_ptr<KWin::GLShader> m_holdShader;
+    std::unique_ptr<KWin::GLShader> m_winShader;
 };
 
 } // namespace AiwsRetro
