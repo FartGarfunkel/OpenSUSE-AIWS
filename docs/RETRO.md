@@ -50,12 +50,12 @@ either one.
   dark screen and its dark text phosphor, pictures untouched. Only apps that are light on
   the whole: a white card in a dark app (Discord's login QR code) stays light, so a phone
   can still scan it.
-- **One colour model for every pixel** (below): backgrounds and interfaces are the see-through
-  phosphor, every colour in any app or page is the soft paper colour, pictures and videos
-  are paper-coloured as a whole. Where the picture finder is unsure the look changes as a
-  soft gradient, never along block edges; apps that say they show a photo, a video or a
-  game (Wayland content-type: players, viewers, games) are pictures as a whole, like
-  anything fullscreen.
+- **One colour model for every pixel** (below): every grey (backgrounds, interfaces, the
+  greys and whites of pictures and videos) is the soft phosphor, every colour in any app,
+  page, picture or video is the soft paper colour. No pixel depends on where pictures were
+  found, so nothing can show as patches, and a fullscreen video looks like the same video
+  in a window. Games, and players and viewers that say they show a photo or a video
+  (Wayland content-type), are pictures as a whole: their whites and greys paper-soft.
 - **Dark backgrounds look like the Control Center's**: every window's dark background,
   whatever grey the app paints (a web page, Google Messages, Discord), is drawn in the
   Control Center's smoky phosphor tint, and with see-through windows on, the frosted
@@ -117,9 +117,11 @@ The CRT applies one model in **Oklab** (perceptual lightness, chroma and hue), p
 | Part | What it does |
 |---|---|
 | Is it a colour? | Perceptual chroma above ~0.03-0.06 and not the phosphor's own hue: a pastel is a colour; a grey, a near-black, a faintly tinted dark theme and text already in the phosphor are not |
-| Greys | Go to the phosphor: all the way on an interface or background (see-through, like the Control Center), a tint inside a picture; near-blacks always all the way |
+| Greys | Go to the phosphor, everywhere (only in picture windows - games, players, viewers - a tint) |
 | Colours | Keep their hue exactly; chroma scaled like paper (about half at the default) |
+| The phosphor | Softened like paper too: sage, never neon (a matte reflective screen softens everything alike) - the taskbar included |
 | Lightness | Like a reflective screen: soft ink blacks, a paper white below full (no OLED glare) |
+| Backgrounds | Each app window's background (the darkest quarter of it) is shifted to the see-through tone of AIWS's own windows, whatever grey the app paints |
 | Blue | Deep blue trimmed a little, no yellow cast |
 
 `Colour strength` moves between all phosphor and full paper colour; `muted` is paper only,
@@ -127,10 +129,14 @@ The CRT applies one model in **Oklab** (perceptual lightness, chroma and hue), p
 screen captures before a change goes live.
 
 Pictures can't be told apart from an interface by the compositor in general (browsers draw
-video into the page; their video-overlay surfaces are off by default on Linux), so a picture
-finder (colour texture, filled up to the page around it) still decides where greys are a
-picture's and where they are a background's - but colours are content everywhere, the
-finder's answer is smoothed, and apps that declare their content are trusted.
+video into the page; their video-overlay surfaces are off by default on Linux), so no colour
+depends on finding them: every pixel is decided on its own, every window as a whole
+(its background, whether it is light). Apps that declare their content are trusted.
+
+Checking a change: `packaging/kwin-aiws-retro/preview/paper_model.py` renders the model from
+a raw capture; `preview/retro_audit.py` measures the live screen - every window's
+background against the see-through tone (dE under ~3 looks the same, above ~6 reads as a
+solid panel).
 
 ## Options
 
@@ -166,15 +172,19 @@ finder's answer is smoothed, and apps that declare their content are trusted.
   phosphor's own hue (r) and how much of it is page, flat colourless background (b; in a
   browser only a dark one). Shrink/grow passes drop icons and buttons; region passes let
   each picture fill its rows and columns up to the page (`morph.frag` mode 3), so a
-  picture is drawn whole. Dark interface pixels keep the colour mode (the Control
-  Center's glass). It is rebuilt against each KWin update (`aiws-retro-effect`); a new
-  build loads at the next login.
+  picture is drawn whole (the mask now only measures each window - its lightness and
+  background, `winlight.frag` - no colour depends on it). Windows go to the shader one rect
+  each in stacking order, topmost first, with their kind. It is rebuilt against each KWin
+  update (`aiws-retro-effect`); a new build loads at the next login.
 - **Tuning the effect** without logging out: build it under another plugin name
   (`cmake -DAIWS_RETRO_PLUGIN=aiws_retro_dev1`), install that .so next to the packaged one
   and swap them with `qdbus6 org.kde.KWin /Effects unloadEffect aiws_retro` /
   `loadEffect aiws_retro_dev1`. kwinrc `[Effect-aiws_retro]` `ShaderDir=<folder>` reads the
   shaders from that folder on every `reconfigureEffect`, and `DebugMask=1` shows the
-  picture mask (red: picture, blue: page), `2` the glass, `3` the mask's lightness.
+  picture mask (red: picture, blue: page), `2` colour / lightness / e-paper, `4` each
+  window's lightness and background, `5` each window's kind, `6` its rect index. Every
+  build keeps its shaders under its own plugin name (`retro.qrc.in`): KWin keeps every
+  loaded plugin, and Qt would otherwise give a new build an older one's shaders.
 - **Icons** (`src/aiws/retro_icons.py`): offscreen Qt renders each app's own icon; the
   line drawing finds the outline and the colour edges, then traces them into smoothed
   strokes in the colour scheme's text colour.

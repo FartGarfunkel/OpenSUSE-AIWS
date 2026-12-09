@@ -141,7 +141,7 @@ def _ws(n: int) -> list[Bind]:
 
 BINDINGS: list[Bind] = [
     # Apps (Omarchy: Super+Shift = apps)
-    Bind(("Meta+Return",), "Terminal (kitty)", "Apps", ("app", "terminal")),
+    Bind(("Meta+Return", "Ctrl+Alt+T"), "Terminal (kitty)", "Apps", ("app", "terminal")),
     Bind(("Meta+Shift+Return", "Meta+Shift+B"), "Browser", "Apps", ("app", "browser")),
     Bind(("Meta+Shift+F", "Meta+E"), "File manager", "Apps", ("app", "files")),
     Bind(("Meta+Shift+N",), "Editor", "Apps", ("app", "editor")),

@@ -12,7 +12,7 @@ uniform sampler2D sampler;  // the screen
 uniform vec2 sceneSize;     // its size, pixels
 uniform vec2 maskSize;      // this mask's size, texels
 uniform vec2 tintDir;       // the phosphor's hue in the chroma plane (unit; 0 for a white phosphor)
-uniform vec4 webRects[16];  // browsers' windows (device px, top-left origin: x0 y0 x1 y1)
+uniform vec4 webRects[32];  // browsers' windows (device px, top-left origin: x0 y0 x1 y1)
 uniform int webCount;
 uniform int flipY;          // 1: device y counts down from the top of the texture
 out vec4 fragColor;
@@ -24,7 +24,7 @@ vec2 offTint(vec2 ch) { return ch - max(dot(ch, tintDir), 0.0) * tintDir; }
 
 bool inBrowser(vec2 p)
 {
-    for (int i = 0; i < 16; ++i) {
+    for (int i = 0; i < 32; ++i) {
         if (i >= webCount) break;
         vec4 r = webRects[i];
         if (p.x >= r.x && p.x < r.z && p.y >= r.y && p.y < r.w) return true;

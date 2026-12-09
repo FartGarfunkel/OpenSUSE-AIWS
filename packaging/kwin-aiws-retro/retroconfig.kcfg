@@ -27,6 +27,9 @@
         <!-- browsers: on a web page every coloured element (images, logos, badges) is
              content and keeps the colour mode's colours; the page itself turns phosphor -->
         <entry name="WebClasses" type="StringList"><default></default></entry>
+        <!-- picture windows: the whole window is a picture (paper-soft whites and greys) - games;
+             apps that say they show a photo, video or game (content-type-v1) are too -->
+        <entry name="PictureClasses" type="StringList"><default>steam_app_*,gamescope</default></entry>
         <!-- CRT (aiws retro crt 0..100 sets these): dark gaps between scan lines, bloom around
              bright strokes, darker edges, the tube's own faint glow in the blacks -->
         <entry name="Scanlines" type="Double"><default>0.14</default></entry>

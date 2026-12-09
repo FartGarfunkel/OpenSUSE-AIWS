@@ -17,12 +17,15 @@ find_package(Qt6 6.6.0 CONFIG REQUIRED COMPONENTS Core DBus Gui Network OpenGL Q
 find_package(KF6 REQUIRED COMPONENTS Config CoreAddons)
 find_package(KDecoration3 REQUIRED)
 find_package(KWin REQUIRED COMPONENTS kwineffects)
-set(aiws_retro_SOURCES main.cpp retro.cpp retro.qrc)
+# the plugin's (file) name; also the prefix of its shaders (retro.qrc.in)
+set(AIWS_RETRO_PLUGIN "aiws_retro" CACHE STRING "the effect's plugin (file) name")
+configure_file(retro.qrc.in ${CMAKE_CURRENT_BINARY_DIR}/retro.qrc @ONLY)
+set(aiws_retro_SOURCES main.cpp retro.cpp ${CMAKE_CURRENT_BINARY_DIR}/retro.qrc)
 kconfig_add_kcfg_files(aiws_retro_SOURCES retroconfig.kcfgc)
 add_library(aiws_retro MODULE ${aiws_retro_SOURCES})
 target_link_libraries(aiws_retro PRIVATE KWin::kwin KF6::ConfigGui KDecoration3::KDecoration)
+target_compile_definitions(aiws_retro PRIVATE AIWS_RETRO_SHADERS=":/effects/${AIWS_RETRO_PLUGIN}/shaders/")
 # development: another plugin file name (-DAIWS_RETRO_PLUGIN=aiws_retro_dev1) loads into a
 # running KWin next to the installed effect, without logging out
-set(AIWS_RETRO_PLUGIN "aiws_retro" CACHE STRING "the effect's plugin (file) name")
 set_target_properties(aiws_retro PROPERTIES OUTPUT_NAME ${AIWS_RETRO_PLUGIN})
 install(TARGETS aiws_retro DESTINATION ${KDE_INSTALL_PLUGINDIR}/kwin/effects/plugins)

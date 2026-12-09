@@ -15,11 +15,9 @@ uniform float vignette;     // darker toward the edges of the tube, 0..1
 uniform float lift;         // the tube's own faint glow: black is a dark phosphor (linear)
 uniform float scanPeriod;   // device pixels per scan line
 uniform vec2 texSize;       // the screen, device pixels
-uniform vec4 monoRects[32]; // the bar, browsers, always-phosphor apps, other apps (device px, top-left: x0 y0 x1 y1)
+uniform vec4 monoRects[64]; // one per window, the topmost first (device px, top-left origin: x0 y0 x1 y1)
+uniform int rectKind[64];   // what that window is: region() below
 uniform int monoCount;
-uniform int barCount;       // the first barCount rects are the bar
-uniform int webCount;       // the next webCount rects are browsers (web pages: any coloured element is content)
-uniform int pureCount;      // the next pureCount rects are always-phosphor apps (no pictures at all)
 uniform sampler2D maskTex;  // r: where the pictures are, g: how light the background is (1/8 size)
 uniform int pictures;       // 1: the mask is there
 uniform float targetHeight; // the render target, device pixels (gl_FragCoord counts from its bottom)
@@ -29,16 +27,20 @@ uniform int haveWinLight;   // 1: winLight is there
 
 int hit = -1;               // the rect this pixel is in (region())
 
-// 0: elsewhere, 1: the bar, 2: an app's window, 3: a browser's window, 4: an always-phosphor app
+const float SEE_THROUGH = 0.0035;   // the background of AIWS's own windows over the frosted desktop (linear)
+
+// 0: elsewhere (AIWS's windows, terminals, fullscreen, the desktop), 1: the bar, 2: an app,
+// 3: a browser, 4: an always-phosphor app, 5: a picture window (a game, a player or viewer
+// that says it shows a video or photo). The first rect a pixel is in is the window seen there.
 int region()
 {
     vec2 p = vec2(gl_FragCoord.x, targetHeight - gl_FragCoord.y);
-    for (int i = 0; i < 32; ++i) {
+    for (int i = 0; i < 64; ++i) {
         if (i >= monoCount) break;
         vec4 r = monoRects[i];
         if (p.x >= r.x && p.x < r.z && p.y >= r.y && p.y < r.w) {
             hit = i;
-            return i < barCount ? 1 : i < barCount + webCount ? 3 : i < barCount + webCount + pureCount ? 4 : 2;
+            return rectKind[i];
         }
     }
     return 0;
@@ -109,15 +111,17 @@ vec3 paperModel(vec3 c, float neutralPull, vec3 tl, float lt)
     float np = max(neutralPull, 1.0 - smoothstep(0.03, 0.08, l));
     np = min(np, clamp(mono / 0.3, 0.0, 1.0));
     vec3 grey = mix(lab, ph, np);
-    float paperC = min(1.0, 2.0 * fade);
-    vec3 col = vec3(lab.x, lab.yz * (1.0 - 0.5 * paperC));
+    // the paper look on everything alike, as on a real matte reflective screen: colours at
+    // about half their chroma, the phosphor itself soft (sage, never neon), soft ink blacks,
+    // a paper white below full
+    float paper = min(1.0, 2.0 * fade);
+    vec3 col = vec3(lab.x, lab.yz * (1.0 - 0.5 * paper));
     col = mix(col, ph, mono * mono * mono);
     vec3 o = mix(grey, col, w);
-    o.yz *= 1.0 - 0.25 * fade * (1.0 - w);
-    float pL = mix(fade, paperC, w);
-    o.x = mix(o.x, 0.22 + 0.73 * o.x, pL);
+    o.yz *= mix(1.0 - 0.45 * paper, 1.0, w);
+    o.x = mix(o.x, 0.22 + 0.73 * o.x, paper);
     if (o.z < 0.0) {
-        o.z *= 1.0 - 0.15 * pL;
+        o.z *= 1.0 - 0.15 * paper;
     }
     return max(fromOklab(o), vec3(0.0));
 }
@@ -133,15 +137,6 @@ vec4 maskAt(vec2 uv)
     s += texture(maskTex, uv + px) + texture(maskTex, uv - px)
          + texture(maskTex, uv + vec2(px.x, -px.y)) + texture(maskTex, uv + vec2(-px.x, px.y));
     return s / 16.0;
-}
-
-// the page two pixels away along dir: flat, dark and colourless
-bool pageNear(vec2 dir)
-{
-    vec3 a = tap(dir * 2.0);
-    vec3 b = tap(dir * 3.0);
-    float ca = length(vec2(a.r - a.g, 0.5 * (a.r + a.g) - a.b));
-    return luma(a) < 0.3 && ca < 0.03 && max(abs(a.r - b.r), max(abs(a.g - b.g), abs(a.b - b.b))) < 0.004;
 }
 
 void main()
@@ -168,67 +163,58 @@ void main()
     // an interface is one phosphor: its white text the same green as its grey text
     float li = min(l, lt);
     if (where == 1) {
-        c = phosphor(li, tl, lt);                     // the bar: always the phosphor
-    } else if (where >= 2) {
-        // an app: its interface in the phosphor, its content (pictures, video, artwork; on a
-        // web page every coloured element) in the colour mode
-        vec4 mk = pictures == 1 ? maskAt(texcoord0) : vec4(0.0);
-        vec3 o = texture(sampler, texcoord0).rgb;
-        float chroma = length(vec2(o.r - o.g, 0.5 * (o.r + o.g) - o.b));
-        float picture = where == 4 ? 0.0 : mk.r;      // always-phosphor apps: no pictures at all
-        if (picture > 0.0 && chroma < 0.06) {
-            // text beside or over pictures: a colourless pixel with a flat, dark, colourless
-            // background two pixels away on BOTH sides (left and right, or above and below)
-            // is a stroke of the page's text, not the picture; a picture's own edge has the
-            // page on one side only and stays picture
-            for (int axis = 0; axis < 2; ++axis) {
-                vec2 dir = axis == 0 ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
-                if (pageNear(dir) && pageNear(-dir)) {
-                    picture = 0.0;
-                    break;
-                }
-            }
+        // the bar: always the phosphor (every tray icon matches), paper-soft like the rest
+        c = paperModel(phosphor(li, tl, lt), 1.0, tl, lt);
+    } else {
+        // Every pixel is decided on its own, and every window as a whole - nothing depends on
+        // where pictures were found, so nothing can show as patches or blotches: a colour is
+        // the paper colour (in any app, page, picture or video), a grey is the phosphor.
+        // The window as a whole (winlight.frag): r how light it is, g its background
+        vec2 win = haveWinLight == 1 && hit >= 0 && where >= 2 ? texelFetch(winLight, ivec2(hit, 0), 0).rg
+                                                                : vec2(0.0, -1.0);
+        if (win.y >= 0.0 && win.y < 0.35) {
+            // a dark app: its background shifted to the see-through tone of the Control Center
+            // and the terminals, whatever grey the app paints (text and pictures shift with it)
+            float d = max(pow(win.y, 2.2) - SEE_THROUGH, 0.0);
+            c = max(c - vec3(d), vec3(0.0)) / (1.0 - d);
+            l = clamp(luma(c), 0.0, 1.0);
+            li = min(l, lt);
         }
-        if (picture > 0.0 && chroma < 0.03 && luma(o) < 0.3) {
-            // between and around pictures a dark interface shows through: a flat, dark,
-            // colourless pixel stays phosphor (a photo's bright flat parts - white clouds,
-            // a blown-out sky - stay picture)
-            vec3 d = max(max(abs(tap(vec2(2.0, 0.0)) - o), abs(tap(vec2(-2.0, 0.0)) - o)),
-                         max(abs(tap(vec2(0.0, 2.0)) - o), abs(tap(vec2(0.0, -2.0)) - o)));
-            if (max(d.r, max(d.g, d.b)) < 0.004) {
-                picture = 0.0;
-            }
-        }
-        if (where != 4) {
-            // every colour in every app and page is content in the paper colour, whatever
-            // the mask found - so no coloured picture ever ends in block-shaped edges
-            picture = max(picture, colourWeight(toOklab(max(c, vec3(0.0))), toOklab(tl)));
-        }
-        // e-paper: a light background (a white page, a light app) turns into the dark screen,
-        // its dark text into phosphor - like the file manager and everything else
-        // (not in browsers: Dark Reader darkens the page itself; never inside a picture)
-        // only in an app that is light on the whole (a white document, a light theme): a
-        // white card in a dark app (Discord's QR code) stays light, so a phone can scan it
-        float wl = haveWinLight == 1 && hit >= 0 ? texelFetch(winLight, ivec2(hit, 0), 0).r : 1.0;
-        float light = where == 2 ? smoothstep(0.55, 0.75, mk.g) * smoothstep(0.45, 0.6, wl) * (1.0 - picture) : 0.0;
+        float w = where == 4 ? 0.0 : colourWeight(toOklab(max(c, vec3(0.0))), toOklab(tl));
+        // e-paper: an app that is light on the whole (a white document, a light theme) turns
+        // into the dark screen, its dark text phosphor; a white card in a dark app stays light
+        // (Discord's QR code stays scannable); never in browsers (Dark Reader darkens pages)
+        float light = where == 2 && win.y >= 0.0 ? smoothstep(0.5, 0.65, win.x) : 0.0;
         float lu = mix(li, min(pow(1.0 - pow(l, 1.0 / 2.2), 2.2), lt), light);
-        // the interface in the phosphor, its pictures as they are - then both through the
-        // same colour mode, as the Control Center itself is drawn: every app's background is
-        // the Control Center's (its tint and, with see-through windows, the frosted desktop
-        // behind), whatever grey the app paints, and a picture's greys look the same whether
-        // the mask found them or not
-        c = paperModel(mix(phosphor(lu, tl, lt), c, picture), mix(1.0, mono, picture), tl, lt);
+        if (where == 5) {
+            // games, and players and viewers that say they show a photo or a video: the whole
+            // window is a picture - its whites and greys paper-soft, a tint of the phosphor
+            c = paperModel(c, mono, tl, lt);
+        } else {
+            c = paperModel(mix(phosphor(lu, tl, lt), c, w), 1.0, tl, lt);
+        }
         if (debugMask == 1) {
+            vec4 mk = pictures == 1 ? maskAt(texcoord0) : vec4(0.0);
             c = mix(c, vec3(mk.r, 0.0, mk.b), 0.6);
         } else if (debugMask == 2) {
-            c = vec3(picture, clamp(l * 10.0, 0.0, 1.0), light);    // after the per-pixel rules
-        } else if (debugMask == 3) {
-            c = vec3(mk.g);       // the mask's lightness, as the mask sees the screen
+            c = vec3(w, clamp(l * 10.0, 0.0, 1.0), light);      // colour, lightness, e-paper
         } else if (debugMask == 4) {
-            c = vec3(wl, light, 0.0);   // how light the window is on the whole; e-paper
+            c = vec3(win.x, clamp(win.y * 2.0, 0.0, 1.0), light);  // the window: light, background
         }
-    } else {
-        c = paperModel(c, mono, tl, lt);              // AIWS's windows, terminals, games, fullscreen
+    }
+    if (debugMask == 6) {
+        // which window rect (for tuning): red = (index + 1) / 64 exactly, green = how light the
+        // window measured, blue = its background (winlight r, g), no tube on top
+        vec2 wl = haveWinLight == 1 && hit >= 0 ? texelFetch(winLight, ivec2(hit, 0), 0).rg : vec2(0.0);
+        fragColor = vec4(float(hit + 1) / 64.0, wl.r, wl.g, 1.0);
+        return;
+    }
+    if (debugMask == 5) {
+        // which kind of window each pixel is: grey elsewhere, green bar, blue app, cyan browser,
+        // red always-phosphor app, yellow picture window; brightness: how much paper (fade)
+        vec3 k = where == 1 ? vec3(0.0, 1.0, 0.0) : where == 2 ? vec3(0.0, 0.0, 1.0) : where == 3 ? vec3(0.0, 1.0, 1.0)
+               : where == 4 ? vec3(1.0, 0.0, 0.0) : where == 5 ? vec3(1.0, 1.0, 0.0) : vec3(0.5);
+        c = k * (0.25 + 0.75 * clamp(fade, 0.0, 1.0));
     }
     c += tl * lift * (1.0 - l);
     float sl = 0.5 + 0.5 * cos(6.2831853 * gl_FragCoord.y / max(1.0, scanPeriod));

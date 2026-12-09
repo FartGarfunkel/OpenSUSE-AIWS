@@ -1,0 +1,12 @@
+<!DOCTYPE RCC><RCC version="1.0">
+<!-- configured by CMake: the prefix is the plugin's own name, so test builds loaded into one
+     KWin (aiws_retro_devN) never read one another's shaders (Qt keeps every loaded plugin's
+     resources, and the first one registered under a path wins) -->
+<qresource prefix="/effects/@AIWS_RETRO_PLUGIN@/">
+  <file alias="shaders/retro.frag">@CMAKE_CURRENT_SOURCE_DIR@/shaders/retro.frag</file>
+  <file alias="shaders/mask.frag">@CMAKE_CURRENT_SOURCE_DIR@/shaders/mask.frag</file>
+  <file alias="shaders/morph.frag">@CMAKE_CURRENT_SOURCE_DIR@/shaders/morph.frag</file>
+  <file alias="shaders/hold.frag">@CMAKE_CURRENT_SOURCE_DIR@/shaders/hold.frag</file>
+  <file alias="shaders/winlight.frag">@CMAKE_CURRENT_SOURCE_DIR@/shaders/winlight.frag</file>
+</qresource>
+</RCC>

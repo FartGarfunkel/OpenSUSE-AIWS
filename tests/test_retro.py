@@ -524,7 +524,7 @@ class Customise(unittest.TestCase):
         for c in ("firefox*", "app.zen_browser.zen", "vivaldi*", "chrome-*"):
             self.assertIn(c, web)
         frag = (ROOT / "packaging" / "kwin-aiws-retro" / "shaders" / "retro.frag").read_text()
-        self.assertIn("webCount", frag)
+        self.assertIn("3: a browser", frag)                # browsers are a kind of window of their own
         self.assertIn("e-paper", frag)                      # light backgrounds turn dark
 
     def test_browser_policies(self):
@@ -552,15 +552,22 @@ class Customise(unittest.TestCase):
         src = (ROOT / "src" / "aiws" / "retro.py").read_text()
         self.assertIn('verb = "loadEffect" if effect_installed() else "unloadEffect"', src)
         frag = (ROOT / "packaging" / "kwin-aiws-retro" / "shaders" / "retro.frag").read_text()
-        self.assertIn("monoRects[32]", frag)
-        qrc = (ROOT / "packaging" / "kwin-aiws-retro" / "retro.qrc").read_text()
+        self.assertIn("monoRects[64]", frag)
+        qrc = (ROOT / "packaging" / "kwin-aiws-retro" / "retro.qrc.in").read_text()
         for sh in ("retro.frag", "mask.frag", "morph.frag", "hold.frag"):   # the picture mask ships too
             self.assertIn(f"shaders/{sh}", qrc)
             self.assertTrue((ROOT / "packaging" / "kwin-aiws-retro" / "shaders" / sh).is_file())
         self.assertIn("maskTex", frag)
         cpp = (ROOT / "packaging" / "kwin-aiws-retro" / "retro.cpp").read_text()
-        self.assertIn("add(apps, 32)", cpp)              # never more than the shader holds
-        self.assertIn("rects.size() >= limit", cpp)
+        # one rect per window, topmost first, never more than the shader holds (earlier builds
+        # cut windows into a region's pieces and dropped some: parts of windows drawn wrong)
+        self.assertIn("rects.size() >= MaxRects", cpp)
+        self.assertIn("order.crbegin()", cpp)
+        self.assertIn("static constexpr int MaxRects = 64;", (ROOT / "packaging" / "kwin-aiws-retro" / "retro.h").read_text())
+        self.assertIn("return rectKind[i];", frag)
+        # every build reads its own shaders (Qt keeps every loaded plugin's resources)
+        self.assertIn('prefix="/effects/@AIWS_RETRO_PLUGIN@/"', qrc)
+        self.assertIn("QStringLiteral(AIWS_RETRO_SHADERS)", cpp)
 
     def test_pictures_whole_and_glass(self):
         k = ROOT / "packaging" / "kwin-aiws-retro"
@@ -570,12 +577,11 @@ class Customise(unittest.TestCase):
         hold = (k / "shaders" / "hold.frag").read_text()
         cpp = (k / "retro.cpp").read_text()
         self.assertIn("offTint", mask)                   # phosphor text is never a picture
-        self.assertIn("webRects[16]", mask)              # in browsers only a dark page stops a picture
+        self.assertIn("webRects[32]", mask)              # in browsers only a dark page stops a picture
         self.assertIn("grow == 3", morph)                # a picture fills its rectangle up to the page
         self.assertIn("now.b", hold)                     # the page survives the time hold
         self.assertIn("{m_fillReach, 3}", cpp)
-        self.assertIn("maskWeb.size() >= 16", cpp)       # never more than mask.frag holds
-        self.assertIn("pageNear(dir) && pageNear(-dir)", frag)   # a picture's edge stays picture
+        self.assertIn("maskWeb.size() < 32", cpp)        # never more than mask.frag holds
         spec = (ROOT / "packaging" / "kwin6-effect-aiws-retro.spec").read_text()
         cmake = (k / "CMakeLists.txt").read_text()
         ver = re.search(r"^Version:\s*(\S+)", spec, re.M).group(1)
@@ -593,26 +599,32 @@ class Customise(unittest.TestCase):
             self.assertIn(fn, frag)
         self.assertIn("smoothstep(0.025, 0.06, length(lab.yz))", frag)     # perceptual chroma
         self.assertIn("smoothstep(0.2618, 0.6109", frag)                   # the phosphor's hue is the phosphor
-        self.assertIn("1.0 - 0.5 * paperC", frag)                          # paper chroma
+        self.assertIn("1.0 - 0.5 * paper", frag)                           # paper chroma
         self.assertIn("0.22 + 0.73 * o.x", frag)                           # ink to paper lightness
-        self.assertIn("c = paperModel(mix(phosphor(lu, tl, lt), c, picture), mix(1.0, mono, picture), tl, lt);", frag)
-        self.assertIn("vec4 mk = pictures == 1 ? maskAt(texcoord0)", frag)  # the mask smoothed: no block edges
+        # every pixel on its own (colours paper, greys phosphor), every window as a whole: no
+        # colour depends on the picture finder, so nothing can show as patches
+        self.assertIn("c = paperModel(mix(phosphor(lu, tl, lt), c, w), 1.0, tl, lt);", frag)
+        self.assertIn("c = paperModel(c, mono, tl, lt);", frag)                # picture windows
+        self.assertIn("o.yz *= mix(1.0 - 0.45 * paper, 1.0, w);", frag)       # the phosphor soft too
+        self.assertIn("float d = max(pow(win.y, 2.2) - SEE_THROUGH, 0.0);", frag)  # backgrounds see-through
         for gone in ("colourMode(", "realColour(", "float keep"):
             self.assertNotIn(gone, frag)
-        self.assertIn("where == 4 ? 0.0 : mk.r", frag)           # the store: never pictures
-        self.assertIn("if (where != 4)", frag)
-        self.assertIn('setUniform("pureCount", pureCount)', cpp)
-        self.assertIn("add(pure, barCount + webCount + 6)", cpp)
+        self.assertIn("float w = where == 4 ? 0.0 : colourWeight(", frag)   # the store: all phosphor
+        self.assertIn("c = paperModel(phosphor(li, tl, lt), 1.0, tl, lt);", frag)   # the taskbar paper-soft too
+        self.assertIn("kind = matches(m_webClasses, cls) ? KindWeb : KindPure;", cpp)
         self.assertIn("contentType() != ContentType::None", cpp)            # players, viewers, games say so
 
     def test_epaper_only_in_light_apps(self):
         k = ROOT / "packaging" / "kwin-aiws-retro"
         frag = (k / "shaders" / "retro.frag").read_text()
         cpp = (k / "retro.cpp").read_text()
-        self.assertIn("shaders/winlight.frag", (k / "retro.qrc").read_text())
-        self.assertIn("rects[32]", (k / "shaders" / "winlight.frag").read_text())
+        self.assertIn("shaders/winlight.frag", (k / "retro.qrc.in").read_text())
+        self.assertIn("rects[64]", (k / "shaders" / "winlight.frag").read_text())
         self.assertIn("texelFetch(winLight, ivec2(hit, 0), 0)", frag)   # a QR code in a dark app stays light
-        self.assertIn("smoothstep(0.45, 0.6, wl)", frag)
+        self.assertIn("smoothstep(0.5, 0.65, win.x)", frag)
+        wl = (k / "shaders" / "winlight.frag").read_text()
+        self.assertIn("for (int k = 1; k < 8; ++k)", wl)       # a dark theme's background, not a video's tones
+        self.assertIn("bg = s / max(n, 1.0);", wl)              # the samples' mean, not a bin's centre
         self.assertIn("buildWindowLight(off, maskAll)", cpp)
 
     def test_opencode_retro_theme(self):
@@ -656,6 +668,10 @@ class Customise(unittest.TestCase):
         for f in ("aiws.fish", "aiws.bash"):
             sh = (ROOT / "data" / "shell" / f).read_text()
             self.assertIn(".opencode/bin", sh)          # shells opened before an agent install find it
+        self.assertIn("ScrollBarPosition=2", theme_src)          # Konsole as clean as kitty
+        self.assertIn('"SplitViewVisibility", "AlwaysHideSplitHeader"', theme_src)
+        self.assertIn('"Toolbar mainToolBar"], "Hidden", "true"', theme_src)
+        self.assertIn('Bind(("Meta+Return", "Ctrl+Alt+T"), "Terminal (kitty)"', (ROOT / "src" / "aiws" / "keys.py").read_text())
         doc = (ROOT / "data" / "applications" / "aiws-doctor.desktop").read_text()
         self.assertIn("less -R", doc)                   # the report stays open
 

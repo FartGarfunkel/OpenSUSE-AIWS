@@ -291,9 +291,19 @@ def apply_kde(p: dict, wp: Path | None) -> list[str]:
         f"[Appearance]\nColorScheme=AIWSGeeko\nFont={t['font']},{t['font_size']},-1,5,400,0,0,0,0,0,0,0,0,0,0,1\n"
         "UseFontLineChararacters=true\n\n[General]\n"
         f"Command={shell}\nName=AIWS\nParent=FALLBACK/\nTerminalMargin=8\n\n"
-        "[Scrolling]\nHistoryMode=2\n\n[Interaction]\nAutoCopySelectedText=true\n")
+        "[Scrolling]\nHistoryMode=2\nScrollBarPosition=2\n\n[Interaction]\nAutoCopySelectedText=true\n")
     if w:
         subprocess.call([w, "--file", "konsolerc", "--group", "Desktop Entry", "--key", "DefaultProfile", "AIWS.profile"])
+        # as clean as kitty and the desk: no toolbars, menu bar or split headers (the panes'
+        # keys: aiws keys list); the scroll bar is hidden in the profile above
+        for groups, key, value in ((["MainWindow", "Toolbar mainToolBar"], "Hidden", "true"),
+                                   (["MainWindow", "Toolbar sessionToolbar"], "Hidden", "true"),
+                                   (["KonsoleWindow"], "ShowMenuBarByDefault", "false"),
+                                   (["SplitView"], "SplitViewVisibility", "AlwaysHideSplitHeader")):
+            args = [w, "--file", "konsolerc"]
+            for g in groups:
+                args += ["--group", g]
+            subprocess.call(args + ["--key", key, value])
     done.append("Konsole")
     from . import glass
     if glass.plasma_enabled():   # the scheme above is solid: keep the glass look

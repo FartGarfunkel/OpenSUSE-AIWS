@@ -58,53 +58,61 @@ def phosphor(l, tl, lt):
     return np.minimum(p, 1) + np.minimum(over, 1)[..., None] * 0.35 * (1 - tl)
 
 
-def model(lin, neutral_pull, mono=0.4, fade=0.42, tint=TINT):
-    """lin: HxWx3 linear sRGB. neutral_pull: HxW (1 interface/background, mono in pictures)."""
+SEE_THROUGH = 0.0035     # retro.frag: the background of AIWS's own windows (linear)
+
+
+def colour_weight(lab, tlab):
+    """retro.frag colourWeight: perceptual chroma, not the phosphor's own hue."""
+    C = np.hypot(lab[..., 1], lab[..., 2])
+    w = smoothstep(0.025, 0.06, C)
+    if np.hypot(tlab[1], tlab[2]) > 0.05:
+        d = np.abs(np.angle(np.exp(1j * (np.arctan2(lab[..., 2], lab[..., 1]) - np.arctan2(tlab[2], tlab[1])))))
+        w = w * smoothstep(0.2618, 0.6109, d)
+    return w
+
+
+def paper_model(x, neutral_pull, mono, fade, tl, lt):
+    """retro.frag paperModel, line for line."""
+    l = np.clip(luma(x), 0, 1)
+    lab = oklab(x)
+    tlab = oklab(tl)
+    w = colour_weight(lab, tlab)
+    ph = oklab(phosphor(l, tl, lt))
+    np_ = np.minimum(np.maximum(neutral_pull, 1 - smoothstep(0.03, 0.08, l)), min(1.0, mono / 0.3))
+    grey = lab + (ph - lab) * np.asarray(np_)[..., None]
+    paper = min(1.0, 2.0 * fade)
+    col = lab.copy()
+    col[..., 1:] *= 1 - 0.5 * paper
+    col = col + (ph - col) * mono ** 3
+    o = grey + (col - grey) * w[..., None]
+    o[..., 1:] *= (1 - 0.45 * paper * (1 - w))[..., None]
+    o[..., 0] = o[..., 0] + ((0.22 + 0.73 * o[..., 0]) - o[..., 0]) * paper
+    o[..., 2] = np.where(o[..., 2] < 0, o[..., 2] * (1 - 0.15 * paper), o[..., 2])
+    return np.maximum(lin_from_oklab(o), 0)
+
+
+def model(lin, picture_window=False, background=None, mono=0.4, fade=0.42, tint=TINT):
+    """What the CRT draws for one window (retro.frag main): background - the window's
+    background level (sRGB block lightness, winlight.frag g), shifted to the see-through tone;
+    picture_window - a game / a player or viewer that declares its content."""
     tl = s2l(tint)
     lt = max(luma(tl), 0.05)
-    l = np.clip(luma(lin), 0, 1)
-    lab = oklab(lin)
-    L, a, b = lab[..., 0], lab[..., 1], lab[..., 2]
-    C = np.hypot(a, b)
-    h = np.arctan2(b, a)
-    tlab = oklab(tl)
-    th = np.arctan2(tlab[2], tlab[1])
-    d = np.abs(np.angle(np.exp(1j * (h - th))))
-    # a colour: perceptual chroma, and not the phosphor's own hue (its text is the phosphor)
-    w = smoothstep(0.025, 0.06, C) * smoothstep(np.radians(15), np.radians(35), d)
-    ph = oklab(phosphor(l, tl, lt))
-    # greys -> the phosphor (all of it on an interface / background, a tint in a picture)
-    np_ = np.maximum(neutral_pull, 1 - smoothstep(0.03, 0.08, l))
-    np_ = np.minimum(np_, min(1.0, mono / 0.3))
-    grey = lab + (ph - lab) * np_[..., None]
-    # colours: keep the hue, chroma like paper; a touch of the phosphor (all of it at mono 1)
-    paper_c = min(1.0, 2.0 * fade)
-    k = 1 - 0.5 * paper_c                      # ~0.58 at the default: NXTPAPER-soft, e-paper-like
-    col = lab.copy()
-    col[..., 1:] *= k
-    col = col + (ph - col) * (mono ** 3)
-    out = grey + (col - grey) * w[..., None]
-    # neutrals/phosphor: a little matte softening of the phosphor's chroma
-    out[..., 1:] *= (1 - 0.25 * fade * (1 - w))[..., None]
-    # paper lightness: soft ink blacks, paper white below full (reflective, never glaring)
-    Lb, Lw = 0.22, 0.95
-    pL = fade * (1 - w) + paper_c * w
-    out[..., 0] = out[..., 0] + ((Lb + (Lw - Lb) * out[..., 0]) - out[..., 0]) * pL
-    # NXTPAPER: less deep blue, no yellow cast (trim only the blue side of b)
-    bb = out[..., 2]
-    out[..., 2] = np.where(bb < 0, bb * (1 - 0.15 * pL), bb)
-    return np.clip(lin_from_oklab(out), 0, 1)
+    c = lin.copy()
+    if background is not None and background < 0.35:
+        d = max(background ** 2.2 - SEE_THROUGH, 0.0)
+        c = np.maximum(c - d, 0) / (1 - d)
+    if picture_window:
+        return np.clip(paper_model(c, mono, mono, fade, tl, lt), 0, 1)
+    l = np.clip(luma(c), 0, 1)
+    li = np.minimum(l, lt)
+    w = colour_weight(oklab(c), oklab(tl))[..., None]
+    x = phosphor(li, tl, lt) * (1 - w) + c * w
+    return np.clip(paper_model(x, 1.0, mono, fade, tl, lt), 0, 1)
 
 
-def run(src, dst, rects=(), everything_picture=False, mono=0.4, fade=0.42):
+def run(src, dst, picture_window=False, background=None, mono=0.4, fade=0.42):
     im = np.asarray(Image.open(src).convert("RGB")).astype(np.float64) / 255.0
-    lin = s2l(im)
-    npull = np.ones(lin.shape[:2])
-    if everything_picture:
-        npull[:] = mono
-    for x0, y0, x1, y1 in rects:
-        npull[y0:y1, x0:x1] = mono
-    out = l2s(model(lin, npull, mono, fade))
+    out = l2s(model(s2l(im), picture_window, background, mono, fade))
     Image.fromarray((out * 255 + 0.5).astype(np.uint8)).save(dst)
 
 

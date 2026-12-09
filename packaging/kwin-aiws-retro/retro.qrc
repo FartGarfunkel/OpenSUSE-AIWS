@@ -1,9 +1,0 @@
-<!DOCTYPE RCC><RCC version="1.0">
-<qresource prefix="/effects/aiws_retro/">
-  <file>shaders/retro.frag</file>
-  <file>shaders/mask.frag</file>
-  <file>shaders/morph.frag</file>
-  <file>shaders/hold.frag</file>
-  <file>shaders/winlight.frag</file>
-</qresource>
-</RCC>

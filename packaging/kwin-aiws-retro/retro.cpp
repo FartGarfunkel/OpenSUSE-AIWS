@@ -54,7 +54,7 @@ std::unique_ptr<GLShader> RetroEffect::loadShader(const QString &name) const
         }
     }
     return ShaderManager::instance()->generateShaderFromFile(ShaderTrait::MapTexture, QString(),
-                                                             QStringLiteral(":/effects/aiws_retro/shaders/") + name);
+                                                             QStringLiteral(AIWS_RETRO_SHADERS) + name);
 }
 
 void RetroEffect::dropShaders()
@@ -78,8 +78,8 @@ bool RetroEffect::buildWindowLight(Offscreen *off, const QList<QVector4D> &rects
     if (!m_winShader || !off->mask[0]) {
         return false;
     }
-    const QSize size(32, 1);
-    if (!off->win) {
+    const QSize size(MaxRects, 1);
+    if (!off->win || off->win->size() != size) {
         off->win = GLTexture::allocate(GL_RGBA8, size);
         if (!off->win) {
             return false;
@@ -94,9 +94,9 @@ bool RetroEffect::buildWindowLight(Offscreen *off, const QList<QVector4D> &rects
     ShaderManager::instance()->pushShader(m_winShader.get());
     m_winShader->setUniform(GLShader::Mat4Uniform::ModelViewProjectionMatrix, projection);
     m_winShader->setUniform("sceneSize", QVector2D(off->texture->width(), off->texture->height()));
-    m_winShader->setUniform("count", int(std::min<qsizetype>(rects.size(), 32)));
+    m_winShader->setUniform("count", int(std::min<qsizetype>(rects.size(), MaxRects)));
     m_winShader->setUniform("flipY", m_maskFlipY ? 1 : 0);
-    for (int i = 0; i < rects.size() && i < 32; ++i) {
+    for (int i = 0; i < rects.size() && i < MaxRects; ++i) {
         m_winShader->setUniform(QStringLiteral("rects[%1]").arg(i).toLatin1().constData(), rects[i]);
     }
     off->mask[0]->render(QSizeF(size));
@@ -155,8 +155,8 @@ bool RetroEffect::buildPictureMask(Offscreen *off, const QList<QVector4D> &webRe
         const QVector2D ch(m_tint.redF() - m_tint.greenF(), 0.5 * (m_tint.redF() + m_tint.greenF()) - m_tint.blueF());
         m_maskShader->setUniform("tintDir", ch.length() > 0.05f ? ch.normalized() : QVector2D());
     }
-    m_maskShader->setUniform("webCount", int(std::min<qsizetype>(webRects.size(), 16)));
-    for (int i = 0; i < webRects.size() && i < 16; ++i) {
+    m_maskShader->setUniform("webCount", int(std::min<qsizetype>(webRects.size(), 32)));
+    for (int i = 0; i < webRects.size() && i < 32; ++i) {
         m_maskShader->setUniform(QStringLiteral("webRects[%1]").arg(i).toLatin1().constData(), webRects[i]);
     }
     m_maskShader->setUniform("flipY", m_maskFlipY ? 1 : 0);
@@ -266,6 +266,12 @@ void RetroEffect::readConfig()
         }
     }
     m_phosphorApps = RetroConfig::phosphorApps();
+    m_pictureClasses.clear();
+    for (const QString &c : RetroConfig::pictureClasses()) {
+        if (!c.trimmed().isEmpty()) {
+            m_pictureClasses.append(c.trimmed().toLower());
+        }
+    }
     m_webClasses.clear();
     for (const QString &c : RetroConfig::webClasses()) {
         if (!c.trimmed().isEmpty()) {
@@ -374,23 +380,37 @@ bool RetroEffect::paintScreen(const RenderTarget &renderTarget, const RenderView
     // ... and onto the screen through the phosphor
     const auto scale = viewport.scale();
 
-    // pure phosphor: the bar (panels, below their colour stripe) and the apps (every app, or
-    // those in MonoClasses) - in an app, its pictures keep the colour mode's colours (the
-    // picture mask). Anything above them keeps the screen's colours. Worked out in logical
-    // coordinates, then mapped like KWin's own blits (the output's rotation and flips).
-    QList<QVector4D> rects;
-    QList<QVector4D> maskWeb;     // the browsers again, in the tube's texture (the picture mask)
-    QList<QVector4D> maskAll;     // every rect again, in the tube's texture (how light each window is)
-    int barCount = 0;
-    int webCount = 0;
-    int pureCount = 0;
+    // What each window is, one rect per window in stacking order, the topmost first: the
+    // shader takes the first rect a pixel is in, which is the window seen there. (Earlier
+    // builds cut the windows into a region's pieces with fixed limits; with many overlapping
+    // windows pieces were dropped and parts of a window drawn as something else.) Worked out
+    // in logical coordinates, then mapped like KWin's own blits (rotation and flips).
+    QList<QVector4D> rects;       // in the render target
+    QList<int> kinds;             // KindOther, KindBar, KindApp, KindWeb, KindPure, KindPicture
+    QList<QVector4D> maskAll;     // the same rects in the tube's texture (how light each window is)
+    QList<QVector4D> maskWeb;     // the browsers' rects in the tube's texture (the picture mask)
+    int apps = 0;
     if (m_panelMono || m_phosphorApps || !m_monoClasses.isEmpty()) {
         const RectF screenRect = viewport.renderRect();
-        Region bar;
-        Region apps;
-        Region web;
-        Region pure;      // always-phosphor apps (MonoClasses): no pictures in them at all
-        for (EffectWindow *w : effects->stackingOrder()) {
+        auto push = [&](const RectF &r, int kind) {
+            if (rects.size() >= MaxRects || r.isEmpty()) {
+                return;
+            }
+            const RectF d = viewport.mapToRenderTarget(r);
+            rects.append(QVector4D(d.left(), d.top(), d.left() + d.width(), d.top() + d.height()));
+            kinds.append(kind);
+            const RectF m = offViewport.mapToRenderTarget(r);
+            maskAll.append(QVector4D(m.left(), m.top(), m.left() + m.width(), m.top() + m.height()));
+            if (kind == KindWeb && maskWeb.size() < 32) {
+                maskWeb.append(maskAll.last());
+            }
+            if (kind >= KindApp) {
+                ++apps;
+            }
+        };
+        const QList<EffectWindow *> order = effects->stackingOrder();
+        for (auto it = order.crbegin(); it != order.crend(); ++it) {
+            EffectWindow *w = *it;
             if (!w->isVisible() || w->isMinimized() || !w->isOnCurrentDesktop() || w->isDesktop()) {
                 continue;
             }
@@ -398,65 +418,30 @@ bool RetroEffect::paintScreen(const RenderTarget &renderTarget, const RenderView
             if (g.isEmpty()) {
                 continue;
             }
-            const bool dock = m_panelMono && w->isDock();
-            bool app = false;
-            bool always = false;
-            bool browser = false;
-            if (!dock) {
-                const QString cls = w->windowClass();
-                if (isMonoApp(cls)) {
-                    app = true;
-                    always = true;                       // always phosphor, whatever else
-                } else if (m_phosphorApps && !w->isFullScreen() && !matches(m_colorClasses, cls) && !declaresContent(w)
-                           && (w->isNormalWindow() || w->isDialog() || w->isUtility() || w->isMenu()
-                               || w->isDropdownMenu() || w->isPopupMenu() || w->isTooltip() || w->isComboBox())) {
-                    app = true;                       // any app: it matches the desktop
-                }
-                browser = app && matches(m_webClasses, cls);
-            }
-            const Rect whole = g.toAlignedRect();
-            bar = bar.subtracted(whole);
-            apps = apps.subtracted(whole);
-            web = web.subtracted(whole);
-            pure = pure.subtracted(whole);
-            if (dock) {
+            if (m_panelMono && w->isDock()) {
+                // the bar below its colour stripe; the stripe keeps its colours
+                RectF stripe = g;
+                stripe.setBottom(std::min(g.bottom(), g.top() + m_panelInset));
+                push(stripe, KindOther);
                 g.setTop(std::min(g.bottom(), g.top() + m_panelInset));
-                bar = bar.united(g.toAlignedRect());
-            } else if (always && !browser) {
-                pure = pure.united(whole);
-            } else if (browser) {
-                web = web.united(whole);
-            } else if (app) {
-                apps = apps.united(whole);
+                push(g, KindBar);
+                continue;
             }
-        }
-        auto add = [&](const Region &region, int limit) {
-            for (const Rect &r : region.rects()) {
-                if (rects.size() >= limit) {
-                    break;
-                }
-                const RectF d = viewport.mapToRenderTarget(RectF(r.x(), r.y(), r.width(), r.height()));
-                rects.append(QVector4D(d.left(), d.top(), d.left() + d.width(), d.top() + d.height()));
-                const RectF m = offViewport.mapToRenderTarget(RectF(r.x(), r.y(), r.width(), r.height()));
-                maskAll.append(QVector4D(m.left(), m.top(), m.left() + m.width(), m.top() + m.height()));
+            const QString cls = w->windowClass();
+            int kind = KindOther;                     // AIWS's windows, terminals, fullscreen...
+            if (isMonoApp(cls)) {
+                kind = matches(m_webClasses, cls) ? KindWeb : KindPure;   // always phosphor
+            } else if (m_phosphorApps && !w->isFullScreen() && !matches(m_colorClasses, cls) && !declaresContent(w)
+                       && (w->isNormalWindow() || w->isDialog() || w->isUtility() || w->isMenu()
+                           || w->isDropdownMenu() || w->isPopupMenu() || w->isTooltip() || w->isComboBox())) {
+                kind = matches(m_webClasses, cls) ? KindWeb : KindApp;    // any app: it matches the desktop
+            } else if (declaresContent(w) || matches(m_pictureClasses, cls)) {
+                kind = KindPicture;                   // games, players and viewers that say so
             }
-        };
-        add(bar, 4);
-        barCount = rects.size();
-        add(web, barCount + 14);
-        webCount = rects.size() - barCount;
-        add(pure, barCount + webCount + 6);
-        pureCount = rects.size() - barCount - webCount;
-        add(apps, 32);
-        for (const Rect &r : web.rects()) {
-            if (maskWeb.size() >= 16) {
-                break;
-            }
-            const RectF d = offViewport.mapToRenderTarget(RectF(r.x(), r.y(), r.width(), r.height()));
-            maskWeb.append(QVector4D(d.left(), d.top(), d.left() + d.width(), d.top() + d.height()));
+            push(g, kind);
         }
     }
-    const bool pictures = rects.size() > barCount && buildPictureMask(off, maskWeb);
+    const bool pictures = apps > 0 && buildPictureMask(off, maskWeb);
     const bool winLight = pictures && buildWindowLight(off, maskAll);
 
     ShaderManager::instance()->pushShader(m_shader.get());
@@ -468,9 +453,6 @@ bool RetroEffect::paintScreen(const RenderTarget &renderTarget, const RenderView
     m_shader->setUniform("mono", m_mono);
     m_shader->setUniform("fade", m_fade);
     m_shader->setUniform("monoCount", int(rects.size()));
-    m_shader->setUniform("barCount", barCount);
-    m_shader->setUniform("webCount", webCount);
-    m_shader->setUniform("pureCount", pureCount);
     m_shader->setUniform("pictures", pictures ? 1 : 0);
     m_shader->setUniform("debugMask", m_debugMask);
     m_shader->setUniform("maskTex", 1);
@@ -488,6 +470,7 @@ bool RetroEffect::paintScreen(const RenderTarget &renderTarget, const RenderView
     }
     for (int i = 0; i < rects.size(); ++i) {
         m_shader->setUniform(QStringLiteral("monoRects[%1]").arg(i).toLatin1().constData(), rects[i]);
+        m_shader->setUniform(QStringLiteral("rectKind[%1]").arg(i).toLatin1().constData(), kinds[i]);
     }
     m_shader->setUniform("targetHeight", float(renderTarget.size().height()));
     m_shader->setUniform("scanlines", m_scanlines);
