@@ -15,12 +15,38 @@ uniform vec2 tintDir;       // the phosphor's hue in the chroma plane (unit; 0 f
 uniform vec4 webRects[32];  // browsers' windows (device px, top-left origin: x0 y0 x1 y1)
 uniform int webCount;
 uniform int flipY;          // 1: device y counts down from the top of the texture
+uniform vec3 tintLin;       // the phosphor, linear (its own hue is no colour: see retro.frag colourWeight)
 out vec4 fragColor;
 
 vec2 chroma(vec3 c) { return vec2(c.r - c.g, 0.5 * (c.r + c.g) - c.b); }
 
 // colour apart from the phosphor's own hue (a phosphor interface at any brightness has none)
 vec2 offTint(vec2 ch) { return ch - max(dot(ch, tintDir), 0.0) * tintDir; }
+
+// Oklab chroma, apart from the phosphor's own hue (retro.frag colourWeight)
+float oklabColour(vec3 lin, vec3 tlab)
+{
+    vec3 lms = pow(max(vec3(dot(lin, vec3(0.4122214708, 0.5363325363, 0.0514459929)),
+                            dot(lin, vec3(0.2119034982, 0.6806995451, 0.1073969566)),
+                            dot(lin, vec3(0.0883024619, 0.2817188376, 0.6299787005))), vec3(0.0)), vec3(1.0 / 3.0));
+    vec2 ab = vec2(dot(lms, vec3(1.9779984951, -2.4285922050, 0.4505937099)),
+                   dot(lms, vec3(0.0259040371, 0.7827717662, -0.8086757660)));
+    float away = 1.0;
+    if (length(tlab.yz) > 0.05) {
+        float d = abs(atan(ab.y, ab.x) - atan(tlab.z, tlab.y));
+        away = smoothstep(0.2618, 0.6109, min(d, 6.2831853 - d));
+    }
+    return length(ab) * away;
+}
+
+vec3 tintOklab(vec3 lin)
+{
+    vec3 lms = pow(max(vec3(dot(lin, vec3(0.4122214708, 0.5363325363, 0.0514459929)),
+                            dot(lin, vec3(0.2119034982, 0.6806995451, 0.1073969566)),
+                            dot(lin, vec3(0.0883024619, 0.2817188376, 0.6299787005))), vec3(0.0)), vec3(1.0 / 3.0));
+    return vec3(0.0, dot(lms, vec3(1.9779984951, -2.4285922050, 0.4505937099)),
+                dot(lms, vec3(0.0259040371, 0.7827717662, -0.8086757660)));
+}
 
 bool inBrowser(vec2 p)
 {
@@ -42,10 +68,13 @@ void main()
     vec3 s2 = vec3(0.0);
     float sat = 0.0;
     float page = 0.0;
+    float colourful = 0.0;      // a: how colourful the block is (Oklab chroma, not the phosphor's hue)
+    vec3 tlab = tintOklab(tintLin);
     for (int j = 0; j < 4; ++j) {
         for (int i = 0; i < 4; ++i) {
             vec2 p = (cell + (vec2(float(i), float(j)) + 0.5) / 4.0) * block;
             vec3 c = texture(sampler, p / sceneSize).rgb;
+            colourful += oklabColour(pow(max(c, vec3(0.0)), vec3(2.2)), tlab);
             vec2 ch = offTint(chroma(c));
             float y = dot(c, vec3(0.299, 0.587, 0.114));
             vec3 v = vec3(y, ch);
@@ -79,5 +108,5 @@ void main()
     picture = max(picture, smoothGrey);
     // mostly page (a blurred desktop behind a see-through window, a gap): never a start
     picture *= 1.0 - smoothstep(0.35, 0.5, page);
-    fragColor = vec4(picture, s.x, page, 1.0);
+    fragColor = vec4(picture, s.x, page, clamp(colourful / 16.0 * 4.0, 0.0, 1.0));   // a stored x4
 }

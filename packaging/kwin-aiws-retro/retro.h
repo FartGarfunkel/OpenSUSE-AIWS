@@ -96,6 +96,9 @@ private:
     int m_debugMask = 0;
     bool m_maskFlipY = true;
     int m_fillReach = 64;         // blocks a picture fills along a row or column per pass
+    float m_brightness = 1.0f;    // the picture controls (Control Center): brightness,
+    float m_contrast = 0.0f;      //   contrast (soft paper blacks .. deep blacks),
+    float m_gamma = 1.0f;         //   gamma
     int m_fullFrames = 3;         // paint whole screens into fresh textures first
     std::map<KWin::LogicalOutput *, Offscreen> m_offscreen;
     std::unique_ptr<KWin::GLShader> m_shader;

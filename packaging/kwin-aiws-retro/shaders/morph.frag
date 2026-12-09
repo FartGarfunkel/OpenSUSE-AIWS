@@ -42,7 +42,7 @@ void main()
                 }
             }
         }
-        fragColor = vec4(best, me.g, me.b, 1.0);
+        fragColor = vec4(best, me.g, me.b, me.a);
         return;
     }
     if (grow == 2) {
@@ -53,7 +53,7 @@ void main()
             before = max(before, texture(sampler, uv - dir * float(i) / maskSize).r);
             after = max(after, texture(sampler, uv + dir * float(i) / maskSize).r);
         }
-        fragColor = vec4(max(me.r, min(before, after)), me.g, me.b, 1.0);
+        fragColor = vec4(max(me.r, min(before, after)), me.g, me.b, me.a);
         return;
     }
     float v = grow == 1 ? 0.0 : 1.0;
@@ -64,5 +64,5 @@ void main()
         float s = texture(sampler, uv + dir * float(i) / maskSize).r;
         v = grow == 1 ? max(v, s) : min(v, s);
     }
-    fragColor = vec4(v, me.g, me.b, 1.0);     // lightness and page pass through
+    fragColor = vec4(v, me.g, me.b, me.a);    // lightness, page and colourfulness pass through
 }

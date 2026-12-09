@@ -4013,6 +4013,33 @@ class RetroPage(Page):
                                 "app pictures no icon theme reaches (window names, comma-separated; name* for a prefix)", self.mono_apps))
         self.lay.addWidget(c)
 
+        c, l = card("Picture", "Brightness, contrast and gamma of everything on screen, on top of the colours: "
+                               "for an OLED or a dim room. Contrast 0 keeps the paper look's soft blacks.")
+        self.picture: dict[str, tuple[QSlider, QLabel]] = {}
+        for name, title, desc in (("brightness", "Brightness", "30 % .. 200 % (100: as it is)"),
+                                  ("contrast", "Contrast", "0: soft paper blacks · 100: deep blacks"),
+                                  ("gamma", "Gamma", "Above 100 darker midtones · below 100 lighter")):
+            lo, hi = {"brightness": (30, 200), "contrast": (0, 100), "gamma": (40, 250)}[name]
+            sl = QSlider(Qt.Orientation.Horizontal)
+            sl.setRange(lo, hi)
+            sl.setSingleStep(5)
+            sl.setPageStep(10)
+            sl.setMinimumWidth(240)
+            val = label("", "kvVal")
+            sl.valueChanged.connect(lambda v, lab=val: lab.setText(f"{v}%"))
+            sl.sliderReleased.connect(lambda n=name: self._picture(n))
+            pw = QWidget()
+            ph = QHBoxLayout(pw)
+            ph.setContentsMargins(0, 0, 0, 0)
+            ph.addWidget(sl, 1)
+            ph.addWidget(val)
+            l.addWidget(setting_row(title, desc, pw))
+            self.picture[name] = (sl, val)
+        reset = QPushButton("Reset")
+        reset.clicked.connect(self._picture_reset)
+        l.addWidget(setting_row("Back to the defaults", "Brightness 100 %, contrast 0 %, gamma 100 %", reset))
+        self.lay.addWidget(c)
+
         c, l = card("CRT", "Scanlines, a phosphor glow and darker edges over everything on screen, games and videos "
                            "included. Subtle by default; 0 switches it off.")
         self.crt = QSlider(Qt.Orientation.Horizontal)
@@ -4041,7 +4068,8 @@ class RetroPage(Page):
                   "Terminals, editors, btop and the Hyprland desktop take the phosphor palette.",
                   "Every app's icon redrawn as a phosphor line icon, apps installed later too.",
                   "Command line: aiws retro on|off · color green|amber|white|#rrggbb · "
-                  "colors blend|phosphor|muted|full · color-strength 0..100 · glass on|off · crt 0..100"):
+                  "colors blend|phosphor|muted|full · color-strength 0..100 · brightness 30..200 · "
+                  "contrast 0..100 · gamma 40..250 · glass on|off · crt 0..100"):
             l.addWidget(label("• " + t, "muted", wrap=True))
         self.lay.addWidget(c)
         self.lay.addStretch(1)
@@ -4103,6 +4131,12 @@ class RetroPage(Page):
         self.strength.blockSignals(False)
         self.strength_val.setText(f"{self.strength.value()}%")
         self.strength_row.setEnabled(st.get("colors", "blend") == "blend")
+        for name, (sl, val) in self.picture.items():
+            if not sl.isSliderDown():
+                sl.blockSignals(True)
+                sl.setValue(int(st.get(name, {"brightness": 100, "contrast": 0, "gamma": 100}[name])))
+                sl.blockSignals(False)
+                val.setText(f"{sl.value()}%")
         self.crt.blockSignals(True)
         self.crt.setValue(int(st.get("crt", 40)))
         self.crt.blockSignals(False)
@@ -4161,6 +4195,25 @@ class RetroPage(Page):
         def work():
             from .. import retro
             return retro.set_colors(mode)
+
+        self.win.runner.run(work, done=lambda _notes: self.refresh())
+
+    def _picture(self, name: str) -> None:
+        v = self.picture[name][0].value()
+
+        def work():
+            from .. import retro
+            return retro.set_picture(name, v)
+
+        self.win.runner.run(work, done=lambda _notes: self.refresh())
+
+    def _picture_reset(self) -> None:
+        def work():
+            from .. import retro
+            notes = []
+            for name, (_lo, _hi, default) in retro.PICTURE.items():
+                notes = retro.set_picture(name, default)
+            return notes
 
         self.win.runner.run(work, done=lambda _notes: self.refresh())
 

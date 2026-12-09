@@ -36,6 +36,11 @@
         <entry name="Glow" type="Double"><default>0.22</default></entry>
         <entry name="Vignette" type="Double"><default>0.2</default></entry>
         <entry name="Lift" type="Double"><default>0.006</default></entry>
+        <!-- the picture (aiws retro brightness|contrast|gamma, Control Center): brightness
+             0.3..2, contrast 0 (soft paper blacks) .. 1 (deep blacks), gamma 0.4..2.5 -->
+        <entry name="Brightness" type="Double"><default>1.0</default></entry>
+        <entry name="Contrast" type="Double"><default>0.0</default></entry>
+        <entry name="Gamma" type="Double"><default>1.0</default></entry>
         <!-- the picture mask: how far (8 px blocks) a picture fills its rectangle per pass -->
         <entry name="FillReach" type="Int"><default>64</default></entry>
         <!-- development: read the shaders from this folder (reloaded on reconfigure); show

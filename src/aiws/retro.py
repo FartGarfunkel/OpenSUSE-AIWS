@@ -59,6 +59,28 @@ def tint() -> str:
         return art.DEFAULT_TINT
 
 
+# the picture (Control Center > AIWS Retro > Picture, aiws retro brightness|contrast|gamma):
+# percent, (lowest, highest, default). Contrast 0 keeps the paper look's soft blacks, 100 the
+# screen's own deep blacks; gamma above 100 darkens the midtones, below lightens them
+PICTURE = {"brightness": (30, 200, 100), "contrast": (0, 100, 0), "gamma": (40, 250, 100)}
+
+
+def picture(name: str) -> int:
+    lo, hi, default = PICTURE[name]
+    try:
+        return max(lo, min(hi, int(settings.get(f"retro.{name}", default))))
+    except (TypeError, ValueError):
+        return default
+
+
+def set_picture(name: str, value: int) -> list[str]:
+    if name not in PICTURE:
+        raise ValueError("aiws retro brightness|contrast|gamma N")
+    lo, hi, _ = PICTURE[name]
+    settings.set(f"retro.{name}", max(lo, min(hi, int(value))))
+    return _effect_live() + [f"{name} {picture(name)}%"]
+
+
 def crt() -> int:
     try:
         return max(0, min(100, int(settings.get("retro.crt", 40))))
@@ -300,8 +322,26 @@ def installed() -> bool:
 
 
 def running() -> bool:
-    """This session is AIWS Retro."""
-    return os.environ.get("AIWS_DESKTOP") == "retro"
+    """This session is AIWS Retro. A shell can outlive its session (the desk's shared tmux
+    keeps the first login's environment): without AIWS_DESKTOP, ask the session itself -
+    the user's plasmashell carries it."""
+    v = os.environ.get("AIWS_DESKTOP")
+    if v:
+        return v == "retro"
+    try:
+        uid = os.getuid()
+        for d in Path("/proc").iterdir():
+            if not d.name.isdigit():
+                continue
+            try:
+                if d.stat().st_uid != uid or (d / "comm").read_text().strip() != "plasmashell":
+                    continue
+                return b"AIWS_DESKTOP=retro" in (d / "environ").read_bytes().split(b"\0")
+            except OSError:
+                continue
+    except OSError:
+        pass
+    return False
 
 
 def active() -> bool:
@@ -391,6 +431,10 @@ def look(p: dict | None = None) -> dict[str, str | None]:
         # the colours on screen (aiws retro colors): one phosphor, muted 80s colour or full
         _kid("kwinrc", ("Effect-aiws_retro",), "Mono"): f"{color_amounts()[0]:g}",
         _kid("kwinrc", ("Effect-aiws_retro",), "Fade"): f"{color_amounts()[1]:g}",
+        # the picture controls
+        _kid("kwinrc", ("Effect-aiws_retro",), "Brightness"): f"{picture('brightness') / 100:g}",
+        _kid("kwinrc", ("Effect-aiws_retro",), "Contrast"): f"{picture('contrast') / 100:g}",
+        _kid("kwinrc", ("Effect-aiws_retro",), "Gamma"): f"{picture('gamma') / 100:g}",
         # the bar always in pure phosphor (every tray icon matches), its colour stripe kept
         _kid("kwinrc", ("Effect-aiws_retro",), "PanelMono"): "true",
         _kid("kwinrc", ("Effect-aiws_retro",), "PanelMonoInset"): str(len(art.RAINBOW) if bar_stripe() else 0),
@@ -854,11 +898,22 @@ def _live(colours: bool = False) -> None:
                         stderr=subprocess.DEVNULL)
     if q:
         subprocess.call([q, "org.kde.KWin", "/KWin", "reconfigure"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        verb = "loadEffect" if effect_installed() else "unloadEffect"     # the bar's phosphor, always
-        subprocess.call([q, "org.kde.KWin", "/Effects", f"org.kde.kwin.Effects.{verb}", "aiws_retro"],
-                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        subprocess.call([q, "org.kde.KWin", "/Effects", "org.kde.kwin.Effects.reconfigureEffect", "aiws_retro"],
-                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        # a development build of the CRT (aiws_retro_devN, docs/RETRO.md) may be the one
+        # running: then it is the one to reconfigure - loading aiws_retro next to it would
+        # draw the tube twice
+        loaded = subprocess.run([q, "org.kde.KWin", "/Effects", "org.kde.kwin.Effects.loadedEffects"],
+                                capture_output=True, text=True).stdout.split()
+        dev = [e for e in loaded if e.startswith("aiws_retro_dev")]
+        if dev:
+            names = dev
+        else:
+            verb = "loadEffect" if effect_installed() else "unloadEffect"     # the bar's phosphor, always
+            subprocess.call([q, "org.kde.KWin", "/Effects", f"org.kde.kwin.Effects.{verb}", "aiws_retro"],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            names = ["aiws_retro"]
+        for name in names:
+            subprocess.call([q, "org.kde.KWin", "/Effects", "org.kde.kwin.Effects.reconfigureEffect", name],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if shutil.which("plasma-apply-wallpaperimage") and wallpaper_file().is_file():
         subprocess.call(["plasma-apply-wallpaperimage", str(wallpaper_file())], stdout=subprocess.DEVNULL,
                         stderr=subprocess.DEVNULL)
@@ -1232,6 +1287,7 @@ def switch(on: bool, *, ask: bool = True) -> int:
 
 def status() -> dict:
     return {"installed": installed(), "running": running(), "active": active(), "color": tint(), "crt": crt(),
+            **{name: picture(name) for name in PICTURE},
             "colors": colors(), "color_strength": color_strength(), "glass": glass(),
             "launcher_icons": launcher_icons(), "pager": pager(), "bar_stripe": bar_stripe(),
             "phosphor_apps": phosphor_apps(), "phosphor_all": phosphor_all(), "color_apps": color_apps(),
@@ -1309,6 +1365,15 @@ def main(argv: list[str]) -> int:
             notes = set_color_strength(int(words[1]))
         except (IndexError, ValueError):
             util.die("aiws retro color-strength 0..100")
+        for n in notes:
+            util.say(n)
+        return 0
+    if sub in PICTURE:
+        lo, hi, default = PICTURE[sub]
+        try:
+            notes = set_picture(sub, int(words[1]))
+        except (IndexError, ValueError):
+            util.die(f"aiws retro {sub} {lo}..{hi} (default {default})")
         for n in notes:
             util.say(n)
         return 0

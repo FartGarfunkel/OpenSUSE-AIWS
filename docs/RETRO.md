@@ -116,7 +116,7 @@ The CRT applies one model in **Oklab** (perceptual lightness, chroma and hue), p
 
 | Part | What it does |
 |---|---|
-| Is it a colour? | Perceptual chroma above ~0.03-0.06 and not the phosphor's own hue: a pastel is a colour; a grey, a near-black, a faintly tinted dark theme and text already in the phosphor are not |
+| Is it a colour? | Perceptual chroma above ~0.012-0.04, not near-black, not the phosphor's own hue: a pastel is a colour; a grey, a near-black, a faintly tinted dark theme and text already in the phosphor are not. A faintly coloured pixel inside a colourful area (the shadow side of a face) follows its area; a pure grey (text beside a picture) never does |
 | Greys | Go to the phosphor, everywhere (only in picture windows - games, players, viewers - a tint) |
 | Colours | Keep their hue exactly; chroma scaled like paper (about half at the default) |
 | The phosphor | Softened like paper too: sage, never neon (a matte reflective screen softens everything alike) - the taskbar included |
@@ -145,6 +145,7 @@ solid panel).
 | Phosphor colour (green, amber, white, any) | Phosphor colour | `aiws retro color green\|amber\|white\|#rrggbb` |
 | CRT strength (scan lines, glow, darker edges) | CRT | `aiws retro crt 0..100` |
 | See-through windows (like Plasma's Glass) | See-through windows | `aiws retro glass on\|off` |
+| Brightness, contrast (soft paper blacks .. deep blacks), gamma | Picture | `aiws retro brightness 30..200`, `contrast 0..100`, `gamma 40..250` |
 | Launcher: app icons | Customise | `aiws retro launcher-icons on\|off` |
 | Bar: desktops 2 × 2 or one row | Customise | `aiws retro pager grid\|row` |
 | Bar: colour stripe | Customise | `aiws retro bar-stripe on\|off` |

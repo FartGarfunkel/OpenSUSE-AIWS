@@ -22,6 +22,9 @@ uniform sampler2D maskTex;  // r: where the pictures are, g: how light the backg
 uniform int pictures;       // 1: the mask is there
 uniform float targetHeight; // the render target, device pixels (gl_FragCoord counts from its bottom)
 uniform int debugMask;      // 1: show the picture mask (red: picture, blue: page) - for tuning
+uniform float brightness;   // the picture controls (Control Center, aiws retro brightness|contrast|gamma):
+uniform float contrast;     //   brightness x, contrast 0 (soft paper blacks) .. 1 (deep blacks), gamma
+uniform float gammaPower;   //   (above 1 darker midtones, below 1 lighter)
 uniform sampler2D winLight; // how light each window is on the whole (one texel per rect, winlight.frag)
 uniform int haveWinLight;   // 1: winLight is there
 
@@ -82,16 +85,21 @@ vec3 fromOklab(vec3 lab)
 }
 
 // how much of a colour this is (0..1): perceptual chroma (a pastel is a colour; a grey, a
-// near-black, a faintly tinted dark theme are not), and not the phosphor's own hue (text
-// already in the phosphor is the phosphor)
-float colourWeight(vec3 lab, vec3 tlab)
+// near-black, a faintly tinted dark theme are not), not the phosphor's own hue (text already
+// in the phosphor is the phosphor). region: how colourful the area around is (the mask's
+// alpha, smoothed) - a faintly coloured pixel there (the shadow side of a face) follows its
+// area instead of flipping to the phosphor; a pure grey (text beside a picture) never does
+float colourWeight(vec3 lab, vec3 tlab, float l, float region)
 {
-    float w = smoothstep(0.025, 0.06, length(lab.yz));
+    float C = length(lab.yz);
+    float away = 1.0;
     if (length(tlab.yz) > 0.05) {
         float d = abs(atan(lab.z, lab.y) - atan(tlab.z, tlab.y));
-        w *= smoothstep(0.2618, 0.6109, min(d, 6.2831853 - d));      // 15..35 degrees
+        away = smoothstep(0.2618, 0.6109, min(d, 6.2831853 - d));      // 15..35 degrees
     }
-    return w;
+    float w = smoothstep(0.012, 0.04, C) * away * smoothstep(0.004, 0.02, l);
+    float wr = smoothstep(0.02, 0.05, region) * smoothstep(0.004, 0.015, C) * away;
+    return max(w, wr);
 }
 
 // the colours on screen - one model for every pixel, after colour e-paper and TCL's
@@ -101,12 +109,10 @@ float colourWeight(vec3 lab, vec3 tlab)
 // hue exactly with paper chroma (about half at the default: soft, never vivid); lightness
 // as on a reflective screen (soft ink blacks, a paper white below full); less deep blue, no
 // yellow cast. mono 1: everything the phosphor; fade 0 and mono 0: the colours as they are
-vec3 paperModel(vec3 c, float neutralPull, vec3 tl, float lt)
+vec3 paperModel(vec3 c, float w, float neutralPull, vec3 tl, float lt)
 {
     float l = clamp(luma(c), 0.0, 1.0);
     vec3 lab = toOklab(max(c, vec3(0.0)));
-    vec3 tlab = toOklab(tl);
-    float w = colourWeight(lab, tlab);
     vec3 ph = toOklab(phosphor(l, tl, lt));
     float np = max(neutralPull, 1.0 - smoothstep(0.03, 0.08, l));
     np = min(np, clamp(mono / 0.3, 0.0, 1.0));
@@ -119,7 +125,10 @@ vec3 paperModel(vec3 c, float neutralPull, vec3 tl, float lt)
     col = mix(col, ph, mono * mono * mono);
     vec3 o = mix(grey, col, w);
     o.yz *= mix(1.0 - 0.45 * paper, 1.0, w);
-    o.x = mix(o.x, 0.22 + 0.73 * o.x, paper);
+    // soft ink blacks and a paper white below full; Contrast deepens both toward the screen's own
+    float ink = 0.22 * (1.0 - contrast);
+    float white = 0.95 + 0.05 * contrast;
+    o.x = mix(o.x, ink + (white - ink) * o.x, paper);
     if (o.z < 0.0) {
         o.z *= 1.0 - 0.15 * paper;
     }
@@ -164,7 +173,7 @@ void main()
     float li = min(l, lt);
     if (where == 1) {
         // the bar: always the phosphor (every tray icon matches), paper-soft like the rest
-        c = paperModel(phosphor(li, tl, lt), 1.0, tl, lt);
+        c = paperModel(phosphor(li, tl, lt), 0.0, 1.0, tl, lt);
     } else {
         // Every pixel is decided on its own, and every window as a whole - nothing depends on
         // where pictures were found, so nothing can show as patches or blotches: a colour is
@@ -180,7 +189,8 @@ void main()
             l = clamp(luma(c), 0.0, 1.0);
             li = min(l, lt);
         }
-        float w = where == 4 ? 0.0 : colourWeight(toOklab(max(c, vec3(0.0))), toOklab(tl));
+        float region = pictures == 1 ? maskAt(texcoord0).a * 0.25 : 0.0;   // stored x4 (mask.frag)
+        float w = where == 4 ? 0.0 : colourWeight(toOklab(max(c, vec3(0.0))), toOklab(tl), l, region);
         // e-paper: an app that is light on the whole (a white document, a light theme) turns
         // into the dark screen, its dark text phosphor; a white card in a dark app stays light
         // (Discord's QR code stays scannable); never in browsers (Dark Reader darkens pages)
@@ -189,9 +199,9 @@ void main()
         if (where == 5) {
             // games, and players and viewers that say they show a photo or a video: the whole
             // window is a picture - its whites and greys paper-soft, a tint of the phosphor
-            c = paperModel(c, mono, tl, lt);
+            c = paperModel(c, w, mono, tl, lt);
         } else {
-            c = paperModel(mix(phosphor(lu, tl, lt), c, w), 1.0, tl, lt);
+            c = paperModel(mix(phosphor(lu, tl, lt), c, w), w, 1.0, tl, lt);
         }
         if (debugMask == 1) {
             vec4 mk = pictures == 1 ? maskAt(texcoord0) : vec4(0.0);
@@ -216,6 +226,8 @@ void main()
                : where == 4 ? vec3(1.0, 0.0, 0.0) : where == 5 ? vec3(1.0, 1.0, 0.0) : vec3(0.5);
         c = k * (0.25 + 0.75 * clamp(fade, 0.0, 1.0));
     }
+    // the picture controls, on the finished picture (before the tube's own raster and edges)
+    c = pow(max(c, vec3(0.0)), vec3(gammaPower)) * brightness;
     c += tl * lift * (1.0 - l);
     float sl = 0.5 + 0.5 * cos(6.2831853 * gl_FragCoord.y / max(1.0, scanPeriod));
     c *= 1.0 - scanlines * sl;

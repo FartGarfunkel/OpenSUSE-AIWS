@@ -13,6 +13,8 @@
 #include "retroconfig.h"
 #include "wayland/surface.h"
 
+#include <cmath>
+
 #include <QDir>
 #include <QFile>
 #include <QLoggingCategory>
@@ -143,6 +145,9 @@ bool RetroEffect::buildPictureMask(Offscreen *off, const QList<QVector4D> &webRe
     QMatrix4x4 projection;
     projection.ortho(QRectF(0, 0, size.width(), size.height()));
     const QVector2D maskSize(size.width(), size.height());
+    // the mask's channels are values, not colours to blend (alpha: how colourful a block is)
+    const bool blending = glIsEnabled(GL_BLEND);
+    glDisable(GL_BLEND);
 
     // 1. how textured and coloured each block is (the screen -> mask 0)
     GLFramebuffer::pushFramebuffer(off->maskFbo[0].get());
@@ -160,6 +165,10 @@ bool RetroEffect::buildPictureMask(Offscreen *off, const QList<QVector4D> &webRe
         m_maskShader->setUniform(QStringLiteral("webRects[%1]").arg(i).toLatin1().constData(), webRects[i]);
     }
     m_maskShader->setUniform("flipY", m_maskFlipY ? 1 : 0);
+    {
+        const QVector3D tint(m_tint.redF(), m_tint.greenF(), m_tint.blueF());
+        m_maskShader->setUniform("tintLin", QVector3D(std::pow(tint.x(), 2.2f), std::pow(tint.y(), 2.2f), std::pow(tint.z(), 2.2f)));
+    }
     off->texture->render(QSizeF(size));
     ShaderManager::instance()->popShader();
     GLFramebuffer::popFramebuffer();
@@ -206,6 +215,9 @@ bool RetroEffect::buildPictureMask(Offscreen *off, const QList<QVector4D> &webRe
     ShaderManager::instance()->popShader();
     GLFramebuffer::popFramebuffer();
     off->current = next;
+    if (blending) {
+        glEnable(GL_BLEND);
+    }
     return true;                                       // the result is in shown[current]
 }
 
@@ -286,6 +298,9 @@ void RetroEffect::readConfig()
     m_debugMask = RetroConfig::debugMask();
     m_maskFlipY = RetroConfig::maskFlipY();
     m_fillReach = std::clamp(RetroConfig::fillReach(), 0, 96);
+    m_brightness = std::clamp<float>(RetroConfig::brightness(), 0.3f, 2.0f);
+    m_contrast = std::clamp<float>(RetroConfig::contrast(), 0.0f, 1.0f);
+    m_gamma = std::clamp<float>(RetroConfig::gamma(), 0.4f, 2.5f);
 }
 
 bool RetroEffect::isActive() const
@@ -441,7 +456,10 @@ bool RetroEffect::paintScreen(const RenderTarget &renderTarget, const RenderView
             push(g, kind);
         }
     }
-    const bool pictures = apps > 0 && buildPictureMask(off, maskWeb);
+    // the mask also tells how colourful each area is (a face's shadow keeps its colour), for
+    // every window - fullscreen video too
+    const bool pictures = !rects.isEmpty() && buildPictureMask(off, maskWeb);
+    Q_UNUSED(apps)
     const bool winLight = pictures && buildWindowLight(off, maskAll);
 
     ShaderManager::instance()->pushShader(m_shader.get());
@@ -455,6 +473,9 @@ bool RetroEffect::paintScreen(const RenderTarget &renderTarget, const RenderView
     m_shader->setUniform("monoCount", int(rects.size()));
     m_shader->setUniform("pictures", pictures ? 1 : 0);
     m_shader->setUniform("debugMask", m_debugMask);
+    m_shader->setUniform("brightness", m_brightness);
+    m_shader->setUniform("contrast", m_contrast);
+    m_shader->setUniform("gammaPower", m_gamma);
     m_shader->setUniform("maskTex", 1);
     m_shader->setUniform("winLight", 2);
     m_shader->setUniform("haveWinLight", winLight ? 1 : 0);

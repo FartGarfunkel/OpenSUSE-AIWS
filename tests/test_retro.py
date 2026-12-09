@@ -597,20 +597,38 @@ class Customise(unittest.TestCase):
         # one perceptual model (Oklab) for every pixel, after e-paper / NXTPAPER
         for fn in ("vec3 toOklab(", "vec3 fromOklab(", "float colourWeight(", "vec3 paperModel(", "vec4 maskAt("):
             self.assertIn(fn, frag)
-        self.assertIn("smoothstep(0.025, 0.06, length(lab.yz))", frag)     # perceptual chroma
+        self.assertIn("float w = smoothstep(0.012, 0.04, C) * away * smoothstep(0.004, 0.02, l);", frag)
+        # a faint colour in a colourful area (a face's shadow) follows the area, never a grey
+        self.assertIn("smoothstep(0.02, 0.05, region) * smoothstep(0.004, 0.015, C) * away", frag)
+        self.assertIn("clamp(colourful / 16.0 * 4.0, 0.0, 1.0)", (k / "shaders" / "mask.frag").read_text())
+        for sh in ("morph.frag", "hold.frag"):
+            self.assertIn("a)", (k / "shaders" / sh).read_text().split("fragColor = vec4(")[-1][:80])
+        self.assertIn("glDisable(GL_BLEND);", cpp)                          # mask values never blend
         self.assertIn("smoothstep(0.2618, 0.6109", frag)                   # the phosphor's hue is the phosphor
         self.assertIn("1.0 - 0.5 * paper", frag)                           # paper chroma
-        self.assertIn("0.22 + 0.73 * o.x", frag)                           # ink to paper lightness
+        self.assertIn("ink + (white - ink) * o.x", frag)                    # ink to paper lightness
         # every pixel on its own (colours paper, greys phosphor), every window as a whole: no
         # colour depends on the picture finder, so nothing can show as patches
-        self.assertIn("c = paperModel(mix(phosphor(lu, tl, lt), c, w), 1.0, tl, lt);", frag)
-        self.assertIn("c = paperModel(c, mono, tl, lt);", frag)                # picture windows
+        self.assertIn("c = paperModel(mix(phosphor(lu, tl, lt), c, w), w, 1.0, tl, lt);", frag)
+        self.assertIn("c = paperModel(c, w, mono, tl, lt);", frag)             # picture windows
         self.assertIn("o.yz *= mix(1.0 - 0.45 * paper, 1.0, w);", frag)       # the phosphor soft too
         self.assertIn("float d = max(pow(win.y, 2.2) - SEE_THROUGH, 0.0);", frag)  # backgrounds see-through
         for gone in ("colourMode(", "realColour(", "float keep"):
             self.assertNotIn(gone, frag)
         self.assertIn("float w = where == 4 ? 0.0 : colourWeight(", frag)   # the store: all phosphor
-        self.assertIn("c = paperModel(phosphor(li, tl, lt), 1.0, tl, lt);", frag)   # the taskbar paper-soft too
+        self.assertIn("c = paperModel(phosphor(li, tl, lt), 0.0, 1.0, tl, lt);", frag)   # the taskbar paper-soft too
+        # the picture controls
+        self.assertIn("c = pow(max(c, vec3(0.0)), vec3(gammaPower)) * brightness;", frag)
+        self.assertIn("float ink = 0.22 * (1.0 - contrast);", frag)
+        self.assertEqual(retro.PICTURE["contrast"], (0, 100, 0))
+        keys = retro.look()
+        for k_ in ("Brightness", "Contrast", "Gamma"):
+            self.assertTrue(any(k.endswith(k_) and "Effect-aiws_retro" in k for k in keys), k_)
+        # a development build running: reconfigure it, never load aiws_retro next to it
+        self.assertIn('e.startswith("aiws_retro_dev")', (ROOT / "src" / "aiws" / "retro.py").read_text())
+        # a shell that outlived its session (the desk's shared tmux) asks the session itself
+        self.assertIn('b"AIWS_DESKTOP=retro" in (d / "environ")', (ROOT / "src" / "aiws" / "retro.py").read_text())
+        self.assertIn("update-environment \" AIWS_DESKTOP DESKTOP_SESSION\"", (ROOT / "data" / "tmux" / "aiws.conf").read_text())
         self.assertIn("kind = matches(m_webClasses, cls) ? KindWeb : KindPure;", cpp)
         self.assertIn("contentType() != ContentType::None", cpp)            # players, viewers, games say so
 
