@@ -880,6 +880,17 @@ class EveryIconEverywhere(unittest.TestCase):
         for f in ("PreviewToolTip.qml", "LiveThumbnail.qml"):
             self.assertTrue((tasks / f).is_file(), f)
 
+    def test_launcher_favourites_are_yours_to_arrange(self):
+        qml = (ROOT / "data" / "plasma" / "plasmoids" / "org.opensuse.aiws.retro.apps" / "contents" / "ui" /
+               "main.qml").read_text()
+        # drag a favourite up or down; drag any app onto FAVORITES; Ctrl+Up/Down; MOVE UP/DOWN
+        for piece in ("function moveFavorite(id, slot)", "function addFavorite(id)", "function dragMoved(item, x, y)",
+                      "function dragDropped()", "function nudge(id, d)", "preventStealing: true",
+                      "if (dragged) return", 'fixed.push(["MOVE UP", "up"])', "event.modifiers & Qt.ControlModifier",
+                      "secList.indexAt(s.x, s.y + secList.contentY) === 0"):
+            self.assertIn(piece, qml)
+        self.assertEqual(qml.count('["ADD TO DESKTOP", "desktop"]'), 1)
+
     def test_screensaver(self):
         from aiws import screensaver
         self.assertEqual(screensaver.minutes(), 3)

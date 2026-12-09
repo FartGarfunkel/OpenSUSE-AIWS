@@ -2,6 +2,8 @@
  * AIWS Retro: the ☰ APPS launcher. A text menu like the workstations of the 80s and
  * 90s: sections on the left, apps on the right; type to search, arrows to move,
  * Enter to start, Esc to close; right-click an app for its actions, favourites, desktop, bar, edit and uninstall.
+ * Favourites are yours to arrange: drag one up or down in FAVORITES (or Ctrl+Up / Ctrl+Down,
+ * or MOVE UP / MOVE DOWN on the right-click menu); drag any app onto FAVORITES to add it.
  * The index is `aiws retro menu` (the installed .desktop files, read the way Plasma
  * reads them); apps start through `kstart --application` (Plasma's own launcher job).
  * Meta opens it (X-Plasma-Provides: org.kde.plasma.launchermenu).
@@ -112,6 +114,29 @@ PlasmoidItem {
         if (i >= 0) f.splice(i, 1); else f.push(id)
         Plasmoid.configuration.favorites = f
     }
+    // favourites in your order: move one before the favourite shown at slot `slot` (0 .. the
+    // number shown; the number shown: to the end). Slots count what FAVORITES shows - an app
+    // in the list but not installed keeps its place in the saved order
+    function moveFavorite(id, slot) {
+        const f = favorites.slice()
+        const from = f.indexOf(id)
+        if (from < 0) return
+        const shownIds = filter(index, "FAVORITES", "", favorites).map(a => a.id)
+        const before = slot < shownIds.length ? shownIds[slot] : ""
+        if (before === id) return
+        f.splice(from, 1)
+        const at = before !== "" ? f.indexOf(before) : f.length
+        f.splice(at < 0 ? f.length : at, 0, id)
+        Plasmoid.configuration.favorites = f
+    }
+    function addFavorite(id) {
+        if (!isFavorite(id)) Plasmoid.configuration.favorites = favorites.concat([id])
+    }
+    // a drag in the menu: the app being dragged, where it would land
+    property string dragId: ""
+    property int dropSlot: -1                    // FAVORITES: before this row (-1: nowhere)
+    property bool dropOnFavorites: false         // over FAVORITES in the sections column
+    readonly property bool arranging: section === "FAVORITES" && query === ""
     function power(what) {
         root.expanded = false
         if (what === "lock") {
@@ -187,6 +212,39 @@ PlasmoidItem {
             appList.currentIndex = 0
         }
         function ask(what) { full.pending = what; search.forceActiveFocus() }
+        // a favourite one place up or down (Ctrl+Up / Ctrl+Down, MOVE UP / MOVE DOWN)
+        function nudge(id, d) {
+            const at = root.shown.findIndex(a => a.id === id)
+            if (!root.arranging || at < 0) return
+            const to = at + d
+            if (to < 0 || to >= root.shown.length) return
+            root.moveFavorite(id, d < 0 ? to : to + 1)
+            appList.currentIndex = to
+        }
+        // dragging an app: where it would land (FAVORITES: between which rows; or onto
+        // FAVORITES in the sections column, from any section)
+        function dragMoved(item, x, y) {
+            const s = item.mapToItem(secList, x, y)
+            root.dropOnFavorites = !root.arranging && s.x >= 0 && s.x < secList.width
+                                   && secList.indexAt(s.x, s.y + secList.contentY) === 0
+            if (root.arranging) {
+                const c = item.mapToItem(appList.contentItem, x, y)
+                const h = Math.round(root.px * 1.7)
+                root.dropSlot = Math.max(0, Math.min(root.shown.length, Math.round(c.y / h)))
+            } else {
+                root.dropSlot = -1
+            }
+        }
+        function dragDropped() {
+            if (root.dropOnFavorites) root.addFavorite(root.dragId)
+            else if (root.arranging && root.dropSlot >= 0) {
+                const id = root.dragId
+                root.moveFavorite(id, root.dropSlot)
+                appList.currentIndex = Math.max(0, root.shown.findIndex(a => a.id === id))
+            }
+            dragEnd()
+        }
+        function dragEnd() { root.dragId = ""; root.dropSlot = -1; root.dropOnFavorites = false }
 
         // ---- right-click: what Plasma's launcher offers ------------------------------
         function openMenu(app, item) {
@@ -198,11 +256,17 @@ PlasmoidItem {
             if ((app.actions || []).length) appMenu.addMenuItem(menuItem.createObject(appMenu, {separator: true}))
             const fixed = [
                 [root.isFavorite(app.id) ? "REMOVE FROM FAVORITES" : "ADD TO FAVORITES", "favorite"],
+            ]
+            if (root.arranging) {
+                const at = root.shown.findIndex(a => a.id === app.id)
+                if (at > 0) fixed.push(["MOVE UP", "up"])
+                if (at >= 0 && at < root.shown.length - 1) fixed.push(["MOVE DOWN", "down"])
+            }
+            fixed.push(
                 ["ADD TO DESKTOP", "desktop"],
                 [root.isPinned(app.id) ? "UNPIN FROM BAR" : "PIN TO BAR", root.isPinned(app.id) ? "unpin" : "pin"],
                 ["EDIT APPLICATION...", "edit"],
-                ["UNINSTALL OR MANAGE...", "uninstall"],
-            ]
+                ["UNINSTALL OR MANAGE...", "uninstall"])
             for (const f of fixed) appMenu.addMenuItem(menuItem.createObject(appMenu, {text: f[0], what: f[1]}))
             appMenu.visualParent = item
             appMenu.openRelative()
@@ -214,6 +278,7 @@ PlasmoidItem {
                 property string key: ""
                 onClicked: {
                     if (what === "favorite") root.toggleFavorite(appMenu.app.id)
+                    else if (what === "up" || what === "down") full.nudge(appMenu.app.id, what === "up" ? -1 : 1)
                     else root.appCommand(what, appMenu.app, key)
                 }
             }
@@ -291,7 +356,12 @@ PlasmoidItem {
                             event.accepted = true
                             return
                         }
-                        if (event.key === Qt.Key_Down) { appList.incrementCurrentIndex(); event.accepted = true }
+                        if ((event.key === Qt.Key_Up || event.key === Qt.Key_Down) && (event.modifiers & Qt.ControlModifier)) {
+                            const app = root.shown[appList.currentIndex]
+                            if (app) full.nudge(app.id, event.key === Qt.Key_Up ? -1 : 1)
+                            event.accepted = true
+                        }
+                        else if (event.key === Qt.Key_Down) { appList.incrementCurrentIndex(); event.accepted = true }
                         else if (event.key === Qt.Key_Up) { appList.decrementCurrentIndex(); event.accepted = true }
                         else if (event.key === Qt.Key_PageDown) { appList.currentIndex = Math.min(appList.count - 1, appList.currentIndex + 10); event.accepted = true }
                         else if (event.key === Qt.Key_PageUp) { appList.currentIndex = Math.max(0, appList.currentIndex - 10); event.accepted = true }
@@ -332,9 +402,12 @@ PlasmoidItem {
                     delegate: Rectangle {
                         required property string modelData
                         readonly property bool on: modelData === root.section && !root.query
+                        readonly property bool target: root.dropOnFavorites && modelData === "FAVORITES"
                         width: ListView.view.width
                         height: Math.round(root.px * 1.7)
                         color: on ? root.fg : secMouse.containsMouse ? Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.14) : "transparent"
+                        border.width: target ? 2 : 0
+                        border.color: root.amber
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             x: Math.round(root.px * 0.4)
@@ -402,16 +475,43 @@ PlasmoidItem {
                             font.family: root.mono; font.pixelSize: Math.round(root.px * 0.9)
                             color: row.on ? root.bg : root.dim
                         }
+                        opacity: root.dragId === row.modelData.id ? 0.55 : 1
                         MouseArea {
+                            id: rowMouse
                             anchors.fill: parent
                             hoverEnabled: true
                             acceptedButtons: Qt.LeftButton | Qt.RightButton
-                            onEntered: appList.currentIndex = row.index
+                            preventStealing: true            // a drag arranges; the list does not scroll away
+                            property point pressAt
+                            property bool dragged: false
+                            onEntered: if (root.dragId === "") appList.currentIndex = row.index
+                            onPressed: mouse => { pressAt = Qt.point(mouse.x, mouse.y); dragged = false }
+                            onPositionChanged: mouse => {
+                                if (!pressed || !(mouse.buttons & Qt.LeftButton)) return
+                                if (root.dragId === "" && Math.abs(mouse.y - pressAt.y) + Math.abs(mouse.x - pressAt.x)
+                                        > Kirigami.Units.gridUnit * 0.6) {
+                                    dragged = true
+                                    root.dragId = row.modelData.id
+                                }
+                                if (root.dragId !== "") full.dragMoved(rowMouse, mouse.x, mouse.y)
+                            }
+                            onReleased: mouse => { if (root.dragId !== "") full.dragDropped() }
+                            onCanceled: full.dragEnd()
                             onClicked: mouse => {
+                                if (dragged) return                  // that was a drag, not a click
                                 if (mouse.button === Qt.RightButton) full.openMenu(row.modelData, row)
                                 else root.launch(row.modelData)
                             }
                         }
+                    }
+                    Rectangle {                          // where a dragged favourite would land
+                        visible: root.dragId !== "" && root.arranging && root.dropSlot >= 0
+                        x: 0
+                        y: root.dropSlot * Math.round(root.px * 1.7) - 1
+                        width: appList.width
+                        height: 2
+                        color: root.amber
+                        z: 10
                     }
                     Text {
                         anchors.centerIn: parent
