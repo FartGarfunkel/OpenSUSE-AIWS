@@ -91,6 +91,30 @@ def phosphor(grid: list[list[str]], bright: str, dim: str) -> list[list[str]]:
     return [[tone(c) for c in row] for row in grid]
 
 
+def ascii_art(grid: list[list[str]], bright: str, dim: str) -> list[str]:
+    """AIWS Retro: the emblem as ASCII art, the way an 80s terminal had to draw it: each
+    character cell stands for two pixels, '@' where both are lit, '"' / ',' where only
+    the upper / lower one is, '+' . ' for the dim mid-tones - in two phosphor shades."""
+    lit = phosphor(grid, "B", "D")
+    b, d = _sgr(bright, False), _sgr(dim, False)
+    lines = []
+    for y in range(0, len(lit), 2):
+        top = lit[y]
+        bot = lit[y + 1] if y + 1 < len(lit) else [""] * len(top)
+        s = []
+        for t, u in zip(top, bot):
+            if t and u:
+                s.append(b + "@" if "B" in (t, u) else d + "+")
+            elif t:
+                s.append(b + '"' if t == "B" else d + "'")
+            elif u:
+                s.append(b + "," if u == "B" else d + ".")
+            else:
+                s.append(" ")
+        lines.append("".join(s) + "\033[0m")
+    return lines
+
+
 def logo(max_cols: int) -> tuple[list[str], int] | None:
     """(lines, width) of the biggest emblem that fits in max_cols, or None."""
     if not truecolor():
@@ -106,7 +130,7 @@ def logo(max_cols: int) -> tuple[list[str], int] | None:
                 from . import retro
                 if retro.active():
                     p = retro.palette()["ui"]
-                    grid = phosphor(grid, p["fg"], p["accent_dark"])
+                    return ascii_art(grid, p["fg"], p["fg_dim"]), n
             except Exception:  # noqa: BLE001 - the greeting never fails over its picture
                 pass
             return render(grid), n

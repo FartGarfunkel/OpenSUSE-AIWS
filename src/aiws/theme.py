@@ -296,7 +296,7 @@ def apply_kde(p: dict, wp: Path | None) -> list[str]:
         subprocess.call([w, "--file", "konsolerc", "--group", "Desktop Entry", "--key", "DefaultProfile", "AIWS.profile"])
     done.append("Konsole")
     from . import glass
-    if glass.enabled():   # the scheme above is solid: keep the glass look
+    if glass.plasma_enabled():   # the scheme above is solid: keep the glass look
         done += glass.apply_kde(True)
     return done
 
@@ -809,7 +809,7 @@ def _hypr_retro(p: dict) -> str:
     u, font = p["ui"], p["retro"]["font"]
     h = lambda c: c.lstrip("#")  # noqa: E731
     shader = HYPR_AIWS / "retro-crt.frag"         # written with the other session files
-    crt = retro.crt()
+    crt = retro.crt() or retro.colors() != "full"     # the tube, or the colour mode alone
     return (
         "-- AIWS Retro (aiws retro): square, solid and still; the CRT as a screen shader\n"
         "hl.config({\n"
@@ -828,7 +828,8 @@ def _hypr_retro_shader(p: dict) -> dict[str, str]:
     if p.get("id") != "aiws-retro":
         return {}
     from . import retro
-    return {"retro-crt.frag": retro.hypr_shader(retro.crt())} if retro.crt() else {}
+    on = retro.crt() or retro.colors() != "full"
+    return {"retro-crt.frag": retro.hypr_shader(retro.crt())} if on else {}
 
 
 _IDLE_DIM_OLD = """# Dim after 2.5 minutes.

@@ -3,3 +3,5 @@ enable aiws-agents-update.timer
 enable aiws-update-check.timer
 enable aiws-wallet.service
 enable aiws-phone.service
+# AIWS Retro: apps installed later get phosphor icons (no-op outside AIWS Retro)
+enable aiws-retro-icons.path

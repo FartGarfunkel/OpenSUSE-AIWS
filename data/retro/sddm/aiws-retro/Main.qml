@@ -1,6 +1,6 @@
 /*
  * AIWS Retro: the login screen (SDDM), shown while AIWS Retro is your desktop.
- * WELCOME BACK! on a phosphor screen: LOGIN / PASSWORD, the desktop to start
+ * WELCOME BACK! on a phosphor screen, laid out like the lock screen: LOGIN / PASSWORD, the desktop to start
  * (AIWS Retro, openSUSE Plasma, Hyprland...), sleep, restart, shut down.
  * Along the bottom, labelled soft keys like the AT&T UNIX PC's: press F1-F8 or click.
  * Plain QtQuick and SDDM's own API only.
@@ -54,99 +54,82 @@ Rectangle {
         }
     }
 
+    // laid out like the lock screen (and drawn like the Control Center): date and time,
+    // the heading, the stripe, two dim lines, one outlined box with LOGIN and PASSWORD
+    component Btn: Rectangle {
+        id: b
+        property string label
+        property bool on: true
+        signal activated()
+        implicitWidth: bt.implicitWidth + root.px * 1.6
+        implicitHeight: Math.round(root.px * 2.4)
+        color: bm.containsMouse && on ? root.fg : "transparent"
+        border.width: 1
+        border.color: on ? root.fg : root.faint
+        Text {
+            id: bt
+            anchors.centerIn: parent
+            text: b.label
+            font.family: root.pixel; font.pixelSize: 16
+            color: bm.containsMouse && b.on ? root.bg : b.on ? root.fg : root.faint
+        }
+        MouseArea { id: bm; anchors.fill: parent; hoverEnabled: true; onClicked: if (b.on) b.activated() }
+    }
+
     Column {
         id: block
         anchors.centerIn: parent
-        width: Math.min(root.width * 0.8, root.px * 44)
+        width: Math.min(root.width * 0.8, root.px * 46)
         spacing: Math.round(root.px * 0.8)
 
         Row {
             width: parent.width
             Text {
                 width: parent.width / 2
-                text: Qt.formatDate(root.now, "ddd/MM/dd/yy").toUpperCase()
+                text: Qt.formatDate(root.now, "ddd MM/dd/yy").toUpperCase()
                 font.family: root.head; font.pixelSize: root.px; color: root.fg
             }
             Text {
                 width: parent.width / 2
                 horizontalAlignment: Text.AlignRight
-                text: Qt.formatTime(root.now, "hh:mm")
+                text: Qt.formatTime(root.now, Qt.locale().timeFormat(Locale.ShortFormat))
                 font.family: root.head; font.pixelSize: root.px; color: root.fg
             }
         }
-        Row {
-            spacing: root.px * 2
-            Text {
-                text: "WELCOME\nBACK!"
-                lineHeight: 0.95
-                font.family: root.head; font.pixelSize: Math.round(root.px * 4.4)
-                color: root.fg
-            }
-            Row {                                       // a terminal and a cassette, line-drawn
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: root.px * 0.4
-                spacing: root.px * 0.8
-                Canvas {
-                    width: root.px * 3.6; height: root.px * 3
-                    onPaint: {
-                        const c = getContext("2d"), u = width / 18
-                        c.reset(); c.strokeStyle = root.fg; c.fillStyle = root.fg; c.lineWidth = Math.max(1.5, u * 0.9)
-                        c.strokeRect(u * 3, u * 1, u * 12, u * 9)          // the screen
-                        c.fillRect(u * 5, u * 3.2, u * 1.5, u * 1.2)       // > _
-                        c.fillRect(u * 7.5, u * 5.5, u * 3, u * 1)
-                        c.strokeRect(u * 1, u * 11.5, u * 16, u * 3)       // the keyboard
-                        for (let i = 0; i < 6; i++) c.fillRect(u * (2.6 + i * 2.4), u * 12.6, u * 1.2, u * 0.8)
-                    }
-                }
-                Canvas {
-                    width: root.px * 3.6; height: root.px * 2.4
-                    onPaint: {
-                        const c = getContext("2d"), u = width / 18
-                        c.reset(); c.strokeStyle = root.fg; c.lineWidth = Math.max(1.5, u * 0.9)
-                        c.strokeRect(u * 1, u * 1, u * 16, u * 10)         // the cassette
-                        c.strokeRect(u * 4, u * 3.5, u * 10, u * 4)        // its window
-                        c.beginPath(); c.arc(u * 6.5, u * 5.5, u * 1.2, 0, Math.PI * 2); c.stroke()
-                        c.beginPath(); c.arc(u * 11.5, u * 5.5, u * 1.2, 0, Math.PI * 2); c.stroke()
-                    }
-                }
-            }
+        Text {
+            text: "WELCOME\nBACK!"
+            lineHeight: 0.95
+            font.family: root.head; font.pixelSize: Math.round(root.px * 4.2)
+            color: root.fg
         }
         Column {
             width: parent.width
+            spacing: 0
             Repeater {
                 model: root.rainbow
                 Rectangle { width: parent.width; height: Math.max(3, Math.round(root.px * 0.28)); color: modelData }
             }
         }
         Text {
-            text: "GREAT TO SEE YOU AGAIN.\nPLEASE LOGIN TO CONTINUE."
+            text: "AIWS RETRO WORKSTATION\nPLEASE LOGIN TO CONTINUE."
             lineHeight: 1.3
             font.family: root.mono; font.pixelSize: root.px; color: root.dim
         }
 
-        component Field: Rectangle {
+        component Field: Row {
             id: field
             property alias label: lab.text
             property alias input: inp
-            width: block.width
-            height: Math.round(root.px * 2.6)
-            color: "transparent"
-            border.width: 1
-            border.color: inp.activeFocus ? root.fg : root.faint
+            spacing: Math.round(root.px * 0.5)
             Text {
                 id: lab
-                anchors.verticalCenter: parent.verticalCenter
-                x: Math.round(root.px * 0.7)
                 font.family: root.pixel; font.pixelSize: 32
                 color: root.fg
             }
             TextInput {
                 id: inp
-                anchors.verticalCenter: parent.verticalCenter
-                anchors.left: lab.right
-                anchors.leftMargin: Math.round(root.px * 0.8)
-                anchors.right: parent.right
-                anchors.rightMargin: Math.round(root.px * 0.7)
+                anchors.verticalCenter: lab.verticalCenter
+                width: block.width - lab.implicitWidth - root.px * 2.6
                 font.family: root.mono; font.pixelSize: root.px
                 color: root.fg
                 selectionColor: root.fg
@@ -155,52 +138,44 @@ Rectangle {
                 onAccepted: root.login()
                 cursorDelegate: Rectangle {
                     width: Math.round(root.px * 0.6); color: root.fg
+                    visible: inp.activeFocus
                     SequentialAnimation on opacity {
                         loops: Animation.Infinite; running: inp.activeFocus
                         NumberAnimation { to: 0; duration: 0 } PauseAnimation { duration: 530 }
                         NumberAnimation { to: 1; duration: 0 } PauseAnimation { duration: 530 }
                     }
                 }
-            }
-            MouseArea { anchors.fill: parent; onClicked: inp.forceActiveFocus() }
-        }
-
-        Field {
-            id: userField
-            label: "LOGIN:   "
-            Component.onCompleted: {
-                input.text = userModel.lastUser || (root.users.length ? root.users[0] : "")
+                MouseArea { anchors.fill: parent; onClicked: inp.forceActiveFocus() }
             }
         }
-        Field { id: passField; label: "PASSWORD:"; input.echoMode: TextInput.Password; input.passwordCharacter: "*" }
 
         Rectangle {
-            width: block.width
-            height: Math.round(root.px * 2.6)
-            color: goMouse.containsMouse ? Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.85) : root.fg
-            Text {
-                anchors.centerIn: parent
-                text: "LOGIN  ->"
-                font.family: root.mono; font.pixelSize: root.px; font.bold: true
-                color: root.bg
+            width: parent.width
+            height: Math.round(root.px * 6.2)
+            color: "transparent"
+            border.width: 1
+            border.color: root.fg
+            Column {
+                anchors.fill: parent
+                anchors.margins: Math.round(root.px * 0.8)
+                spacing: Math.round(root.px * 0.5)
+                Field {
+                    id: userField
+                    label: "LOGIN:"
+                    Component.onCompleted: {
+                        input.text = userModel.lastUser || (root.users.length ? root.users[0] : "")
+                    }
+                }
+                Field { id: passField; label: "PASSWORD:"; input.echoMode: TextInput.Password; input.passwordCharacter: "*" }
             }
-            MouseArea { id: goMouse; anchors.fill: parent; hoverEnabled: true; onClicked: root.login() }
         }
 
         Row {
-            width: block.width
             spacing: Math.round(root.px * 0.6)
-            Text {
-                text: "DESKTOP (F1):"
-                font.family: root.mono; font.pixelSize: root.px; color: root.dim
-            }
-            Text {
-                text: "< " + (root.sessions[root.session] || "").toUpperCase() + " >"
-                font.family: root.mono; font.pixelSize: root.px; font.bold: true; color: root.fg
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: root.session = (root.session + 1) % Math.max(1, sessionModel.count)
-                }
+            Btn { label: "LOGIN ->"; onActivated: root.login() }
+            Btn {
+                label: "DESKTOP: " + (root.sessions[root.session] || "").toUpperCase() + "  (F1)"
+                onActivated: root.session = (root.session + 1) % Math.max(1, sessionModel.count)
             }
         }
         Text {
@@ -232,11 +207,10 @@ Rectangle {
         else if (event.key === Qt.Key_Tab && (event.modifiers & Qt.ControlModifier)) { root.softKey(0); event.accepted = true }
     }
 
-    // status line (top) and message line, like the UNIX PC's Office screen
     Text {
-        anchors { left: parent.left; top: parent.top; margins: root.px }
-        text: (sddm.hostName || "").toUpperCase() + "   OPENSUSE TUMBLEWEED · AIWS RETRO"
-        font.family: root.mono; font.pixelSize: Math.round(root.px * 0.8); color: root.dim
+        anchors { right: parent.right; bottom: keys.top; margins: root.px }
+        text: (sddm.hostName ? sddm.hostName.toUpperCase() + " · " : "") + "OPENSUSE TUMBLEWEED · AIWS"
+        font.family: root.mono; font.pixelSize: Math.round(root.px * 0.75); color: root.dim
     }
     Row {
         id: keys
@@ -252,13 +226,13 @@ Rectangle {
                 height: Math.round(root.px * 2.6)
                 color: km.containsMouse && modelData[2] ? root.fg : "transparent"
                 border.width: 1
-                border.color: modelData[2] ? root.fg : root.faint
+                border.color: modelData[2] ? root.dim : Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.15)
                 Text {
                     anchors.centerIn: parent
                     horizontalAlignment: Text.AlignHCenter
                     text: "F" + (parent.index + 1) + (parent.modelData[0] ? "\n" + parent.modelData[0] : "")
-                    lineHeight: 1.1
-                    font.family: root.mono; font.pixelSize: Math.round(root.px * 0.75)
+                    lineHeight: 1.05
+                    font.family: root.pixel; font.pixelSize: 16
                     color: km.containsMouse && parent.modelData[2] ? root.bg : parent.modelData[2] ? root.fg : root.faint
                 }
                 MouseArea { id: km; anchors.fill: parent; hoverEnabled: true; onClicked: root.softKey(parent.index) }

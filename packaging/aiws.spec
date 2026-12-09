@@ -556,7 +556,7 @@ if [ -f %{_prefix}/lib/aiws/data/keys/aiws-build.asc ] && ! rpm -q gpg-pubkey-d0
 fi
 %tmpfiles_create %{_tmpfilesdir}/aiws.conf
 %service_add_post aiws-better-blur.service aiws-retro-effect.service aiws-firstboot.service aiws-apps-firstboot.service aiws-gpu-driver.service aiws-core.service aiws-core-boot.service aiws-core-boot-ok.service
-%systemd_user_post aiws-agents-update.timer aiws-update-check.timer aiws-core-notify.service aiws-wallet.service aiws-phone.service
+%systemd_user_post aiws-agents-update.timer aiws-retro-icons.path aiws-update-check.timer aiws-core-notify.service aiws-wallet.service aiws-phone.service
 # bash hook for interactive shells (fish uses vendor_conf.d)
 if ! grep -q '^# >>> aiws >>>$' %{_sysconfdir}/bash.bashrc.local 2>/dev/null; then
   printf '# >>> aiws >>>\n[ -r %{_prefix}/lib/aiws/data/shell/aiws.bash ] && . %{_prefix}/lib/aiws/data/shell/aiws.bash\n# <<< aiws <<<\n' \
@@ -573,7 +573,7 @@ fi
 
 %preun
 %service_del_preun aiws-better-blur.service aiws-retro-effect.service aiws-firstboot.service aiws-apps-firstboot.service aiws-gpu-driver.service aiws-core.service aiws-core-boot.service aiws-core-boot-ok.service
-%systemd_user_preun aiws-agents-update.timer aiws-update-check.timer aiws-core-notify.service aiws-wallet.service aiws-phone.service
+%systemd_user_preun aiws-agents-update.timer aiws-retro-icons.path aiws-update-check.timer aiws-core-notify.service aiws-wallet.service aiws-phone.service
 
 %postun
 %service_del_postun_without_restart aiws-firstboot.service aiws-apps-firstboot.service aiws-gpu-driver.service aiws-core-boot.service aiws-core-boot-ok.service

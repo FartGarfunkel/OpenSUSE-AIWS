@@ -34,7 +34,7 @@ from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QApplication,
                                QGraphicsDropShadowEffect,
                                QGridLayout, QHBoxLayout, QHeaderView, QKeySequenceEdit, QLabel,
                                QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
-                               QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSizePolicy,
+                               QPlainTextEdit, QProgressBar, QPushButton, QRadioButton, QScrollArea, QSizePolicy,
                                QSlider, QSpinBox, QStackedWidget, QStyleFactory, QTableWidget,
                                QTableWidgetItem, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
@@ -47,8 +47,7 @@ except ImportError:  # pragma: no cover
     psutil = None
 
 APP_ID = "aiws-control-center"
-# Inside AIWS Retro the Control Center wears the 80s: film grain, glowing red serif
-# titles, sections on faded Polaroid prints (retro_qss below)
+# Inside AIWS Retro the Control Center is one more phosphor window (retro_qss below)
 RETRO = os.environ.get("AIWS_DESKTOP") == "retro"
 
 # ---- palette ------------------------------------------------------------------
@@ -733,7 +732,10 @@ def card(title: str | None = None, subtitle: str | None = None, *, name: str = "
     lay.setContentsMargins(20, 18, 20, 18)
     lay.setSpacing(spacing)
     if title:
-        lay.addWidget(label(title, "cardTitle"))
+        t = label(title, "cardTitle")
+        if RETRO:
+            glow(t, radius=12)
+        lay.addWidget(t)
     if subtitle:
         s = label(subtitle, "cardSub", wrap=True)
         lay.addWidget(s)
@@ -747,6 +749,8 @@ def button(text: str, slot: Callable | None = None, *, kind: str | None = None, 
     b.setCursor(Qt.CursorShape.PointingHandCursor)
     if kind:
         b.setProperty("kind", kind)
+        if RETRO and kind == "primary":
+            glow(b, radius=18)
     if icon:
         b.setIcon(icon)
         b.setIconSize(QSize(16, 16))
@@ -3886,10 +3890,53 @@ class RetroPage(Page):
         row.append(button("Any colour…", self._pick, tip="Pick any RGB colour"))
         self.swatch = QLabel()
         self.swatch.setFixedSize(54, 26)
+        if RETRO:
+            glow(self.swatch, radius=18)
         row.append(self.swatch)
         self.hexlbl = label("", "mono")
         row.append(self.hexlbl)
         l.addLayout(hbox(*row))
+        self.lay.addWidget(c)
+
+        c, l = card("Colours on screen", "How everything on screen is coloured - pictures, websites, videos, games "
+                                         "and every app's icons, changed on the fly as they are shown.")
+        self.modes = {}
+        for key, name, desc in (("blend", "Phosphor and 80s colour",
+                                 "The phosphor and faded 80s colour blended: colours stay, tinted and soft (default)."),
+                                ("phosphor", "Phosphor only",
+                                 "Everything in your one phosphor colour, like a real terminal."),
+                                ("muted", "Muted 80s colour",
+                                 "Colour, but faded like an old Polaroid: soft dyes, milky blacks, cream highlights."),
+                                ("full", "Full colour", "Pictures and videos as they are (photo and video work).")):
+            rb = QRadioButton(name)
+            rb.toggled.connect(lambda on, k=key: on and self._colors(k))
+            self.modes[key] = rb
+            l.addWidget(setting_row(name, desc, rb))
+            if key == "blend":      # how much colour the blend keeps
+                self.strength = QSlider(Qt.Orientation.Horizontal)
+                self.strength.setRange(0, 100)
+                self.strength.setSingleStep(5)
+                self.strength.setPageStep(10)
+                self.strength.setMinimumWidth(240)
+                self.strength_val = label("", "kvVal")
+                self.strength.valueChanged.connect(lambda v: self.strength_val.setText(f"{v}%"))
+                self.strength.sliderReleased.connect(self._strength)
+                sw = QWidget()
+                sh = QHBoxLayout(sw)
+                sh.setContentsMargins(0, 0, 0, 0)
+                sh.addWidget(self.strength, 1)
+                sh.addWidget(self.strength_val)
+                self.strength_row = setting_row("Colour strength", "Left: all phosphor · right: the muted 80s colour",
+                                                sw)
+                l.addWidget(self.strength_row)
+        self.lay.addWidget(c)
+
+        c, l = card("See-through windows", "Like the openSUSE desktop's Glass: windows a little transparent (90 % the "
+                                           "one you use, 80 % the others) with the desktop blurred behind them; "
+                                           "fullscreen games and video stay solid. Off: solid and sharp.")
+        self.glass = QCheckBox("See-through windows")
+        self.glass.toggled.connect(self._glass)
+        l.addWidget(setting_row("Glass", "Applies at once", self.glass))
         self.lay.addWidget(c)
 
         c, l = card("CRT", "Scanlines, a phosphor glow and darker edges over everything on screen, games and videos "
@@ -3918,7 +3965,9 @@ class RetroPage(Page):
                   "Lock screen: SYSTEM LOCKED, typed like a terminal.",
                   "Window frames with _ □ X, the terminal font, phosphor line icons, square outlined widgets.",
                   "Terminals, editors, btop and the Hyprland desktop take the phosphor palette.",
-                  "Command line: aiws retro on|off · aiws retro color green|amber|white|#rrggbb · aiws retro crt 0..100"):
+                  "Every app's icon redrawn as a phosphor line icon, apps installed later too.",
+                  "Command line: aiws retro on|off · color green|amber|white|#rrggbb · "
+                  "colors blend|phosphor|muted|full · color-strength 0..100 · glass on|off · crt 0..100"):
             l.addWidget(label("• " + t, "muted", wrap=True))
         self.lay.addWidget(c)
         self.lay.addStretch(1)
@@ -3946,8 +3995,20 @@ class RetroPage(Page):
         self.to_retro.setEnabled(bool(st.get("installed")) and not st.get("running"))
         self.to_plasma.setEnabled(bool(st.get("running")) or bool(st.get("enabled")))
         col = st.get("color", "#33ff66")
-        self.swatch.setStyleSheet(f"background: {col}; border: 1px solid {BORDER2}; border-radius: 3px;")
+        self.swatch.setStyleSheet(f"background: {col}; border: 1px solid {BORDER2}; border-radius: 0;")
         self.hexlbl.setText(col)
+        for k, rb in self.modes.items():
+            rb.blockSignals(True)
+            rb.setChecked(k == st.get("colors", "blend"))
+            rb.blockSignals(False)
+        self.glass.blockSignals(True)
+        self.glass.setChecked(bool(st.get("glass")))
+        self.glass.blockSignals(False)
+        self.strength.blockSignals(True)
+        self.strength.setValue(int(st.get("color_strength", 60)))
+        self.strength.blockSignals(False)
+        self.strength_val.setText(f"{self.strength.value()}%")
+        self.strength_row.setEnabled(st.get("colors", "blend") == "blend")
         self.crt.blockSignals(True)
         self.crt.setValue(int(st.get("crt", 40)))
         self.crt.blockSignals(False)
@@ -3978,6 +4039,29 @@ class RetroPage(Page):
         c = QColorDialog.getColor(QColor(self.st.get("color", "#33ff66")), self, "Phosphor colour")
         if c.isValid():
             self._color(c.name())
+
+    def _glass(self, on: bool) -> None:
+        def work():
+            from .. import retro
+            return retro.set_glass(on)
+
+        self.win.runner.run(work, done=lambda _notes: self.refresh())
+
+    def _strength(self) -> None:
+        v = self.strength.value()
+
+        def work():
+            from .. import retro
+            return retro.set_color_strength(v)
+
+        self.win.runner.run(work, done=lambda _notes: self.refresh())
+
+    def _colors(self, mode: str) -> None:
+        def work():
+            from .. import retro
+            return retro.set_colors(mode)
+
+        self.win.runner.run(work, done=lambda _notes: self.refresh())
 
     def _crt(self) -> None:
         v = self.crt.value()
@@ -4201,79 +4285,86 @@ class ControlCenter(QMainWindow):
 
 # ---- application ----------------------------------------------------------------
 
-# ---- the 80s skin (inside AIWS Retro) ----------------------------------------------
-# Stranger Things by way of a shoebox of Polaroids: warm black with film grain, titles
-# in a glowing red serif, every section on a faded print with its cream border.
-RETRO_RED = "#e0262b"
-RETRO_CREAM = "#e6d8bd"
-RETRO_TEXT = "#efe3c8"
-RETRO_MUTED = "#a8977a"
-RETRO_MUSTARD = "#d9a520"
+# ---- the retro skin (inside AIWS Retro) ----------------------------------------------
+# The Control Center is one more window of the phosphor workstation: the desktop's own
+# colours (one phosphor tint, darker panels, highlighted bars), its VGA bitmap font for
+# headings, square 1 px frames like every window, and the lock screen's colour stripe
+# under each page title. The CRT effect's colour mode then treats it like everything else.
+
+_RETRO_UI: dict = {}
 
 
-def glow(w: QWidget, color: str = RETRO_RED, radius: int = 22) -> None:
-    """Neon: a soft halo of the text's own colour around it."""
+def _retro_ui() -> dict:
+    if not _RETRO_UI:
+        try:
+            from .. import retro
+            _RETRO_UI.update(retro.palette())
+        except Exception:  # noqa: BLE001 - the green phosphor then
+            from .. import retro_art
+            _RETRO_UI.update(retro_art.palette(retro_art.DEFAULT_TINT, retro_art.FONT))
+    return _RETRO_UI
+
+
+def glow(w: QWidget, color: str | None = None, radius: int = 24) -> None:
+    """Neon: a soft halo of the phosphor around it (titles, the colour stripe, swatches)."""
     eff = QGraphicsDropShadowEffect(w)
-    eff.setColor(QColor(color))
+    eff.setColor(QColor(color or _retro_ui()["ui"]["fg"]))
     eff.setBlurRadius(radius)
     eff.setOffset(0, 0)
     w.setGraphicsEffect(eff)
 
 
-def film_grain() -> str:
-    """A small tile of film grain (PNG, made once), for the window background."""
-    out = paths.USER_HOME / ".cache" / "aiws" / "cc-film-grain.png"
-    if not out.is_file():
-        import random
-        img = QImage(160, 160, QImage.Format.Format_ARGB32)
-        rnd = random.Random(1983)
-        for y in range(160):
-            for x in range(160):
-                v = rnd.randint(150, 255)
-                img.setPixelColor(x, y, QColor(v, int(v * 0.93), int(v * 0.82), rnd.randint(0, 16)))
-        out.parent.mkdir(parents=True, exist_ok=True)
-        img.save(str(out))
-    return str(out)
-
-
 def retro_qss() -> str:
-    serif = next((f for f in ("Noto Serif", "DejaVu Serif", "Liberation Serif") if f in set(QFontDatabase.families())),
-                 "serif")
-    try:
-        grain = film_grain()
-    except Exception:  # noqa: BLE001 - grain is cosmetic
-        grain = ""
-    bg = "#0d0a08"
+    p = _retro_ui()
+    u, rb = p["ui"], list(p["retro"].get("rainbow") or ())
+    fams = set(QFontDatabase.families())
+    pixel = p["retro"].get("pixel_font", "Mx437 IBM VGA 8x16")
+    head = f'"{pixel}"' if pixel in fams else f'"{p["retro"]["font"]}"'
+
+    def rgba(c: str, a: float) -> str:
+        return f"rgba({int(c[1:3], 16)},{int(c[3:5], 16)},{int(c[5:7], 16)},{a})"
+    # the stripe: hard colour bands along the bottom of the page title (as on the lock screen)
+    stops = ["stop:0 transparent", "stop:0.80 transparent"]
+    if rb:
+        n = len(rb)
+        for i, c in enumerate(rb):
+            a, b = 0.80 + 0.20 * i / n, 0.80 + 0.20 * (i + 1) / n
+            stops += [f"stop:{a + 0.0005:.4f} {c}", f"stop:{b:.4f} {c}"]
+    stripe = "qlineargradient(x1:0, y1:0, x2:0, y2:1, " + ", ".join(stops) + ")"
     return f"""
-QMainWindow, QDialog {{ background-color: {bg}; {f'background-image: url({grain});' if grain else ''} }}
-QFrame#sidebar {{ background: rgba(6,4,3,0.82); border-right: 1px solid #3a2a1e; }}
-QLabel#brand {{ font-family: "{serif}"; font-size: 11.5pt; font-weight: 800; color: {RETRO_RED}; }}
-QLabel#brandSub, QLabel#sideFoot {{ color: {RETRO_MUTED}; }}
-QListWidget#nav::item {{ color: {RETRO_TEXT}; border-radius: 0; }}
-QListWidget#nav::item:hover {{ background: rgba(230,216,189,0.06); }}
-QListWidget#nav::item:selected {{ background: rgba(224,38,43,0.16); color: #ff5a5f; border-left: 3px solid {RETRO_RED}; }}
-QLabel#pageTitle {{ font-family: "{serif}"; font-size: 24pt; font-weight: 800; color: {RETRO_RED}; }}
-QLabel#pageSub {{ color: {RETRO_MUTED}; }}
-QFrame#card, QFrame#hero {{
-    background: qradialgradient(cx:0.45, cy:0.4, radius:0.95, fx:0.4, fy:0.35, stop:0 #2b2019, stop:0.7 #1a130f, stop:1 #120d0a);
-    border-style: solid; border-color: {RETRO_CREAM}; border-width: 7px 7px 24px 7px; border-radius: 2px; }}
-QFrame#warnBox {{ background: rgba(217,165,32,0.10); border: 1px solid rgba(217,165,32,0.55); border-radius: 0; }}
-QFrame#infoBox {{ background: rgba(90,163,154,0.10); border: 1px solid rgba(90,163,154,0.45); border-radius: 0; }}
-QLabel#cardTitle {{ font-family: "{serif}"; font-size: 13pt; font-weight: 700; color: {RETRO_TEXT}; }}
+QMainWindow, QDialog {{ background-color: {u["bg0"]}; }}
+QFrame#sidebar {{ background: {u["bg1"]}; border-right: 1px solid {u["line"]}; }}
+QLabel#brand {{ font-family: {head}; font-size: 16px; color: {u["fg"]}; }}
+QLabel#brandSub, QLabel#sideFoot {{ color: {u["fg_dim"]}; }}
+QListWidget#nav::item {{ color: {u["fg_dim"]}; border-radius: 0; }}
+QListWidget#nav::item:hover {{ background: {u["bg2"]}; color: {u["fg"]}; }}
+QListWidget#nav::item:selected {{ background: {u["bg3"]}; color: {u["accent_bright"]}; border-left: 3px solid {u["fg"]}; }}
+QLabel#pageTitle {{ font-family: {head}; font-size: 32px; color: {u["fg"]}; padding-bottom: 14px; background: {stripe}; }}
+QLabel#pageSub {{ color: {u["fg_dim"]}; }}
+QFrame#card, QFrame#hero {{ background: {u["bg1"]}; border: 1px solid {u["line"]}; border-radius: 0; }}
+QFrame#warnBox {{ background: {rgba(u["fg"], 0.06)}; border: 1px solid {u["fg"]}; border-radius: 0; }}
+QFrame#infoBox {{ background: {rgba(u["fg"], 0.04)}; border: 1px solid {u["line"]}; border-radius: 0; }}
+QLabel#cardTitle {{ font-family: {head}; font-size: 16px; color: {u["fg"]}; }}
 QLabel#cardSub, QLabel#muted, QLabel#small, QLabel#rowDesc, QLabel#kvKey, QLabel#tileCaption,
-QLabel#tileSub {{ color: {RETRO_MUTED}; }}
-QLabel#rowTitle, QLabel#kvVal, QLabel#tileValue, QLabel#mono, QLabel#bigTitle {{ color: {RETRO_TEXT}; }}
-QPushButton {{ background: transparent; border: 1px solid {RETRO_CREAM}; border-radius: 0; color: {RETRO_TEXT}; }}
-QPushButton:hover {{ background: rgba(230,216,189,0.10); }}
-QPushButton[kind="primary"] {{ background: {RETRO_RED}; border-color: {RETRO_RED}; color: #fff4e6; }}
-QPushButton[kind="primary"]:hover {{ background: #f23a3f; border-color: #f23a3f; }}
-QLabel[badge] {{ border-radius: 0; }}
-QLabel[badge="ok"] {{ background: rgba(90,163,154,0.18); color: #8fd3c9; }}
-QLabel[badge="warn"] {{ background: rgba(217,165,32,0.18); color: {RETRO_MUSTARD}; }}
-QLabel[badge="bad"] {{ background: rgba(224,38,43,0.20); color: #ff6b6f; }}
-QSlider::groove:horizontal {{ height: 4px; background: #3a2a1e; }}
-QSlider::handle:horizontal {{ width: 14px; margin: -6px 0; background: {RETRO_RED}; border: 1px solid {RETRO_CREAM}; }}
-QSlider::sub-page:horizontal {{ background: {RETRO_RED}; }}
+QLabel#tileSub {{ color: {u["fg_dim"]}; }}
+QLabel#rowTitle, QLabel#kvVal, QLabel#tileValue, QLabel#mono, QLabel#bigTitle {{ color: {u["fg"]}; }}
+QPushButton {{ background: {u["bg2"]}; border: 1px solid {u["line"]}; border-radius: 0; color: {u["fg"]}; }}
+QPushButton:hover {{ background: {u["bg3"]}; border-color: {u["fg"]}; }}
+QPushButton:disabled {{ color: {u["fg_faint"]}; border-color: {u["bg3"]}; }}
+QPushButton[kind="primary"] {{ background: {u["fg"]}; border-color: {u["fg"]}; color: {u["bg0"]}; }}
+QPushButton[kind="primary"]:hover {{ background: {u["accent_bright"]}; border-color: {u["accent_bright"]}; }}
+QLabel[badge] {{ border-radius: 0; background: {u["bg3"]}; color: {u["fg"]}; }}
+QLabel[badge="bad"] {{ background: {u["fg"]}; color: {u["bg0"]}; }}
+QLineEdit, QComboBox, QSpinBox, QPlainTextEdit, QTextEdit {{ background: {u["bg0"]}; border: 1px solid {u["line"]};
+    border-radius: 0; color: {u["fg"]}; selection-background-color: {u["fg_dim"]}; selection-color: {u["bg0"]}; }}
+QCheckBox::indicator, QRadioButton::indicator {{ border: 1px solid {u["fg_dim"]}; background: {u["bg0"]}; border-radius: 0; }}
+QCheckBox::indicator:checked, QRadioButton::indicator:checked {{ background: {u["fg"]}; }}
+QSlider::groove:horizontal {{ height: 4px; background: {u["bg3"]}; }}
+QSlider::handle:horizontal {{ width: 12px; margin: -6px 0; background: {u["fg"]}; border: 1px solid {u["bg0"]}; border-radius: 0; }}
+QSlider::sub-page:horizontal {{ background: {u["fg_dim"]}; }}
+QScrollBar:vertical {{ background: {u["bg0"]}; width: 10px; }}
+QScrollBar::handle:vertical {{ background: {u["line"]}; min-height: 24px; border-radius: 0; }}
+QStatusBar {{ color: {u["fg_dim"]}; border-top: 1px solid {u["line"]}; }}
 """
 
 

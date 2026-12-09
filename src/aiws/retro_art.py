@@ -189,10 +189,12 @@ def _cls(spec) -> str:
 
 
 def frame(prefix: str, ox: float, oy: float, *, b: int = 2, s: int = 12, fill=None, line=None,
-          lw: int = 1, edges: str = "tlbr", rule_y: int | None = None, margins: int | None = None) -> str:
+          lw: int = 1, edges: str = "tlbr", rule_y: int | None = None, margins: int | None = None,
+          stripe: tuple[str, ...] | None = None) -> str:
     """A KSvg FrameSvg: 9 pieces named [prefix-]topleft ... bottomright, laid out at
     (ox, oy). The outline (lw px) is the outermost pixels of the edges in `edges`;
-    rule_y draws a horizontal rule at that row of the top pieces (title bars)."""
+    rule_y draws a horizontal rule at that row of the top pieces (title bars); stripe
+    draws the era's colour stripe (a pixel row per colour) along the top edge instead."""
     pre = f"{prefix}-" if prefix else ""
     top_h = b if rule_y is None else max(b, rule_y + 1)
     sizes = {"topleft": (b, top_h), "top": (s, top_h), "topright": (b, top_h),
@@ -210,7 +212,9 @@ def frame(prefix: str, ox: float, oy: float, *, b: int = 2, s: int = 12, fill=No
         parts = [_rect(x, y, w, h, _cls(fill))]
         if line is not None:
             paint = _cls(line)
-            if "top" in piece and "t" in edges:
+            if "top" in piece and stripe:
+                parts += [_rect(x, y + i, w, 1, f'style="fill:{c}"') for i, c in enumerate(stripe)]
+            elif "top" in piece and "t" in edges:
                 parts.append(_rect(x, y, w, lw, paint))
             if piece.endswith("left") or piece == "left":
                 if "l" in edges:
@@ -258,8 +262,10 @@ def plasma_style() -> dict[str, str]:
     files["widgets/translucentbackground.svg"] = files["widgets/background.svg"]
     files["opaque/dialogs/background.svg"] = files["dialogs/background.svg"]
     files["opaque/widgets/tooltip.svg"] = files["widgets/tooltip.svg"]
-    # the panel: black with a phosphor rule along its open edge (screen edges are disabled)
-    files["widgets/panel-background.svg"] = _svg(frame("", 0, 0, b=2, s=12, fill=(BG, 1), line=(TXT, 0.7), margins=2))
+    # the panel: black, with the era's colour stripe along its top edge (as under the AIWS
+    # console's and the Control Center's headings); the screen edges are disabled
+    files["widgets/panel-background.svg"] = _svg(frame("", 0, 0, b=len(RAINBOW), s=12, fill=(BG, 1), line=(TXT, 0.7),
+                                                       margins=2, stripe=RAINBOW))
     files["opaque/widgets/panel-background.svg"] = files["widgets/panel-background.svg"]
     # task buttons (the stock task managers): outlined boxes, the active one lit
     tasks = [frame("normal", 0, 0, fill=None, line=(TXT, 0.45), margins=4),
@@ -344,7 +350,9 @@ def _button_svg(kind: str, p: dict) -> str:
         "active": (None, u["fg"]), "inactive": (None, u["fg_faint"]),
         "hover": (u["fg"], u["bg0"]), "hover-inactive": (u["fg_dim"], u["bg0"]),
         "pressed": (u["accent_bright"], u["bg0"]), "pressed-inactive": (u["accent_bright"], u["bg0"]),
-        "deactivated": (None, u["line"]), "deactivated-inactive": (None, u["line"]),
+        # a button the window doesn't offer isn't drawn at all (the desk's panes: part of
+        # the desktop, never closed or minimised - only their titles show)
+        "deactivated": (None, None), "deactivated-inactive": (None, None),
     }
     if kind in ("alldesktops", "keepabove", "keepbelow"):   # toggles: lit while on
         states.update({"checked": (u["fg_dim"], u["bg0"]), "checked-inactive": (u["line"], u["bg0"])})
@@ -352,7 +360,7 @@ def _button_svg(kind: str, p: dict) -> str:
     for i, (state, (bg, fg)) in enumerate(states.items()):
         x = i * (BTN + 4)
         cell = _rect(x, 0, BTN, BTN, f'style="fill:{bg}"' if bg else 'style="fill:#000000;fill-opacity:0"')
-        body.append(f'<g id="{state}-center">{cell}{_glyph(kind, fg, x, 0)}</g>')
+        body.append(f'<g id="{state}-center">{cell}{_glyph(kind, fg, x, 0) if fg else ""}</g>')
     return _svg("\n".join(body), len(states) * (BTN + 4), BTN, scheme=False)
 
 
@@ -962,10 +970,14 @@ separator {{ background-color: {line}; }}
 ICON_THEME = "AIWS-Retro"
 
 
+ICON_DEFAULT = "#33ff66"      # the icons' own colour (written as the phosphor: GTK apps)
+
+
 def _icon(body: str) -> str:
     """A 22 px line icon in the colour scheme's text colour (KDE recolours it: phosphor)."""
     return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22" width="22" height="22">'
-            '<defs><style type="text/css" id="current-color-scheme">.ColorScheme-Text { color: #33ff66; }</style></defs>'
+            '<defs><style type="text/css" id="current-color-scheme">.ColorScheme-Text { color: ' + ICON_DEFAULT
+            + '; }</style></defs>'
             '<g class="ColorScheme-Text" style="fill:none;stroke:currentColor;stroke-width:1.4;'
             f'stroke-linecap:square;stroke-linejoin:miter">{body}</g></svg>\n')
 
@@ -1012,6 +1024,117 @@ RETRO_ICONS = {
 }
 
 
+# well-known apps, drawn by hand in the same line style (an app's own logo, simplified the
+# way icon themes do); the rest are traced from the app's own icon (aiws.retro_icons)
+APP_ICONS = {
+    "steam": _icon('<circle cx="11" cy="11" r="8.3"/><circle cx="14.3" cy="8.2" r="2.7"/>'
+                   f'<circle cx="14.3" cy="8.2" r="0.9" {_FILL}/><path d="M12.2 10 L8.6 12.9"/>'
+                   '<circle cx="7.4" cy="14" r="1.7"/>'),
+    "firefox": _icon('<circle cx="11" cy="11" r="8.3"/><path d="M5.2 6.4 Q6.6 3.9 9.4 3.4 Q7.9 5.1 8.5 6.9 '
+                     'Q10.6 5.9 13 6.8 Q16.3 8.3 15.8 12 Q15.2 15.8 11.2 16.1 Q7.8 16.2 6.4 13.4"/>'),
+    "browser": RETRO_ICONS["aiws-retro-browser"],
+    "discord": _icon('<path d="M5 6.3 Q11 4.3 17 6.3 L19.2 14.8 Q16.8 17.3 14.2 17.4 L13.2 15.7 Q11 16.2 8.8 15.7 '
+                     'L7.8 17.4 Q5.2 17.3 2.8 14.8 Z"/><circle cx="8.4" cy="11.4" r="1.3"/><circle cx="13.6" cy="11.4" r="1.3"/>'),
+    "spotify": _icon('<circle cx="11" cy="11" r="8.3"/><path d="M6.3 8.7 Q11.6 7.1 16 9.4 M6.9 11.6 Q11 10.5 14.9 12.3 '
+                     'M7.6 14.4 Q10.8 13.6 13.9 14.9"/>'),
+    "vlc": _icon('<path d="M11 3 L16.2 17.3 H5.8 Z M8.4 10 H13.6 M7.1 13.6 H14.9 M3.5 18.7 H18.5"/>'),
+    "obs": _icon('<circle cx="11" cy="11" r="8.3"/><circle cx="11" cy="7.2" r="2.2"/><circle cx="7.6" cy="13" r="2.2"/>'
+                 '<circle cx="14.4" cy="13" r="2.2"/>'),
+    "blender": _icon('<circle cx="12.6" cy="12" r="5.6"/><circle cx="12.6" cy="12.4" r="2"/>'
+                     '<path d="M8.4 8.2 L3 4.6 M7.2 11.2 H2.8 M9 14.8 L5 17.6"/>'),
+    "krita": _icon('<path d="M3.8 18.2 Q4.7 14.6 7.7 14.9 Q9.4 15.3 8.8 17.1 Q7.9 19.1 3.8 18.2 Z '
+                   'M8.6 14.7 L17.4 4.4 L18.6 5.6 L10.1 15.7"/>'),
+    "gimp": _icon('<path d="M3 13 Q3 6 9.5 5 Q16.5 4 18.5 9.5 Q19.5 13 17 15.5 Q13 19 7.5 17.5 Q3 16 3 13 Z"/>'
+                  '<circle cx="9.6" cy="10" r="1.6"/><circle cx="14" cy="9.6" r="1.6"/><path d="M10 14.3 Q12 15.5 14 14"/>'),
+    "inkscape": _icon('<path d="M11 2.8 L18.2 10.4 H14.2 L15.6 14.8 H6.4 L7.8 10.4 H3.8 Z M9 17.8 H13 M10 19.6 H12"/>'),
+    "audacity": _icon('<path d="M2.7 11 H4.6 L5.8 7 L7.3 15 L8.8 4.8 L10.3 17.2 L11.8 8 L13.3 14 L14.8 9 L16.2 13 '
+                      'L17.4 11 H19.3"/>'),
+    "writer": _page('<path d="M7.5 10 H15 M7.5 12.5 H15 M7.5 15 H15 M7.5 17.5 H11.5"/>'),
+    "calc": _page('<path d="M7 10 H15.5 M7 13 H15.5 M7 16 H15.5 M10 9 V17.5 M13 9 V17.5"/>'),
+    "impress": _icon('<rect x="2.7" y="3.7" width="16.6" height="11.6"/><path d="M11 15.3 V18.3 M7 19.3 H15 M6 11.5 L9 8.5 '
+                     'L11.5 11 L16 6.5"/>'),
+    "office": RETRO_ICONS["aiws-retro-document"],
+    "mail": RETRO_ICONS["aiws-retro-mail"],
+    "code": _icon('<rect x="2.7" y="3.7" width="16.6" height="14.6"/><path d="M8.5 8 L5.5 11 L8.5 14 M13.5 8 L16.5 11 '
+                  'L13.5 14 M12 7 L10 15"/>'),
+    "editor": RETRO_ICONS["aiws-retro-editor"],
+    "claude": _icon('<path d="M11 3 V19 M3 11 H19 M5.3 5.3 L16.7 16.7 M16.7 5.3 L5.3 16.7"/>'),
+    "telegram": _icon('<path d="M2.8 10.4 L19.2 3.8 L16.2 18.2 L10.6 13.6 Z M10.6 13.6 L19.2 3.8 M10.6 13.6 L9.8 18 '
+                      'L12.6 15.3"/>'),
+    "chat": RETRO_ICONS["aiws-retro-chat"],
+    "games": RETRO_ICONS["aiws-retro-games"],
+    "video": RETRO_ICONS["aiws-retro-video"],
+    "music": RETRO_ICONS["aiws-retro-music"],
+    "image": RETRO_ICONS["aiws-retro-image"],
+    "pdf": _page('<path d="M7.5 10 H15 M7.5 12.5 H15 M7.5 15 H15 M7.5 17.5 H11"/><rect x="11.5" y="15.7" width="3.5" height="2.3"/>'),
+    "terminal": RETRO_ICONS["aiws-retro-terminal"],
+    "files": RETRO_ICONS["aiws-retro-folder"],
+    "software": RETRO_ICONS["aiws-retro-software"],
+    "settings": RETRO_ICONS["aiws-retro-settings"],
+    "calculator": _icon('<rect x="4.7" y="2.7" width="12.6" height="16.6"/><rect x="7" y="5" width="8" height="3"/>'
+                        '<path d="M7.5 11 H8.5 M10.5 11 H11.5 M13.5 11 H14.5 M7.5 13.8 H8.5 M10.5 13.8 H11.5 M13.5 13.8 H14.5 '
+                        'M7.5 16.6 H8.5 M10.5 16.6 H11.5 M13.5 16.6 H14.5"/>'),
+    "phone": RETRO_ICONS["aiws-retro-phone"],
+}
+# icon names (as apps' .desktop files give them) -> APP_ICONS; first match wins
+APP_MATCH = (
+    (r"steam|com\.valvesoftware\.steam", "steam"),
+    (r"(org\.mozilla\.)?firefox(-esr)?|firefox.*", "firefox"),
+    (r"app\.zen_browser\.zen|zen(-browser)?|vivaldi.*|com\.vivaldi\.vivaldi|chromium.*|org\.chromium\.chromium|"
+     r"google-chrome.*|com\.google\.chrome|brave.*|com\.brave\.browser|org\.gnome\.epiphany|librewolf.*|"
+     r"io\.gitlab\.librewolf.*|org\.kde\.falkon|microsoft-edge.*|opera.*|io\.github\.ungoogled.*|helium.*", "browser"),
+    (r"discord.*|com\.discordapp\.discord|dev\.vencord\.vesktop|vesktop|webcord", "discord"),
+    (r"spotify.*|com\.spotify\.client", "spotify"),
+    (r"vlc|org\.videolan\.vlc", "vlc"),
+    (r"obs|com\.obsproject\.studio", "obs"),
+    (r"blender.*|org\.blender\.blender", "blender"),
+    (r"krita|org\.kde\.krita", "krita"),
+    (r"gimp.*|org\.gimp\.gimp", "gimp"),
+    (r"inkscape|org\.inkscape\.inkscape", "inkscape"),
+    (r"audacity|org\.audacityteam\.audacity|org\.tenacityaudio\.tenacity", "audacity"),
+    (r"libreoffice.*writer|org\.libreoffice\.libreoffice\.writer|writer", "writer"),
+    (r"libreoffice.*calc|calc", "calc"),
+    (r"libreoffice.*impress|impress", "impress"),
+    (r"libreoffice.*|org\.libreoffice\.libreoffice|onlyoffice.*|org\.onlyoffice.*|wps-office.*", "office"),
+    (r"thunderbird.*|org\.mozilla\.thunderbird|evolution|org\.gnome\.evolution|org\.kde\.kmail.*|kmail.*|geary", "mail"),
+    (r"code|com\.visualstudio\.code|vscodium|com\.vscodium\.codium|code-oss|dev\.zed\.zed|zed|"
+     r"co\.anysphere\.cursor|cursor|jetbrains-.*|com\.jetbrains\..*", "code"),
+    (r"org\.kde\.kate|kate|org\.kde\.kwrite|kwrite|gedit|org\.gnome\.texteditor|mousepad", "editor"),
+    (r"claude.*|com\.anthropic\.claude", "claude"),
+    (r"telegram.*|org\.telegram\.desktop", "telegram"),
+    (r"signal.*|org\.signal\.signal|element.*|im\.riot\.riot|org\.gnome\.fractal|slack|com\.slack\.slack|"
+     r"org\.kde\.neochat|neochat|whatsapp.*", "chat"),
+    (r"lutris|net\.lutris\.lutris|com\.usebottles\.bottles|bottles|net\.davidotek\.pupgui2|protonup.*|"
+     r"io\.github\..*protonplus.*|com\.github\.mtkennerly\.ludusavi|org\.prismlauncher\.prismlauncher|"
+     r"minecraft.*|retroarch|org\.libretro\.retroarch|gamemode|game-mode", "games"),
+    (r"org\.kde\.kdenlive|kdenlive|shotcut|org\.shotcut\.shotcut|mpv|io\.mpv\.mpv|org\.kde\.haruna|haruna|"
+     r"celluloid|io\.github\.celluloid_player\.celluloid|totem|org\.gnome\.totem|smplayer|handbrake.*|"
+     r"fr\.handbrake\.ghb", "video"),
+    (r"org\.kde\.elisa|elisa|rhythmbox|org\.gnome\.rhythmbox3|strawberry|org\.strawberrymusicplayer.*|"
+     r"amarok|clementine|lollypop", "music"),
+    (r"org\.kde\.gwenview|gwenview|eog|org\.gnome\.eog|org\.gnome\.loupe|loupe|shotwell|digikam|org\.kde\.digikam", "image"),
+    (r"org\.kde\.okular|okular|evince|org\.gnome\.evince|org\.gnome\.papers", "pdf"),
+    (r"org\.kde\.konsole|konsole|kitty|org\.gnome\.console|gnome-terminal|com\.mitchellh\.ghostty|ghostty|"
+     r"foot|alacritty|org\.wezfurlong\.wezterm|utilities-terminal", "terminal"),
+    (r"org\.kde\.dolphin|system-file-manager|nautilus|org\.gnome\.nautilus|thunar", "files"),
+    (r"org\.kde\.discover|plasmadiscover|system-software-install|org\.gnome\.software|io\.github\.flattool.*|"
+     r"myrlyn|org\.opensuse\.myrlyn", "software"),
+    (r"systemsettings|preferences-system|org\.gnome\.settings", "settings"),
+    (r"org\.kde\.kcalc|kcalc|accessories-calculator|org\.gnome\.calculator|qalculate.*", "calculator"),
+    (r"org\.kde\.kdeconnect.*|kdeconnect.*", "phone"),
+)
+
+
+def app_icon(name: str) -> str | None:
+    """The hand-drawn line icon for an app's icon name, if it is a well-known one."""
+    import re
+    n = name.lower()
+    for rx, key in APP_MATCH:
+        if re.fullmatch(rx, n):
+            return APP_ICONS[key]
+    return None
+
+
 def mime_icon(name: str) -> str:
     """The retro file-type icon for a freedesktop mimetype icon name."""
     n = name.lower().removesuffix(".svg")
@@ -1047,12 +1170,16 @@ MIME_GENERIC = ("inode-directory", "text-x-generic", "text-plain", "image-x-gene
 def icon_index() -> str:
     dirs = {"apps": "Applications", "places": "Places", "devices": "Devices", "mimetypes": "MimeTypes",
             "status": "Status"}
+    # every other app's icon, drawn on a pixel grid per size (aiws.retro_icons)
+    gen = ["gen/16", "gen/scalable"]
     out = ["[Icon Theme]", "Name=AIWS Retro", "Comment=Phosphor line icons (AIWS Retro)",
            "Inherits=breeze-dark,breeze,hicolor", "Example=folder",
            "FollowsColorScheme=true",            # KDE recolours the line icons: phosphor
-           "Directories=" + ",".join(dirs), ""]
+           "Directories=" + ",".join([*dirs, *gen]), ""]
     for d, ctx in dirs.items():   # one 22 px set for every size: line icons, like the era
         out += [f"[{d}]", "Size=22", "MinSize=8", "MaxSize=512", "Type=Scalable", f"Context={ctx}", ""]
+    out += ["[gen/16]", "Size=16", "Type=Fixed", "Context=Applications", "",
+            "[gen/scalable]", "Size=32", "MinSize=17", "MaxSize=512", "Type=Scalable", "Context=Applications", ""]
     return "\n".join(out)
 
 

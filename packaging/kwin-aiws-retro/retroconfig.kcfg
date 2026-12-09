@@ -7,8 +7,10 @@
     <group name="Effect-aiws_retro">
         <!-- the phosphor colour: green 51,255,102 · amber 255,176,0 · or any -->
         <entry name="Tint" type="Color"><default>51,255,102</default></entry>
-        <!-- 0 = original colours, 1 = fully monochrome phosphor -->
+        <!-- the colours on screen (aiws retro colors): Mono 1 = everything in the phosphor
+             (pictures, web, video, games, icons); Fade 1 = muted 80s colour (faded Polaroid) -->
         <entry name="Mono" type="Double"><default>0.0</default></entry>
+        <entry name="Fade" type="Double"><default>0.0</default></entry>
         <!-- CRT (aiws retro crt 0..100 sets these): dark gaps between scan lines, bloom around
              bright strokes, darker edges, the tube's own faint glow in the blacks -->
         <entry name="Scanlines" type="Double"><default>0.14</default></entry>

@@ -1,0 +1,10 @@
+[Unit]
+Description=AIWS Retro: draw apps' icons in phosphor (no-op while Plasma's look is in use)
+
+[Service]
+Type=oneshot
+# an install writes many files: let it finish first
+ExecStartPre=/usr/bin/sleep 8
+ExecStart=/usr/bin/aiws retro icons --quiet
+Nice=10
+IOSchedulingClass=idle

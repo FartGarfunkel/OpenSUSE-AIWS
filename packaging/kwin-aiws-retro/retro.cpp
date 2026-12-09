@@ -45,6 +45,7 @@ void RetroEffect::readConfig()
     RetroConfig::self()->read();
     m_tint = RetroConfig::tint();
     m_mono = std::clamp<float>(RetroConfig::mono(), 0.0f, 1.0f);
+    m_fade = std::clamp<float>(RetroConfig::fade(), 0.0f, 1.0f);
     m_scanlines = std::clamp<float>(RetroConfig::scanlines(), 0.0f, 1.0f);
     m_glow = std::clamp<float>(RetroConfig::glow(), 0.0f, 1.0f);
     m_vignette = std::clamp<float>(RetroConfig::vignette(), 0.0f, 1.0f);
@@ -53,7 +54,7 @@ void RetroEffect::readConfig()
 
 bool RetroEffect::isActive() const
 {
-    return m_scanlines > 0 || m_glow > 0 || m_vignette > 0 || m_lift > 0 || m_mono > 0;
+    return m_scanlines > 0 || m_glow > 0 || m_vignette > 0 || m_lift > 0 || m_mono > 0 || m_fade > 0;
 }
 
 void RetroEffect::reconfigure(ReconfigureFlags)
@@ -148,6 +149,7 @@ bool RetroEffect::paintScreen(const RenderTarget &renderTarget, const RenderView
     m_shader->setColorspaceUniforms(off->color, renderTarget.colorDescription(), RenderingIntent::Perceptual);
     m_shader->setUniform("tint", QVector3D(m_tint.redF(), m_tint.greenF(), m_tint.blueF()));
     m_shader->setUniform("mono", m_mono);
+    m_shader->setUniform("fade", m_fade);
     m_shader->setUniform("scanlines", m_scanlines);
     m_shader->setUniform("glow", m_glow);
     m_shader->setUniform("vignette", m_vignette);

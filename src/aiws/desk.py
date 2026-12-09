@@ -15,6 +15,7 @@ more, Alt+Escape closes one, Ctrl+Alt+arrows move between them.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import time
@@ -27,7 +28,10 @@ HUD_CLASS = "aiws-hud"            # legacy single-column HUD (desk_layout = "hud
 PANELS = [("aiws-hud-cpu", "[1] CPU / CORES", "cpu"),
           ("aiws-hud-gpu", "[2] GPU COMPUTE", "gpu"),
           ("aiws-hud-mem", "[3] MEM / I/O & TOP PROCESSES", "mem")]
-ALL_CLASSES = [SHELL_CLASS, HUD_CLASS] + [c for c, _, _ in PANELS]
+# AIWS Retro: every pane its own window with a title bar, like a workstation's screen
+STRATA_CLASS = "aiws-desk-strata"
+CORE_CLASS = "aiws-desk-core"
+ALL_CLASSES = [SHELL_CLASS, HUD_CLASS, STRATA_CLASS, CORE_CLASS] + [c for c, _, _ in PANELS]
 KWIN_ID = "aiws-desk"
 AUTOSTART = Path(os.environ.get("XDG_CONFIG_HOME", paths.USER_HOME / ".config")) / "autostart" / "aiws-desk.desktop"
 SESSION = paths.STATE / "desk.kitty-session"
@@ -90,7 +94,20 @@ def refresh_if_running() -> bool:
     return True
 
 
+def windows_layout() -> bool:
+    """AIWS Retro: the panes as separate titled windows (Desktop Shell, STRATA, AIWS CORE,
+    [1] CPU, [2] GPU, [3] MEM) instead of one bezel with splits."""
+    try:
+        from . import retro
+        return retro.active()
+    except Exception:  # noqa: BLE001 - the classic desk then
+        return False
+
+
 def running() -> dict:
+    if windows_layout():
+        return {"shell": _running(SHELL_CLASS) and _running(STRATA_CLASS) and _running(CORE_CLASS),
+                "hud": all(_running(c) for c, _, _ in PANELS)}
     return {"shell": _running(SHELL_CLASS), "hud": _running(HUD_CLASS)}
 
 
@@ -104,8 +121,14 @@ def shell_command() -> str:
 
 
 def write_session() -> Path:
-    """kitty session: shell on the left, AI monitor + Core stacked on the right."""
+    """kitty session: shell on the left, AI monitor + Core stacked on the right
+    (AIWS Retro: the shell alone; STRATA and AIWS CORE are windows of their own)."""
     SESSION.parent.mkdir(parents=True, exist_ok=True)
+    if windows_layout():
+        SESSION.write_text("# AIWS Desk: Desktop Shell (managed by aiws desk)\n"
+                           f"cd {paths.USER_HOME}\n"
+                           f"launch --title 'Desktop Shell' --var aiws=shell {shell_command()}\n")
+        return SESSION
     left = int(round(100 * float(settings.get("desktop.desk_split", 0.5))))
     SESSION.write_text(
         "# AIWS Desk: Desktop Shell layout (managed by aiws desk)\n"
@@ -140,7 +163,9 @@ def write_hud_session() -> Path:
 
 def frame_style() -> str:
     """bezel (default): no title bar, thin green frame. none: no frame at all.
-    titlebar: normal window decorations."""
+    titlebar: normal window decorations (always in AIWS Retro: _ [] X on every pane)."""
+    if windows_layout():
+        return "titlebar"
     f = str(settings.get("desktop.desk_frame", "bezel") or "bezel")
     return f if f in ("bezel", "none", "titlebar") else "bezel"
 
@@ -171,6 +196,36 @@ def _kitty(cls: str, title: str, *args: str, font: float | None = None) -> None:
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+PANE_RULE = "aiws-desk-panes"
+
+
+def pane_rule() -> bool:
+    """A KWin window rule: the desk's panes are part of the desktop - they can't be closed,
+    minimised or maximised, so their title bars show no buttons (AIWS Retro's frame doesn't
+    draw buttons a window doesn't offer). Kept as one named rule next to any of yours."""
+    w, r = shutil.which("kwriteconfig6"), shutil.which("kreadconfig6")
+    if not w or not r:
+        return False
+    cur = subprocess.run([r, "--file", "kwinrulesrc", "--group", "General", "--key", "rules"],
+                         capture_output=True, text=True).stdout.strip()
+    ids = [i for i in cur.split(",") if i]
+    if PANE_RULE not in ids:
+        ids.append(PANE_RULE)
+        subprocess.call([w, "--file", "kwinrulesrc", "--group", "General", "--key", "rules", ",".join(ids)])
+        subprocess.call([w, "--file", "kwinrulesrc", "--group", "General", "--key", "count", str(len(ids))])
+    rx = "^(" + "|".join(re.escape(c) for c in ALL_CLASSES) + ")$"
+    for k, v in (("Description", "AIWS desk: panes are part of the desktop"), ("wmclass", rx),
+                 ("wmclassmatch", "3"), ("wmclasscomplete", "false"),
+                 ("minimize", "false"), ("minimizerule", "2"),
+                 ("maximizehoriz", "false"), ("maximizehorizrule", "2"),
+                 ("maximizevert", "false"), ("maximizevertrule", "2")):
+        subprocess.call([w, "--file", "kwinrulesrc", "--group", PANE_RULE, "--key", k, v])
+    # never "can't be closed": that holds up logging out (Plasma waits for every window)
+    for k in ("closeable", "closeablerule"):
+        subprocess.call([w, "--file", "kwinrulesrc", "--group", PANE_RULE, "--key", k, "--delete"])
+    return True
+
+
 def install_kwin_script() -> bool:
     if desktop.current() != "kde":
         return False
@@ -186,6 +241,8 @@ def install_kwin_script() -> bool:
     grp = ["--file", "kwinrc", "--group", f"Script-{KWIN_ID}"]
     subprocess.call([w, "--file", "kwinrc", "--group", "Plugins", "--key", f"{KWIN_ID}Enabled", "true"])
     subprocess.call([w, *grp, "--key", "frame", frame_style()])
+    subprocess.call([w, *grp, "--key", "layout", "windows" if windows_layout() else "classic"])
+    pane_rule()
     for key, default in (("shellRatio", 0.77), ("gap", 12)):
         subprocess.call([w, *grp, "--key", key, str(settings.get(f"desktop.desk_{'ratio' if key == 'shellRatio' else 'gap'}", default))])
     q = shutil.which("qdbus6") or shutil.which("qdbus")
@@ -261,6 +318,21 @@ def start() -> int:
     install_hypr_desk()
     tidy_desktop()
     started = []
+    if windows_layout():
+        if not _running(SHELL_CLASS):
+            _kitty(SHELL_CLASS, "Desktop Shell", "--session", str(write_session()))
+            started.append("Desktop Shell")
+        for cls, title, panel in ((STRATA_CLASS, "STRATA", "ai"), (CORE_CLASS, "AIWS CORE", "core")):
+            if not _running(cls):
+                _kitty(cls, title, "env", f"AIWS_MONITOR_PANEL={panel}", "aiws", "monitor")
+                started.append(title)
+        if settings.get("desktop.desk_hud", True):
+            for cls, title, panel in PANELS:
+                if not _running(cls):
+                    _kitty(cls, title, "env", f"AIWS_MONITOR_PANEL={panel}", "aiws", "monitor", font=9)
+                    started.append(title)
+        util.say(f"desk: started {', '.join(started)}" if started else "desk: already running")
+        return 0
     if not _running(SHELL_CLASS):
         _kitty(SHELL_CLASS, "Desktop Shell", "--session", str(write_session()))
         started.append("Desktop Shell")

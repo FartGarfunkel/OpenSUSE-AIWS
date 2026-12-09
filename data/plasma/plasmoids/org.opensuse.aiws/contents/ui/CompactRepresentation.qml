@@ -10,7 +10,11 @@ MouseArea {
     id: compact
 
     readonly property bool vertical: Plasmoid.formFactor === 3 /* PlasmaCore.Types.Vertical */
-    Layout.minimumWidth: vertical ? Kirigami.Units.iconSizes.small : height
+    // inside AIWS Retro: a labelled box like the bar's ☰ APPS (and the AIWS console's own)
+    readonly property bool retro: !!root.status && !!root.status.retro && root.status.retro.running
+    Layout.minimumWidth: retro ? retroLabel.implicitWidth + Math.round(height * 0.7) : vertical ? Kirigami.Units.iconSizes.small : height
+    Layout.preferredWidth: Layout.minimumWidth
+    Layout.maximumWidth: retro ? Layout.minimumWidth : -1
     Layout.minimumHeight: vertical ? width : Kirigami.Units.iconSizes.small
 
     hoverEnabled: true
@@ -22,8 +26,30 @@ MouseArea {
         else root.expanded = !wasExpanded
     }
 
+    Rectangle {
+        visible: compact.retro
+        anchors.fill: parent
+        anchors.topMargin: Math.round(parent.height * 0.14)
+        anchors.bottomMargin: anchors.topMargin
+        readonly property bool lit: compact.containsMouse || root.expanded
+        readonly property color fg: root.attention ? Kirigami.Theme.neutralTextColor : Kirigami.Theme.textColor
+        color: lit ? fg : "transparent"
+        border.width: 1
+        border.color: fg
+        Text {
+            id: retroLabel
+            anchors.centerIn: parent
+            // ! something needs a look · * a model or agent is at work
+            text: "AIWS" + (root.attention ? " !" : root.active ? " *" : "")
+            font.family: "Mx437 IBM VGA 8x16"
+            font.pixelSize: 16
+            color: parent.lit ? Kirigami.Theme.backgroundColor : parent.fg
+        }
+    }
+
     Kirigami.Icon {
         id: icon
+        visible: !compact.retro
         anchors.fill: parent
         anchors.margins: Math.round(Math.min(parent.width, parent.height) * 0.06)
         source: Qt.resolvedUrl("../images/aiws-start.png")
@@ -40,7 +66,7 @@ MouseArea {
     }
 
     Dot {
-        visible: root.active
+        visible: root.active && !compact.retro
         color: root.pal.accent
         anchors.right: icon.right
         anchors.bottom: icon.bottom
@@ -55,7 +81,7 @@ MouseArea {
     }
 
     Dot {
-        visible: root.attention
+        visible: root.attention && !compact.retro
         color: root.pal.amber
         anchors.right: icon.right
         anchors.top: icon.top

@@ -414,12 +414,12 @@ def cmd_theme(a) -> int:
         from . import glass
         arg = a.rest[1] if len(a.rest) > 1 else "status"
         if arg == "toggle":
-            arg = "off" if glass.enabled() else "on"
+            arg = "off" if glass.plasma_enabled() else "on"
         if arg in ("on", "off"):
             for item in glass.set_glass(arg == "on"):
                 util.say(item)
             return 0
-        print(f"glass: {'on' if glass.enabled() else 'off'} (title bars {glass.frame_opacity():.0%}, "
+        print(f"glass: {'on' if glass.plasma_enabled() else 'off'} (title bars {glass.frame_opacity():.0%}, "
               f"terminals {glass.terminal_opacity():.0%})")
         return 0
     if sub == "list":

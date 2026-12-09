@@ -42,11 +42,19 @@ DECO_KEYS = ("library", "theme", "BorderSize", "BorderSizeAuto")
 
 
 def enabled() -> bool:
-    """Glass is the openSUSE Plasma desktop's look; AIWS Retro is solid and sharp."""
-    if bool(settings.get("theme.glass", True)):
-        from . import retro
-        return not retro.active()
-    return False
+    """Glass is the openSUSE Plasma desktop's look; AIWS Retro is solid and sharp unless
+    its own see-through windows are on (aiws retro glass on)."""
+    from . import retro
+    if retro.active():
+        return retro.glass()
+    return bool(settings.get("theme.glass", True))
+
+
+def plasma_enabled() -> bool:
+    """openSUSE Plasma's Glass (its colour scheme, panels, KWin keys); never while the
+    retro look is in place - AIWS Retro's see-through windows are its own look keys."""
+    from . import retro
+    return bool(settings.get("theme.glass", True)) and not retro.active()
 
 
 def frame_opacity() -> float:
@@ -358,7 +366,7 @@ def _undo_older_glass(saved: dict, done: list[str]) -> None:
 def sync() -> list[str]:
     """Every login: if the frosted effect became available or was set aside (KWin
     updated, effect being rebuilt by aiws-better-blur), re-apply Glass to match."""
-    if not enabled():
+    if not plasma_enabled():
         return []
     from . import desktop
     if desktop.current() != "kde":
@@ -372,7 +380,9 @@ def sync() -> list[str]:
 
 def set_glass(on: bool) -> list[str]:
     """Switch glass on or off everywhere AIWS themes (desktop, terminals)."""
-    from . import desktop, theme
+    from . import desktop, retro, theme
+    if retro.active():           # AIWS Retro's own see-through windows
+        return retro.set_glass(on)
     settings.set("theme.glass", bool(on))
     done: list[str] = []
     if desktop.current() == "kde":

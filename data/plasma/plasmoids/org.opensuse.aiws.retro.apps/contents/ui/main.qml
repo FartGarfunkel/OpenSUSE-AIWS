@@ -1,7 +1,7 @@
 /*
  * AIWS Retro: the ☰ APPS launcher. A text menu like the workstations of the 80s and
  * 90s: sections on the left, apps on the right; type to search, arrows to move,
- * Enter to start, Esc to close; right-click an app to pin or unpin it.
+ * Enter to start, Esc to close; right-click an app for its actions, favourites, desktop, bar, edit and uninstall.
  * The index is `aiws retro menu` (the installed .desktop files, read the way Plasma
  * reads them); apps start through `kstart --application` (Plasma's own launcher job).
  * Meta opens it (X-Plasma-Provides: org.kde.plasma.launchermenu).
@@ -11,6 +11,7 @@ import QtQuick.Layouts
 import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasma5support as P5Support
+import org.kde.plasma.extras as PlasmaExtras
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.workspace.dbus as DBus
 
@@ -92,6 +93,19 @@ PlasmoidItem {
         root.expanded = false
     }
     function isFavorite(id) { return favorites.indexOf(id) >= 0 }
+    function isPinned(id) { return (index.pinned || []).indexOf(id) >= 0 }
+    // the right-click menu's commands (aiws retro app ...): ids are checked here and there
+    function appCommand(what, app, key) {
+        if (!app || !/^[A-Za-z0-9._@+-]+\.desktop$/.test(app.id)) return
+        if (key && !/^[A-Za-z0-9._-]+$/.test(key)) return
+        run("aiws retro app " + what + " " + app.id + (key ? " " + key : ""))
+        if (what === "pin" || what === "unpin") {
+            const p = (index.pinned || []).filter(x => x !== app.id)
+            if (what === "pin") p.push(app.id)
+            const idx = Object.assign({}, index); idx.pinned = p; index = idx
+        }
+        if (what !== "pin" && what !== "unpin") root.expanded = false
+    }
     function toggleFavorite(id) {
         const f = favorites.slice()
         const i = f.indexOf(id)
@@ -173,6 +187,42 @@ PlasmoidItem {
             appList.currentIndex = 0
         }
         function ask(what) { full.pending = what; search.forceActiveFocus() }
+
+        // ---- right-click: what Plasma's launcher offers ------------------------------
+        function openMenu(app, item) {
+            appMenu.app = app
+            appMenu.clearMenuItems()
+            for (const a of (app.actions || [])) {
+                appMenu.addMenuItem(menuItem.createObject(appMenu, {text: a[1].toUpperCase(), what: "action", key: a[0]}))
+            }
+            if ((app.actions || []).length) appMenu.addMenuItem(menuItem.createObject(appMenu, {separator: true}))
+            const fixed = [
+                [root.isFavorite(app.id) ? "REMOVE FROM FAVORITES" : "ADD TO FAVORITES", "favorite"],
+                ["ADD TO DESKTOP", "desktop"],
+                [root.isPinned(app.id) ? "UNPIN FROM BAR" : "PIN TO BAR", root.isPinned(app.id) ? "unpin" : "pin"],
+                ["EDIT APPLICATION...", "edit"],
+                ["UNINSTALL OR MANAGE...", "uninstall"],
+            ]
+            for (const f of fixed) appMenu.addMenuItem(menuItem.createObject(appMenu, {text: f[0], what: f[1]}))
+            appMenu.visualParent = item
+            appMenu.openRelative()
+        }
+        Component {
+            id: menuItem
+            PlasmaExtras.MenuItem {
+                property string what: ""
+                property string key: ""
+                onClicked: {
+                    if (what === "favorite") root.toggleFavorite(appMenu.app.id)
+                    else root.appCommand(what, appMenu.app, key)
+                }
+            }
+        }
+        PlasmaExtras.Menu {
+            id: appMenu
+            property var app: null
+            placement: PlasmaExtras.Menu.RightPosedTopAlignedPopup
+        }
 
         ColumnLayout {
             anchors.fill: parent
@@ -345,7 +395,7 @@ PlasmoidItem {
                             acceptedButtons: Qt.LeftButton | Qt.RightButton
                             onEntered: appList.currentIndex = row.index
                             onClicked: mouse => {
-                                if (mouse.button === Qt.RightButton) root.toggleFavorite(row.modelData.id)
+                                if (mouse.button === Qt.RightButton) full.openMenu(row.modelData, row)
                                 else root.launch(row.modelData)
                             }
                         }

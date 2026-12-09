@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -63,6 +64,86 @@ def crt() -> int:
         return max(0, min(100, int(settings.get("retro.crt", 40))))
     except (TypeError, ValueError):
         return 40
+
+
+# the colours on screen: (CRT effect Mono, Fade) per mode. blend (the default): the phosphor
+# and the muted 80s colour mixed - colours still there, tinted toward the phosphor and faded;
+# phosphor: everything in the one colour (pictures, web, video, games, icons); muted: faded
+# Polaroid colour; full: as it is
+COLOR_MODES = {"blend": (0.5, 0.6), "phosphor": (1.0, 0.0), "muted": (0.0, 1.0), "full": (0.0, 0.0)}
+
+
+def colors() -> str:
+    m = str(settings.get("retro.colors", "blend") or "blend")
+    return m if m in COLOR_MODES else "blend"
+
+
+def color_strength() -> int:
+    """The blend's colour strength, 0 (all phosphor) .. 100 (the muted 80s colour)."""
+    try:
+        return max(0, min(100, int(settings.get("retro.color_strength", 60))))
+    except (TypeError, ValueError):
+        return 60
+
+
+def color_amounts() -> tuple[float, float]:
+    """(Mono, Fade) for the CRT effect: the mode's, or for the blend from its strength -
+    more colour is less phosphor and a little less fading."""
+    if colors() != "blend":
+        return COLOR_MODES[colors()]
+    c = color_strength() / 100
+    return round(1.0 - c, 2), round(0.6 - 0.3 * c, 2)
+
+
+def glass() -> bool:
+    """See-through windows in AIWS Retro (off: solid and sharp, the default)."""
+    return bool(settings.get("retro.glass", False))
+
+
+def _glass_keys() -> dict[str, str]:
+    from . import glass as g
+    on = glass()
+    frost = on and g.better_blur_installed()
+    a, i = g.window_opacity()
+    blur = str(min(15, max(1, int(settings.get("theme.glass_blur", 6) or 6))))
+    keys = {
+        _kid("kwinrc", ("Plugins",), "aiws-glassEnabled"): "true" if on else "false",
+        _kid("kwinrc", ("Plugins",), "contrastEnabled"): "false",
+        _kid("kwinrc", ("Plugins",), "better_blur_dxEnabled"): "true" if frost else "false",
+        _kid("kwinrc", ("Plugins",), "blurEnabled"): "true" if on and not frost else "false",
+    }
+    if on:
+        keys |= {_kid("kwinrc", ("Script-aiws-glass",), "activeOpacity"): str(a),
+                 _kid("kwinrc", ("Script-aiws-glass",), "inactiveOpacity"): str(i)}
+        if frost:
+            keys |= {_kid("kwinrc", ("Effect-better-blur-dx",), k): v for k, v in (
+                ("BlurMatching", "false"), ("BlurNonMatching", "true"), ("BlurDecorations", "true"),
+                ("BlurMenus", "true"), ("BlurDocks", "true"), ("BlurStrength", blur), ("NoiseStrength", "0"))}
+        else:
+            keys |= {_kid("kwinrc", ("Effect-blur",), "BlurStrength"): blur,
+                     _kid("kwinrc", ("Effect-blur",), "NoiseStrength"): "0"}
+    return keys
+
+
+def set_glass(on: bool) -> list[str]:
+    settings.set("retro.glass", bool(on))
+    if active():
+        want = look()
+        for k, v in want.items():
+            if any(x in k for x in ("aiws-glass", "blur", "contrast")):
+                _write(*_split(k), v)
+        from . import glass as g
+        if on:
+            g._install_glass_script()
+        g._kwin_reconfigure(load=("better_blur_dx",) if on and g.better_blur_installed() else ("blur",) if on else (),
+                            unload=() if on else ("blur", "better_blur_dx"))
+        _theme_apps()          # terminals' own transparency
+        try:
+            from . import desk
+            desk.refresh_if_running()
+        except Exception:  # noqa: BLE001 - its keep-alive brings it back anyway
+            pass
+    return ["see-through windows " + ("on" if on else "off")]
 
 
 def font() -> str:
@@ -161,14 +242,14 @@ def look(p: dict | None = None) -> dict[str, str | None]:
         _kid("kwinrc", deco, "ButtonsOnRight"): "IAX",
         _kid("kwinrc", deco, "BorderSize"): "Normal",
         _kid("kwinrc", deco, "BorderSizeAuto"): "false",
-        # solid and sharp: no blur, no see-through windows (AIWS Glass stays Plasma's)
-        _kid("kwinrc", ("Plugins",), "blurEnabled"): "false",
-        _kid("kwinrc", ("Plugins",), "contrastEnabled"): "false",
-        _kid("kwinrc", ("Plugins",), "better_blur_dxEnabled"): "false",
-        _kid("kwinrc", ("Plugins",), "aiws-glassEnabled"): "false",
+        # solid and sharp - or, with see-through windows on (aiws retro glass on), the
+        # openSUSE desktop's Glass: windows a little transparent, the desktop blurred behind
+        **_glass_keys(),
         _kid("kwinrc", ("Plugins",), "aiws_retroEnabled"): "true" if effect else "false",
         _kid("kwinrc", ("Effect-aiws_retro",), "Tint"): art.kde(p["ui"]["fg"]),
-        _kid("kwinrc", ("Effect-aiws_retro",), "Mono"): "0",
+        # the colours on screen (aiws retro colors): one phosphor, muted 80s colour or full
+        _kid("kwinrc", ("Effect-aiws_retro",), "Mono"): f"{color_amounts()[0]:g}",
+        _kid("kwinrc", ("Effect-aiws_retro",), "Fade"): f"{color_amounts()[1]:g}",
         # the CRT: at 40 % clearly a tube (bloom, raster, edges), never a colour wash
         _kid("kwinrc", ("Effect-aiws_retro",), "Scanlines"): f"{0.45 * strength:.3f}",
         _kid("kwinrc", ("Effect-aiws_retro",), "Glow"): f"{0.55 * strength:.3f}",
@@ -287,7 +368,8 @@ def write_icons() -> None:
     here (retro_art.RETRO_ICONS); anything else comes from Breeze Dark."""
     root = DATA_HOME / "icons" / art.ICON_THEME
     files = {"index.theme": art.icon_index()}
-    files |= {f"apps/{n}.svg": svg for n, svg in art.RETRO_ICONS.items()}
+    # the colour scheme recolours them in KDE apps; GTK apps show the colour written here
+    files |= {f"apps/{n}.svg": svg.replace(art.ICON_DEFAULT, tint()) for n, svg in art.RETRO_ICONS.items()}
     _write_files(root, files)
     # the bar's icons in hicolor too: found whatever icon theme you pick in Retro
     _write_files(DATA_HOME / "icons" / "hicolor" / "scalable" / "apps",
@@ -415,6 +497,11 @@ def env(kind: str) -> list[str]:
     Quick when it is already in place."""
     if kind == "retro":
         notes = _to_retro()
+        from . import retro_icons    # every app's icon drawn in phosphor: before Plasma starts when
+        if retro_icons.outdated():   # the drawing itself changed (once, a few seconds), else in
+            retro_icons.generate(quiet=True)   # the background (new and changed apps only)
+        else:
+            retro_icons.start_background()
     elif kind == "plasma":
         notes = _to_plasma()
     else:
@@ -437,6 +524,26 @@ def _theme_apps() -> None:
 
 # ---- the CRT on Hyprland (a screen shader: one full-screen pass) ------------------
 
+def _hypr_colors(mode: str) -> str:
+    """The colour mode in Hyprland's shader (the KWin effect's maths, on `lin`)."""
+    mono, fade = color_amounts() if mode == colors() else COLOR_MODES.get(mode, (0.0, 0.0))
+    out = ""
+    if mono > 0:
+        out += f"""    float k = l / max(dot(tl, vec3(0.2126, 0.7152, 0.0722)), 0.05);
+    vec3 p = tl * k;
+    float over = max(k * max(tl.r, max(tl.g, tl.b)) - 1.0, 0.0);
+    lin = mix(lin, min(p, vec3(1.0)) + min(over, 1.0) * 0.35 * (vec3(1.0) - tl), {mono:.2f});
+"""
+    if fade > 0:
+        out += f"""    vec3 g = pow(max(lin, vec3(0.0)), vec3(1.0 / 2.2));
+    float y = dot(g, vec3(0.299, 0.587, 0.114));
+    vec3 f = mix(vec3(y), g, 0.55) * 0.86 + vec3(0.075, 0.068, 0.06);
+    f *= mix(vec3(0.94, 1.0, 1.03), vec3(1.0, 0.97, 0.87), clamp(y, 0.0, 1.0));
+    lin = mix(lin, pow(max(f, vec3(0.0)), vec3(2.2)), {fade:.2f});
+"""
+    return out
+
+
 def hypr_shader(strength: int) -> str:
     """The same tube as the KWin effect, for Hyprland's screen shader (sRGB values)."""
     s = max(0, min(100, strength)) / 100
@@ -457,8 +564,12 @@ void main() {{
            + (tap(vec2(2.0, 0.0), res) + tap(vec2(-2.0, 0.0), res) + tap(vec2(0.0, 2.0), res) + tap(vec2(0.0, -2.0), res)) * 0.09
            + (tap(vec2(3.0, 1.0), res) + tap(vec2(-3.0, -1.0), res) + tap(vec2(1.0, -3.0), res) + tap(vec2(-1.0, 3.0), res)) * 0.05;
     c.rgb += {0.55 * s:.3f} * 0.9 * b;
-    float l = clamp(dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
-    c.rgb += vec3({t[0] / 255:.3f}, {t[1] / 255:.3f}, {t[2] / 255:.3f}) * {0.12 * s:.3f} * (1.0 - l);
+    vec3 tl = pow(vec3({t[0] / 255:.3f}, {t[1] / 255:.3f}, {t[2] / 255:.3f}), vec3(2.2));
+    vec3 lin = pow(max(c.rgb, vec3(0.0)), vec3(2.2));
+    float l = clamp(dot(lin, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
+{_hypr_colors(colors())}
+    c.rgb = pow(max(lin, vec3(0.0)), vec3(1.0 / 2.2));
+    c.rgb += pow(tl, vec3(1.0 / 2.2)) * {0.12 * s:.3f} * (1.0 - sqrt(l));
     float sl = 0.5 + 0.5 * cos(6.2831853 * v_texcoord.y * res.y / 3.0);
     c.rgb *= 1.0 - {0.45 * s:.3f} * sl;
     vec2 d = (v_texcoord - 0.5) * vec2(1.0, res.y / res.x);
@@ -497,7 +608,7 @@ def _live(colours: bool = False) -> None:
                         stderr=subprocess.DEVNULL)
     if q:
         subprocess.call([q, "org.kde.KWin", "/KWin", "reconfigure"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        verb = "loadEffect" if effect_installed() and crt() > 0 else "unloadEffect"
+        verb = "loadEffect" if effect_installed() and (crt() > 0 or colors() != "full") else "unloadEffect"
         subprocess.call([q, "org.kde.KWin", "/Effects", f"org.kde.kwin.Effects.{verb}", "aiws_retro"],
                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         subprocess.call([q, "org.kde.KWin", "/Effects", "org.kde.kwin.Effects.reconfigureEffect", "aiws_retro"],
@@ -523,6 +634,8 @@ def set_color(value: str) -> list[str]:
         _save_profiles(prof)
         _theme_apps()
         _live(colours=True)
+        from . import retro_icons    # the drawn app icons carry the colour for GTK apps
+        retro_icons.start_background()
         try:   # the desk's terminals take their border colours on the command line: restart them
             from . import desk
             desk.refresh_if_running()
@@ -534,8 +647,28 @@ def set_color(value: str) -> list[str]:
     return notes
 
 
+def set_colors(mode: str) -> list[str]:
+    if mode not in COLOR_MODES:
+        raise ValueError("aiws retro colors blend|phosphor|muted|full")
+    settings.set("retro.colors", mode)
+    return _effect_live() + [{"blend": "colours: phosphor and muted 80s colour, blended",
+                              "phosphor": "colours: everything in the phosphor",
+                              "muted": "colours: muted 80s colour", "full": "colours: full colour"}[mode]]
+
+
+def set_color_strength(value: int) -> list[str]:
+    settings.set("retro.color_strength", max(0, min(100, int(value))))
+    return _effect_live() + [f"colour strength {color_strength()}%"]
+
+
 def set_crt(value: int) -> list[str]:
     settings.set("retro.crt", max(0, min(100, int(value))))
+    notes = _effect_live()
+    return notes + ([f"CRT {crt()}%" if crt() else "CRT off"] if not notes else [])
+
+
+def _effect_live() -> list[str]:
+    """Write the effect's settings and the Hyprland shader, apply them now."""
     if active():
         _theme_apps()          # the Hyprland desktop's screen shader
         want = look()
@@ -544,8 +677,8 @@ def set_crt(value: int) -> list[str]:
                 _write(*_split(k), v)
         _live()
     if not effect_installed():
-        return [f"CRT {crt()}% (the CRT effect, kwin6-effect-aiws-retro, is not installed)"]
-    return [f"CRT {crt()}%" if crt() else "CRT off"]
+        return ["(the CRT effect, kwin6-effect-aiws-retro, is not installed)"]
+    return []
 
 
 # ---- the ☰ APPS launcher's index -----------------------------------------------
@@ -610,6 +743,16 @@ def _shown(e: dict[str, str]) -> bool:
     return bool(e.get("Name"))
 
 
+def _menu_icon(icon: str) -> str:
+    """An icon given as a file path: its phosphor drawing, once drawn (aiws retro icons)."""
+    if icon.startswith("/"):
+        from . import retro_icons
+        name = retro_icons.path_name(icon)
+        if (retro_icons.theme_dir() / retro_icons.GEN / "scalable" / f"{name}.svg").is_file():
+            return name
+    return icon
+
+
 def menu() -> dict:
     """Every app the launcher lists, by section; the AIWS favourites."""
     seen: set[str] = set()
@@ -628,7 +771,8 @@ def menu() -> dict:
             cats = [c for c in e.get("Categories", "").split(";") if c]
             sec = next((name for name, keys in SECTIONS if any(c in keys for c in cats)), "OTHER")
             apps.append({"id": did, "name": _localized(e, "Name"), "generic": _localized(e, "GenericName"),
-                         "comment": _localized(e, "Comment"), "icon": e.get("Icon", ""), "section": sec,
+                         "comment": _localized(e, "Comment"), "icon": _menu_icon(e.get("Icon", "")), "section": sec,
+                         "actions": _actions(f, e),
                          "keywords": _localized(e, "Keywords").replace(";", " ").strip()})
     apps.sort(key=lambda a: a["name"].lower())
     present = {a["section"] for a in apps}
@@ -650,8 +794,137 @@ def menu() -> dict:
         favs = []
     import getpass
     import socket
-    return {"apps": apps, "sections": sections, "favorites": favs,
+    return {"apps": apps, "sections": sections, "favorites": favs, "pinned": pinned(),
             "user": f"{getpass.getuser()}@{socket.gethostname().split('.')[0]}"}
+
+
+# ---- the launcher's right-click menu (aiws retro app ...) --------------------------
+
+_DID = re.compile(r"^[A-Za-z0-9._@+-]+\.desktop$")
+_KEY = re.compile(r"^[A-Za-z0-9._-]+$")
+TASKS_APPLET = "org.opensuse.aiws.retro.tasks"
+RETRO_APPLETSRC = CFG / "plasma-org.opensuse.aiws.retro-appletsrc"
+
+
+def _groups(text: str) -> dict[str, dict[str, str]]:
+    """A KDE config file's groups: {'[A][B]': {key: value}}."""
+    out: dict[str, dict[str, str]] = {}
+    cur: dict[str, str] | None = None
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith("["):
+            cur = out.setdefault(line, {})
+        elif cur is not None and "=" in line and not line.startswith("#"):
+            k, v = line.split("=", 1)
+            cur[k.strip()] = v.strip()
+    return out
+
+
+def _actions(f: Path, e: dict[str, str]) -> list[list[str]]:
+    """An app's own actions ([Desktop Action ...]: New Window, New Private Window ...)."""
+    keys = [k for k in e.get("Actions", "").split(";") if k and _KEY.match(k)]
+    if not keys:
+        return []
+    try:
+        g = _groups(f.read_text(encoding="utf-8", errors="replace"))
+    except OSError:
+        return []
+    out = []
+    for k in keys:
+        a = g.get(f"[Desktop Action {k}]")
+        if a and a.get("Exec"):
+            out.append([k, _localized(a, "Name") or k])
+    return out[:8]
+
+
+def pinned() -> list[str]:
+    """Apps pinned to the bar (the retro task bar's launchers), as desktop ids."""
+    try:
+        g = _groups(RETRO_APPLETSRC.read_text(errors="replace"))
+    except OSError:
+        return []
+    out: list[str] = []
+    for name, keys in g.items():
+        if keys.get("plugin") == TASKS_APPLET:
+            for u in g.get(name + "[Configuration][General]", {}).get("launchers", "").split(","):
+                u = u.strip()
+                if u.startswith("applications:"):
+                    out.append(u.split(":", 1)[1])
+    return out
+
+
+def _find_desktop(did: str) -> Path | None:
+    for d in _app_dirs():
+        f = d / did
+        if f.is_file():
+            return f
+        if "-" in did and d.is_dir():       # kde4-foo.desktop is kde4/foo.desktop
+            for g in d.rglob("*.desktop"):
+                if str(g.relative_to(d)).replace("/", "-") == did:
+                    return g
+    return None
+
+
+def _plasma_script(js: str) -> bool:
+    q = _qdbus()
+    return bool(q) and subprocess.call([q, "org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell.evaluateScript", js],
+                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) == 0
+
+
+def app_command(act: str, did: str, key: str = "") -> int:
+    """The launcher's right-click menu: add to desktop, pin to / unpin from the bar, an
+    app's own action, edit the menu entry, uninstall or manage."""
+    if not _DID.match(did):
+        util.die(f"not an app id: {did}")
+    f = _find_desktop(did)
+    if not f:
+        util.die(f"no such app: {did}")
+    if act == "desktop":
+        try:
+            dest = Path(subprocess.run(["xdg-user-dir", "DESKTOP"], capture_output=True, text=True,
+                                       timeout=5).stdout.strip() or paths.USER_HOME / "Desktop")
+        except (OSError, subprocess.SubprocessError):
+            dest = paths.USER_HOME / "Desktop"
+        dest.mkdir(parents=True, exist_ok=True)
+        out = dest / did
+        out.write_bytes(f.read_bytes())
+        out.chmod(0o755)          # a launcher you put there yourself: trusted, starts without asking
+        util.say(f"on the desktop: {out}")
+        return 0
+    if act in ("pin", "unpin"):
+        url = json.dumps("applications:" + did)
+        js = ("var u = %s, pin = %s; var ps = panels();"
+              "for (var i = 0; i < ps.length; i++) { var ws = ps[i].widgets('%s');"
+              " for (var j = 0; j < ws.length; j++) { var w = ws[j]; w.currentConfigGroup = ['General'];"
+              "  var l = w.readConfig('launchers', []); if (typeof l === 'string') { l = l ? l.split(',') : []; }"
+              "  var k = l.indexOf(u); if (pin && k < 0) { l.push(u); } if (!pin && k >= 0) { l.splice(k, 1); }"
+              "  w.writeConfig('launchers', l); } }"
+              ) % (url, "true" if act == "pin" else "false", TASKS_APPLET)
+        return 0 if _plasma_script(js) else 1
+    if act == "action":
+        if not _KEY.match(key):
+            util.die(f"not an action: {key}")
+        a = _groups(f.read_text(encoding="utf-8", errors="replace")).get(f"[Desktop Action {key}]", {})
+        import shlex
+        try:
+            argv = [x for x in shlex.split(a.get("Exec", "")) if not re.fullmatch(r"%[fFuUdDnNickvm]", x)]
+        except ValueError:
+            argv = []
+        if not argv:
+            util.die(f"{did} has no action {key}")
+        runner = ["kstart", "--"] if shutil.which("kstart") else []
+        subprocess.Popen(runner + argv, start_new_session=True, stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return 0
+    if act == "edit":
+        subprocess.Popen(["kmenuedit", "/", did], start_new_session=True,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return 0
+    if act == "uninstall":
+        subprocess.Popen(["plasma-discover", "--application", "appstream://" + did.removesuffix(".desktop")],
+                         start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return 0
+    util.die("aiws retro app desktop|pin|unpin|action|edit|uninstall ID [ACTION]")
 
 
 # ---- the boot and login screens (system-wide: while AIWS Retro is your desktop) ----
@@ -712,6 +985,7 @@ def switch(on: bool, *, ask: bool = True) -> int:
 
 def status() -> dict:
     return {"installed": installed(), "running": running(), "active": active(), "color": tint(), "crt": crt(),
+            "colors": colors(), "color_strength": color_strength(), "glass": glass(),
             "font": font(), "effect": effect_installed(), "enabled": bool(settings.get("retro.enabled", False))}
 
 
@@ -733,6 +1007,28 @@ def main(argv: list[str]) -> int:
         for n in notes:
             util.say(n)
         return 0
+    if sub in ("colors", "colours"):
+        try:
+            notes = set_colors(words[1] if len(words) > 1 else "")
+        except ValueError as e:
+            util.die(str(e))
+        for n in notes:
+            util.say(n)
+        return 0
+    if sub == "glass":
+        if len(words) < 2 or words[1] not in ("on", "off"):
+            util.die("aiws retro glass on|off")
+        for n in set_glass(words[1] == "on"):
+            util.say(n)
+        return 0
+    if sub == "color-strength":
+        try:
+            notes = set_color_strength(int(words[1]))
+        except (IndexError, ValueError):
+            util.die("aiws retro color-strength 0..100")
+        for n in notes:
+            util.say(n)
+        return 0
     if sub == "crt":
         try:
             notes = set_crt(int(words[1]))
@@ -741,6 +1037,16 @@ def main(argv: list[str]) -> int:
         for n in notes:
             util.say(n)
         return 0
+    if sub == "icons":   # every app's icon drawn in phosphor (login, colour change, installs)
+        from . import retro_icons
+        if not active() and "--force" not in argv:
+            return 0         # Plasma's look is in place: drawn at the next AIWS Retro login
+        retro_icons.generate(force="--force" in argv, quiet="--quiet" in argv)
+        return 0
+    if sub == "app":     # the launcher's right-click menu
+        if len(words) < 3:
+            util.die("aiws retro app desktop|pin|unpin|action|edit|uninstall ID [ACTION]")
+        return app_command(words[1], words[2], words[3] if len(words) > 3 else "")
     if sub == "menu":    # the ☰ APPS launcher's index (JSON)
         print(json.dumps(menu()))
         return 0
@@ -762,5 +1068,6 @@ def main(argv: list[str]) -> int:
     print("AIWS Retro: " + ("this desktop" if st["running"] else "your desktop" if st["enabled"] else "off"))
     print(f"  phosphor {st['color']}   CRT {st['crt']}%{'' if st['effect'] else ' (effect not installed)'}   "
           f"font {st['font']}")
-    print("  aiws retro on|off · color green|amber|white|#rrggbb · crt 0..100")
+    print(f"  colours on screen: {st['colors']}")
+    print("  aiws retro on|off · color green|amber|white|#rrggbb · colors blend|phosphor|muted|full · crt 0..100")
     return 0

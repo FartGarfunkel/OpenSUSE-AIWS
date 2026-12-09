@@ -11,6 +11,8 @@
 
 const ROLES = {
     "aiws-desktop-shell": "shell",
+    "aiws-desk-strata": "strata",       // AIWS Retro: every pane its own titled window
+    "aiws-desk-core": "core",
     "aiws-hud-cpu": "cpu",
     "aiws-hud-gpu": "gpu",
     "aiws-hud-mem": "mem",
@@ -67,7 +69,25 @@ function place(w) {
     }
 
     let g;
-    if (r === "shell") {
+    if (String(readConfig("layout", "classic")) === "windows") {
+        // three columns, like a workstation's screen: shell | STRATA over CORE | CPU, GPU, MEM
+        const w1 = Math.round(a.width * 0.38), w2 = Math.round(a.width * 0.37);
+        const x2 = a.x + gap + w1 + gap, x3 = x2 + w2 + gap;
+        const w3 = a.x + a.width - gap - x3;
+        const top = a.y + gap, h = colH;
+        const sH = Math.round(h * 0.48);
+        const cH = Math.round(h * 0.36), gH = Math.round(h * 0.26);
+        const G = {
+            shell: { x: a.x + gap, y: top, width: w1, height: h },
+            strata: { x: x2, y: top, width: w2, height: sH },
+            core: { x: x2, y: top + sH + gap, width: w2, height: h - sH - gap },
+            cpu: { x: x3, y: top, width: w3, height: cH },
+            gpu: { x: x3, y: top + cH + gap, width: w3, height: gH },
+            mem: { x: x3, y: top + cH + gH + 2 * gap, width: w3, height: h - cH - gH - 2 * gap },
+            hud: { x: x3, y: top, width: w3, height: h },
+        };
+        g = G[r];
+    } else if (r === "shell") {
         g = { x: a.x + gap, y: a.y + gap, width: split - Math.round(gap * 1.5), height: colH };
     } else if (r === "cpu") {
         g = { x: colX, y: a.y + gap, width: colW, height: cpuH };

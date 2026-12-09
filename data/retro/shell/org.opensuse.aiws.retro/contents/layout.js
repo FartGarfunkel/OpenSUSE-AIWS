@@ -26,7 +26,7 @@ var d = add("org.opensuse.aiws.desktops");
 if (d) {
     d.currentConfigGroup = ["General"];
     d.writeConfig("style", "retro");
-    d.writeConfig("layout", "grid");
+    d.writeConfig("layout", "row");        // one row of numbered boxes, like the bar's other boxes
 }
 var t = add("org.opensuse.aiws.retro.tasks");
 if (t) {

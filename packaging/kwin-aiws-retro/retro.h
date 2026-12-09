@@ -59,6 +59,7 @@ private:
 
     QColor m_tint;
     float m_mono = 0.0f;
+    float m_fade = 0.0f;
     float m_scanlines = 0.0f;
     float m_glow = 0.0f;
     float m_vignette = 0.0f;

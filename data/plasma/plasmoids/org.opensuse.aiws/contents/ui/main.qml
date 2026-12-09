@@ -54,12 +54,17 @@ PlasmoidItem {
                    : active ? PlasmaCore.Types.ActiveStatus : PlasmaCore.Types.PassiveStatus
 
     toolTipMainText: "AIWS"
-    // hover preview like the Task Manager's: what clicking opens, and the desk, live
+    // hover preview like the Task Manager's: what clicking opens - the AIWS panel itself,
+    // live and in miniature (the phosphor one inside AIWS Retro)
     toolTipItem: PreviewToolTip {
         heading: "AIWS"
         line1: root.tipLine1()
         line2: root.tipLine2()
-        winUuid: root.deskUuid
+        panel: Component { FullRepresentation {} }
+        readonly property bool retro: !!root.status && !!root.status.retro && root.status.retro.running
+        panelWidth: Kirigami.Units.gridUnit * (retro ? 28 : 24)
+        panelHeight: Kirigami.Units.gridUnit * 34
+        width: Kirigami.Units.gridUnit * 18
     }
     // KWin's id of the Desktop Shell window (from `aiws status --json`): its live picture
     readonly property string deskUuid: status && status.desk_window ? status.desk_window : ""

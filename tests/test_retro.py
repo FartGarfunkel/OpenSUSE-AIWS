@@ -345,5 +345,129 @@ class Packaging(unittest.TestCase):
         self.assertIn("InputMethod=", block)       # no touch keyboard over the retro login
 
 
+class AppIcons(unittest.TestCase):
+    """Every app's icon as a phosphor line icon (aiws.retro_icons, retro_art.APP_ICONS)."""
+
+    @staticmethod
+    def picture(g, paint):
+        b = bytearray(g * g * 4)
+        for y in range(g):
+            for x in range(g):
+                c = paint(x, y)
+                if c:
+                    b[(y * g + x) * 4:(y * g + x) * 4 + 4] = bytes((*c, 255))
+        return bytes(b)
+
+    def test_outline_and_thin_strokes(self):
+        from aiws import retro_icons as ri
+        g = 12
+        red, white = (200, 30, 30), (255, 255, 255)
+        rgba = self.picture(g, lambda x, y: (white if x == 6 else red) if 2 <= x <= 9 and 2 <= y <= 9 else None)
+        bits = ri.draw(rgba, g * 4, g)
+        self.assertTrue(all(bits[2][x] for x in range(2, 10)))          # the outline
+        self.assertTrue(all(bits[y][6] for y in range(2, 10)))          # the thin white stroke
+        self.assertFalse(bits[5][4])                                     # flat colour stays empty
+        self.assertFalse(any(bits[0]) or any(bits[11]))                  # nothing outside the shape
+
+    def test_busy_pictures_are_simplified(self):
+        from aiws import retro_icons as ri
+        g = 16
+        rgba = self.picture(g, lambda x, y: ((x * 97 + y * 57) % 256, (x * 31) % 256, (y * 71) % 256))
+        bits = ri.draw(rgba, g * 4, g)
+        inner = sum(bits[y][x] for y in range(1, g - 1) for x in range(1, g - 1))
+        self.assertLessEqual(inner, 0.3 * (g - 2) ** 2)
+
+    def test_svg_is_smooth_strokes(self):
+        from aiws import retro_icons as ri
+        g = 8
+        bits = [[False] * g for _ in range(g)]
+        for i in range(1, 7):
+            bits[1][i] = bits[6][i] = bits[i][1] = bits[i][6] = True
+        svg = ri.svg(bits, 32, "#33ff66")
+        minidom.parseString(svg)
+        self.assertIn("ColorScheme-Text", svg)
+        self.assertIn("stroke-linecap:round", svg)
+        self.assertNotIn("h1v1", svg)                                     # not a pixel grid
+        self.assertEqual(len(ri.trace(bits)), 1)                         # one closed loop
+
+    def test_well_known_apps_are_hand_drawn(self):
+        for n in ("steam", "com.valvesoftware.Steam", "org.mozilla.firefox", "app.zen_browser.zen", "krita",
+                  "org.kde.krita", "com.obsproject.Studio", "code", "dev.zed.Zed", "libreoffice-writer", "vlc"):
+            self.assertIsNotNone(art.app_icon(n), n)
+        for n in ("steam_icon_570", "com.jeffser.Alpaca", "something-else"):
+            self.assertIsNone(art.app_icon(n), n)
+        for key, svg in art.APP_ICONS.items():
+            minidom.parseString(svg)
+        for rx, key in art.APP_MATCH:
+            self.assertIn(key, art.APP_ICONS)
+            re.compile(rx)
+
+    def test_path_icons_get_stable_names(self):
+        from aiws import retro_icons as ri
+        a = ri.path_name("/opt/x/icon.png")
+        self.assertEqual(a, ri.path_name("/opt/x/icon.png"))
+        self.assertTrue(a.startswith(ri.PREFIX))
+        self.assertNotEqual(a, ri.path_name("/opt/y/icon.png"))
+
+    def test_icon_index_lists_the_drawings(self):
+        idx = art.icon_index()
+        self.assertIn("gen/scalable", idx)
+        self.assertIn("gen/16", idx)
+
+
+class ColourModes(unittest.TestCase):
+    def tearDown(self):
+        from aiws import settings
+        for k in ("retro.colors", "retro.color_strength"):
+            settings.set(k, None)
+
+    def test_default_is_the_blend(self):
+        self.assertEqual(retro.colors(), "blend")
+        mono, fade = retro.color_amounts()
+        self.assertTrue(0 < mono < 1 and 0 < fade < 1)
+
+    def test_strength_moves_toward_colour(self):
+        from aiws import settings
+        settings.set("retro.color_strength", 0)
+        self.assertEqual(retro.color_amounts()[0], 1.0)
+        settings.set("retro.color_strength", 100)
+        self.assertEqual(retro.color_amounts()[0], 0.0)
+
+    def test_modes(self):
+        from aiws import settings
+        for mode, (mono, fade) in retro.COLOR_MODES.items():
+            settings.set("retro.colors", mode)
+            if mode != "blend":
+                self.assertEqual(retro.color_amounts(), (mono, fade))
+            shader = retro.hypr_shader(0)
+            self.assertIn("void main()", shader)
+            self.assertEqual("tl * k" in shader, mode in ("blend", "phosphor"))
+            self.assertEqual("0.075, 0.068, 0.06" in shader, mode in ("blend", "muted"))
+            keys = retro.look()
+            self.assertIn(retro._kid("kwinrc", ("Effect-aiws_retro",), "Fade"), keys)
+        with self.assertRaises(ValueError):
+            retro.set_colors("sepia")
+
+    def test_glass_keys(self):
+        from aiws import settings
+        off = retro.look()
+        self.assertEqual(off[retro._kid("kwinrc", ("Plugins",), "aiws-glassEnabled")], "false")
+        settings.set("retro.glass", True)
+        try:
+            on = retro.look()
+            self.assertEqual(on[retro._kid("kwinrc", ("Plugins",), "aiws-glassEnabled")], "true")
+            self.assertIn(retro._kid("kwinrc", ("Script-aiws-glass",), "activeOpacity"), on)
+        finally:
+            settings.set("retro.glass", None)
+
+
+class DeskPanes(unittest.TestCase):
+    def test_the_pane_rule_never_blocks_logout(self):
+        src = (ROOT / "src" / "aiws" / "desk.py").read_text()
+        rule = src[src.index("def pane_rule"):src.index("def install_kwin_script")]
+        self.assertNotIn('("closeable", "false")', rule)       # Plasma would wait for them at logout
+        self.assertIn('"closeable", "closeablerule"', rule)     # ... and an older rule's are removed
+
+
 if __name__ == "__main__":
     unittest.main()

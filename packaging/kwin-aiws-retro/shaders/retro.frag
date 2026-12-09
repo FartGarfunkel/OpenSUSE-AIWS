@@ -6,8 +6,9 @@ uniform sampler2D sampler;
 in vec2 texcoord0;
 out vec4 fragColor;
 
-uniform vec3 tint;          // the phosphor, 0..1
-uniform float mono;         // 0 = the picture's own colours, 1 = phosphor only
+uniform vec3 tint;          // the phosphor, sRGB 0..1
+uniform float mono;         // 1 = phosphor only: everything in the one colour (pictures, video, icons)
+uniform float fade;         // 1 = muted 80s colour: faded dyes, milky blacks, cream highlights
 uniform float scanlines;    // how dark the gaps between scan lines are, 0..1
 uniform float glow;         // bloom around bright text and lines, 0..1
 uniform float vignette;     // darker toward the edges of the tube, 0..1
@@ -31,9 +32,28 @@ void main()
     tex = sourceEncodingToNitsInDestinationColorspace(tex);
     float white = max(1e-4, destinationReferenceLuminance);
     vec3 c = tex.rgb / white;
+    vec3 tl = pow(tint, vec3(2.2));                 // the phosphor, linear like c
     float l = clamp(luma(c), 0.0, 1.0);
-    c = mix(c, tint * (0.02 + pow(l, 0.85) * 1.05), mono);
-    c += tint * lift * (1.0 - l);
+    if (mono > 0.0) {
+        // brightness becomes phosphor: the phosphor colour itself stays exactly itself,
+        // brighter than it (white text, a sunny photo) overdrives toward white
+        float k = l / max(luma(tl), 0.05);
+        vec3 p = tl * k;
+        float over = max(k * max(tl.r, max(tl.g, tl.b)) - 1.0, 0.0);
+        p = min(p, vec3(1.0)) + min(over, 1.0) * 0.35 * (vec3(1.0) - tl);
+        c = mix(c, p, mono);
+    }
+    if (fade > 0.0) {
+        // a faded Polaroid: dyes washed out, blacks lifted and milky, shadows a touch teal,
+        // highlights cream (graded in display gamma)
+        vec3 g = pow(max(c, vec3(0.0)), vec3(1.0 / 2.2));
+        float y = dot(g, vec3(0.299, 0.587, 0.114));
+        vec3 f = mix(vec3(y), g, 0.55);
+        f = f * 0.86 + vec3(0.075, 0.068, 0.06);
+        f *= mix(vec3(0.94, 1.0, 1.03), vec3(1.0, 0.97, 0.87), clamp(y, 0.0, 1.0));
+        c = mix(c, pow(max(f, vec3(0.0)), vec3(2.2)), fade);
+    }
+    c += tl * lift * (1.0 - l);
     float sl = 0.5 + 0.5 * cos(6.2831853 * gl_FragCoord.y / max(1.0, scanPeriod));
     c *= 1.0 - scanlines * sl;
     vec2 d = (texcoord0 - 0.5) * vec2(1.0, texSize.y / max(texSize.x, 1.0));
