@@ -35,7 +35,7 @@ void main()
     float picture = smoothstep(0.000005, 0.0004, texture_) * smoothstep(0.02, 0.08, sat);
     // a photo's colourless parts (sky, cloud, haze, snow): smooth shading, unlike an
     // interface's flat colour and its sharp text
-    float smoothGrey = smoothstep(0.00001, 0.00005, var.x) * (1.0 - smoothstep(0.004, 0.02, var.x));
+    float smoothGrey = smoothstep(0.0000015, 0.00002, var.x) * (1.0 - smoothstep(0.004, 0.02, var.x));
     picture = max(picture, smoothGrey);
     // g: how light the block is (a white page, a light app: e-paper turns it dark)
     fragColor = vec4(picture, s.x, 0.0, 1.0);

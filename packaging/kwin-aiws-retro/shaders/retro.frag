@@ -41,7 +41,7 @@ float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 
 vec3 phosphor(float l, vec3 tl, float lt)
 {
-    float k = l / lt;
+    float k = l / lt;               // (pictures: brighter than the phosphor overdrives toward white)
     vec3 p = tl * k;
     float over = max(k * max(tl.r, max(tl.g, tl.b)) - 1.0, 0.0);
     return min(p, vec3(1.0)) + min(over, 1.0) * 0.35 * (vec3(1.0) - tl);
@@ -84,8 +84,10 @@ void main()
         mode = mix(mode, pow(max(f, vec3(0.0)), vec3(2.2)), fade);
     }
 
+    // an interface is one phosphor: its white text the same green as its grey text
+    float li = min(l, lt);
     if (where == 1) {
-        c = phosphor(l, tl, lt);                      // the bar: always the phosphor
+        c = phosphor(li, tl, lt);                     // the bar: always the phosphor
     } else if (where >= 2) {
         // an app: its interface in the phosphor, its content (pictures, video, artwork; on a
         // web page every coloured element) in the colour mode
@@ -93,6 +95,20 @@ void main()
         vec3 o = texture(sampler, texcoord0).rgb;
         float chroma = length(vec2(o.r - o.g, 0.5 * (o.r + o.g) - o.b));
         float picture = mk.r;
+        if (picture > 0.0 && chroma < 0.06) {
+            // text beside or over pictures: a colourless pixel with a flat, dark, colourless
+            // background two pixels away is the page's text, not the picture
+            for (int i = 0; i < 4; ++i) {
+                vec2 dir = i == 0 ? vec2(1.0, 0.0) : i == 1 ? vec2(-1.0, 0.0) : i == 2 ? vec2(0.0, 1.0) : vec2(0.0, -1.0);
+                vec3 a = tap(dir * 2.0);
+                vec3 b = tap(dir * 3.0);
+                float ca = length(vec2(a.r - a.g, 0.5 * (a.r + a.g) - a.b));
+                if (luma(a) < 0.3 && ca < 0.03 && max(abs(a.r - b.r), max(abs(a.g - b.g), abs(a.b - b.b))) < 0.004) {
+                    picture = 0.0;
+                    break;
+                }
+            }
+        }
         if (picture > 0.0 && chroma < 0.03 && luma(o) < 0.3) {
             // between and around pictures a dark interface shows through: a flat, dark,
             // colourless pixel stays phosphor (a photo's bright flat parts - white clouds,
@@ -110,7 +126,7 @@ void main()
         // its dark text into phosphor - like the file manager and everything else
         // (not in browsers: Dark Reader darkens the page itself; never inside a picture)
         float light = where == 2 ? smoothstep(0.55, 0.75, mk.g) * (1.0 - picture) : 0.0;
-        float lu = mix(l, pow(1.0 - pow(l, 1.0 / 2.2), 2.2), light);
+        float lu = mix(li, min(pow(1.0 - pow(l, 1.0 / 2.2), 2.2), lt), light);
         c = mix(phosphor(lu, tl, lt), mode, picture);
     } else {
         c = mode;
