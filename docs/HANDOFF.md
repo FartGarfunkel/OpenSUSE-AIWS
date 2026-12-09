@@ -89,13 +89,17 @@ The owner's standing requirements:
 
 ## State at handoff
 
-- Local commits not yet pushed: 16 (`origin/main` is `365382a`, published with repo
-  release 123). Nothing of AIWS Retro is published yet.
-- The USB stick is written from git HEAD `8e175a1` or later with `--work`; installing
-  from it and logging in with the stick plugged in restores this checkout, the build
-  cache, the Tumbleweed DVD and the build signing key (`aiws work restore`).
+- Published on December 9, 2026: GitHub `main` at `4dd24f0` (all of AIWS Retro), and the
+  signed package repository at https://fartgarfunkel.github.io/OpenSUSE-AIWS/repo/tumbleweed/
+  with release 141 (`aiws`, `aiws-retro`, ... 2.0.0-141). The CRT effect is not in the
+  repo on purpose: each PC builds its own copy to match its KWin (`aiws-retro-effect`).
+- The USB stick holds the installer ISO from `4dd24f0` (verified byte for byte) and the
+  AIWS-WORK partition; installing from it and logging in with the stick plugged in
+  restores this checkout, the build cache, the Tumbleweed DVD and the build signing key
+  (`aiws work restore`). Run `git pull` there to pick up anything pushed after the stick.
 - Signing key: `~/.local/share/aiws-build/gnupg` (key `3AB85C74D07653BA`); GitHub CLI
   account `FartGarfunkel`.
+- The owner's laptop (the old dev machine) got its pending `zypper dup` on December 9.
 
 ## Next
 
@@ -103,6 +107,5 @@ The owner's standing requirements:
    real NVIDIA/AMD drivers, multiple monitors, HDR), Steam and games, Discord, LibreOffice.
 2. Fix what shows up, run the tests, rebuild the ISO, and publish (push + repo) once the
    owner says the build is good.
-3. Reminders from earlier: the owner's laptop has a pending `sudo zypper dup` (~900
-   packages); re-test krita, inkscape, kdenlive, steam, zen and alpaca launches with
-   longer waits.
+3. Re-test krita, inkscape, kdenlive, steam, zen and alpaca launches with longer waits
+   (an earlier smoke test timed out on a slow VM).
