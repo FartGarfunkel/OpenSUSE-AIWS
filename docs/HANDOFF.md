@@ -104,14 +104,17 @@ The owner's standing requirements:
 ## On the owner's desktop (December 9, later)
 
 - Published on the afternoon of December 9: GitHub `main` (everything below), the signed
-  package repository at release 159 (`iso/publish-repo.sh`, from `71c8ea3`), and the
+  package repository at release 161 (`iso/publish-repo.sh`, from `e77d5ae`), and the
   installer ISO `OpenSUSE-AIWS-2.0.0-Tumbleweed-20261205-x86_64.iso` (built on this PC
   with `iso/remaster-dvd.sh` from the DVD on the USB stick's AIWS-WORK partition; boot to
   YaST checked in QEMU; offline install dry runs for KDE and GNOME) as GitHub release
-  `v2.0.0-159`, in parts. The CRT effect RPM on the ISO is this PC's build (KWin 6.8.3);
-  `aiws-retro-effect` rebuilds it when KWin differs. The USB stick still holds the older
-  installer (rewrite it with `iso/write-stick.sh` when wanted). `omarchy-folio` in the repo
-  is the build from before its portal fix (rebuild in the VM: `vm/build-omarchy-apps.sh folio`).
+  `v2.0.0-161`, in parts (it replaces `v2.0.0-159` from earlier that day). The CRT effect on
+  the ISO is 1.2.0, built on this PC (KWin 6.8.3); `aiws-retro-effect` rebuilds it when
+  KWin differs, and `aiws update` when AIWS ships a newer effect version - so bump
+  `Version:` in `packaging/kwin6-effect-aiws-retro.spec` (and CMakeLists) with every shader
+  change. The USB stick still holds the older installer (rewrite it with
+  `iso/write-stick.sh` when wanted). `omarchy-folio` in the repo is the build from before
+  its portal fix (rebuild in the VM: `vm/build-omarchy-apps.sh folio`).
 - Real hardware: Ryzen 5 7600, RX 6950 XT, 46 GiB, two monitors (3440x1440@240 + 1920x1080).
 - The CRT effect is built on this PC in a rootless podman container `aiws-kwin-build`
   (Tumbleweed with kwin6-devel matching the host; never dev packages on the host), and
