@@ -103,16 +103,29 @@ The owner's standing requirements:
 
 ## On the owner's desktop (December 9, later)
 
+- Pushed to GitHub `main` on the afternoon of December 9 (everything below). The signed
+  package repository is still release 141: these changes are in git only until the next
+  repo release (`aiws`, `aiws-retro` packages; the CRT effect is built per PC).
 - Real hardware: Ryzen 5 7600, RX 6950 XT, 46 GiB, two monitors (3440x1440@240 + 1920x1080).
 - The CRT effect is built on this PC in a rootless podman container `aiws-kwin-build`
   (Tumbleweed with kwin6-devel matching the host; never dev packages on the host), and
   tuned live without logging out: a dev build under another plugin name
-  (`-DAIWS_RETRO_PLUGIN=aiws_retro_devN`), kwinrc `ShaderDir`, `DebugMask` (docs/RETRO.md).
-- CRT 1.1.0: pictures drawn whole (region fill up to the page), every app's dark background
-  in the Control Center's tint, colour modes reworked (blend keeps hues; muted is paper:
-  e-paper / NXTPAPER), always-phosphor apps without pictures. OpenCode gets an `aiws-retro`
-  theme in Retro. Terminals: Ctrl+Shift+E/O split, Ctrl+Shift+D closes (kitty), view moved
-  to Ctrl+Shift+Y. Agents' bin folders on PATH from the first shell.
+  (`-DAIWS_RETRO_PLUGIN=aiws_retro_devN`), kwinrc `ShaderDir`, `DebugMask` (7: what the
+  tube is given, for captures); `preview/paper_model.py` and `preview/picture_mask.py`
+  render the model offline from such captures (docs/RETRO.md).
+- Colour: the phosphor tube - one curve for every pixel (whites and greys the phosphor, a
+  colour as much of its own as it has, in proportion to its chroma). Per-pixel or per-area
+  "grey or colour?" decisions made green patches on faces and photos; a picture-finder
+  that took pictures whole lost the phosphor in them. The owner wants phosphor whites
+  everywhere and no patches: keep it a single curve.
+- Control Center: Picture (brightness, contrast, gamma), every slider applies as it moves
+  (only the tube re-reads its numbers), a Taskbar card (position, size, hiding, colours,
+  stripe, desktops, launcher icons). Bar readouts and task buttons have tooltips (task
+  buttons a live window preview); the launcher's favourites can be dragged into order.
+- Desk: locked in place on desktop 1, re-placed when the taskbar moves; AIWS menu and
+  `aiws desk place|reset|fresh`. Screensaver on every screen, held off while a video plays.
+- zypp plugin: one agents update per burst, no PAM session; `aiws doctor` groups errors;
+  Kvantum draws every piece itself (no blue fallbacks).
 
 ## Next
 
@@ -122,3 +135,9 @@ The owner's standing requirements:
    owner says the build is good.
 3. Re-test krita, inkscape, kdenlive, steam, zen and alpaca launches with longer waits
    (an earlier smoke test timed out on a slow VM).
+4. Open on the desktop: the owner to confirm the bar's tooltips and the launcher's drag
+   (AIWS Hands could not drive them: its ydotool pointer moves do not land on this
+   two-monitor setup, and the launcher closes when Hands acts - worth fixing in Hands);
+   `/boot/efi/loader/random-seed` is world-readable (mount options); `python313-linkify-it-py`
+   is missing (the AI chat needs it); OpenCode 2 is offered (stay on 1.x or upgrade);
+   tests leave temp folders in `/tmp`; the old single `aiws-screensaver` KWin rule can go.
