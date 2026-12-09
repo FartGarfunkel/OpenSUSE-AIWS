@@ -10,6 +10,20 @@ Rectangle {
     property int stage
     color: Kirigami.Theme.backgroundColor
 
+    // the bar keeps moving like a real one: it creeps on while Plasma works on a stage and
+    // catches up when the next one is reported (24 blocks, ~6 stages)
+    property int shown: 0
+    property int spin: 0
+    onStageChanged: shown = Math.max(shown, Math.min(24, stage * 4))
+    Timer {
+        interval: 140; running: true; repeat: true
+        onTriggered: {
+            root.spin = (root.spin + 1) % 4
+            const cap = Math.min(23, (root.stage + 1) * 4 - 1)
+            if (root.shown < cap) root.shown += 1
+        }
+    }
+
     readonly property color fg: Kirigami.Theme.textColor
     readonly property color dim: Qt.rgba(fg.r, fg.g, fg.b, 0.6)
     readonly property string mono: Kirigami.Theme.defaultFont.family
@@ -67,7 +81,7 @@ Rectangle {
         }
         // progress, in blocks
         Text {
-            text: "[" + "█".repeat(Math.min(6, root.stage) * 4) + " ".repeat(24 - Math.min(6, root.stage) * 4) + "]"
+            text: "[" + "█".repeat(root.shown) + " ".repeat(24 - root.shown) + "] " + "|/-\\".charAt(root.spin)
             font.family: root.mono; font.pixelSize: root.px
             color: root.fg
         }

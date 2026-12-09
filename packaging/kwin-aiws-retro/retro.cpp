@@ -76,8 +76,9 @@ bool RetroEffect::buildPictureMask(Offscreen *off)
 
     // 2. clean up: shrink 2, grow 2 (drops icons, logos, buttons), grow 3, shrink 3 (fills a
     //    photo's flat parts) - each along x, then y, ping-ponging between the two masks
+    //    then fill: what lies between picture on both sides (16 blocks) is picture
     struct Pass { int radius; int grow; };
-    const Pass passes[] = {{2, 0}, {5, 1}, {3, 0}};
+    const Pass passes[] = {{2, 0}, {5, 1}, {3, 0}, {16, 2}};
     ShaderManager::instance()->pushShader(m_morphShader.get());
     m_morphShader->setUniform(GLShader::Mat4Uniform::ModelViewProjectionMatrix, projection);
     m_morphShader->setUniform("maskSize", maskSize);

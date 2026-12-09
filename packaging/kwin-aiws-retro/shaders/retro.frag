@@ -107,7 +107,8 @@ void main()
         }
         // e-paper: a light background (a white page, a light app) turns into the dark screen,
         // its dark text into phosphor - like the file manager and everything else
-        float light = smoothstep(0.55, 0.75, mk.g);
+        // (not in browsers: Dark Reader darkens the page itself; never inside a picture)
+        float light = where == 2 ? smoothstep(0.55, 0.75, mk.g) * (1.0 - picture) : 0.0;
         float lu = mix(l, pow(1.0 - pow(l, 1.0 / 2.2), 2.2), light);
         c = mix(phosphor(lu, tl, lt), mode, picture);
     } else {
