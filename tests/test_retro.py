@@ -530,8 +530,14 @@ class Customise(unittest.TestCase):
         self.assertIn('verb = "loadEffect" if effect_installed() else "unloadEffect"', src)
         frag = (ROOT / "packaging" / "kwin-aiws-retro" / "shaders" / "retro.frag").read_text()
         self.assertIn("monoRects[32]", frag)
+        qrc = (ROOT / "packaging" / "kwin-aiws-retro" / "retro.qrc").read_text()
+        for sh in ("retro.frag", "mask.frag", "morph.frag"):       # the picture mask ships too
+            self.assertIn(f"shaders/{sh}", qrc)
+            self.assertTrue((ROOT / "packaging" / "kwin-aiws-retro" / "shaders" / sh).is_file())
+        self.assertIn("maskTex", frag)
         cpp = (ROOT / "packaging" / "kwin-aiws-retro" / "retro.cpp").read_text()
-        self.assertIn("rects.size() == 32", cpp)         # never more than the shader holds
+        self.assertIn("add(apps, 32)", cpp)              # never more than the shader holds
+        self.assertIn("rects.size() >= limit", cpp)
 
 
 if __name__ == "__main__":

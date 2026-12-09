@@ -37,6 +37,65 @@ RetroEffect::RetroEffect()
 
 RetroEffect::~RetroEffect() = default;
 
+bool RetroEffect::buildPictureMask(Offscreen *off)
+{
+    if (!m_maskShader) {
+        m_maskShader = ShaderManager::instance()->generateShaderFromFile(ShaderTrait::MapTexture, QString(),
+                                                                         QStringLiteral(":/effects/aiws_retro/shaders/mask.frag"));
+        m_morphShader = ShaderManager::instance()->generateShaderFromFile(ShaderTrait::MapTexture, QString(),
+                                                                          QStringLiteral(":/effects/aiws_retro/shaders/morph.frag"));
+    }
+    if (!m_maskShader || !m_morphShader) {
+        return false;
+    }
+    const QSize size((off->texture->width() + 7) / 8, (off->texture->height() + 7) / 8);
+    for (int i = 0; i < 2; ++i) {
+        if (!off->mask[i] || off->mask[i]->size() != size) {
+            off->mask[i] = GLTexture::allocate(GL_RGBA8, size);
+            if (!off->mask[i]) {
+                return false;
+            }
+            off->mask[i]->setFilter(GL_LINEAR);
+            off->mask[i]->setWrapMode(GL_CLAMP_TO_EDGE);
+            off->maskFbo[i] = std::make_unique<GLFramebuffer>(off->mask[i].get());
+        }
+    }
+    QMatrix4x4 projection;
+    projection.ortho(QRectF(0, 0, size.width(), size.height()));
+    const QVector2D maskSize(size.width(), size.height());
+
+    // 1. how textured and coloured each block is (the screen -> mask 0)
+    GLFramebuffer::pushFramebuffer(off->maskFbo[0].get());
+    ShaderManager::instance()->pushShader(m_maskShader.get());
+    m_maskShader->setUniform(GLShader::Mat4Uniform::ModelViewProjectionMatrix, projection);
+    m_maskShader->setUniform("sceneSize", QVector2D(off->texture->width(), off->texture->height()));
+    m_maskShader->setUniform("maskSize", maskSize);
+    off->texture->render(QSizeF(size));
+    ShaderManager::instance()->popShader();
+    GLFramebuffer::popFramebuffer();
+
+    // 2. clean up: shrink 2, grow 2 (drops icons, logos, buttons), grow 3, shrink 3 (fills a
+    //    photo's flat parts) - each along x, then y, ping-ponging between the two masks
+    struct Pass { int radius; int grow; };
+    const Pass passes[] = {{2, 0}, {5, 1}, {3, 0}};
+    ShaderManager::instance()->pushShader(m_morphShader.get());
+    m_morphShader->setUniform(GLShader::Mat4Uniform::ModelViewProjectionMatrix, projection);
+    m_morphShader->setUniform("maskSize", maskSize);
+    for (const Pass &p : passes) {
+        m_morphShader->setUniform("radius", p.radius);
+        m_morphShader->setUniform("grow", p.grow);
+        for (int axis = 0; axis < 2; ++axis) {
+            const int from = axis == 0 ? 0 : 1;
+            m_morphShader->setUniform("dir", axis == 0 ? QVector2D(1, 0) : QVector2D(0, 1));
+            GLFramebuffer::pushFramebuffer(off->maskFbo[1 - from].get());
+            off->mask[from]->render(QSizeF(size));
+            GLFramebuffer::popFramebuffer();
+        }
+    }
+    ShaderManager::instance()->popShader();
+    return true;                                       // the result is in mask 0
+}
+
 bool RetroEffect::matches(const QStringList &entries, const QString &windowClass)
 {
     // window class is "resourceName resourceClass": an entry names one of them exactly, or
@@ -184,13 +243,16 @@ bool RetroEffect::paintScreen(const RenderTarget &renderTarget, const RenderView
     // ... and onto the screen through the phosphor
     const auto scale = viewport.scale();
 
-    // pure phosphor: the bar (panels, below their colour stripe) and the apps in MonoClasses;
-    // anything above them keeps the screen's colours. Worked out in logical coordinates, then
-    // mapped like KWin's own blits (mapToRenderTarget: the output's rotation and flips)
+    // pure phosphor: the bar (panels, below their colour stripe) and the apps (every app, or
+    // those in MonoClasses) - in an app, its pictures keep the colour mode's colours (the
+    // picture mask). Anything above them keeps the screen's colours. Worked out in logical
+    // coordinates, then mapped like KWin's own blits (the output's rotation and flips).
     QList<QVector4D> rects;
+    int barCount = 0;
     if (m_panelMono || m_phosphorApps || !m_monoClasses.isEmpty()) {
         const RectF screenRect = viewport.renderRect();
-        Region mono;
+        Region bar;
+        Region apps;
         for (EffectWindow *w : effects->stackingOrder()) {
             if (!w->isVisible() || w->isMinimized() || !w->isOnCurrentDesktop() || w->isDesktop()) {
                 continue;
@@ -211,20 +273,33 @@ bool RetroEffect::paintScreen(const RenderTarget &renderTarget, const RenderView
                     app = true;                       // any app: it matches the desktop
                 }
             }
+            const Rect whole = g.toAlignedRect();
             if (dock) {
                 g.setTop(std::min(g.bottom(), g.top() + m_panelInset));
+                bar = bar.united(g.toAlignedRect());
+                apps = apps.subtracted(whole);
+            } else if (app) {
+                apps = apps.united(whole);
+                bar = bar.subtracted(whole);
+            } else {
+                apps = apps.subtracted(whole);
+                bar = bar.subtracted(whole);
             }
-            const Rect r = g.toAlignedRect();
-            mono = (dock || app) ? mono.united(r) : mono.subtracted(r);
         }
-        for (const Rect &r : mono.rects()) {
-            if (rects.size() == 32) {
-                break;
+        auto add = [&](const Region &region, int limit) {
+            for (const Rect &r : region.rects()) {
+                if (rects.size() >= limit) {
+                    break;
+                }
+                const RectF d = viewport.mapToRenderTarget(RectF(r.x(), r.y(), r.width(), r.height()));
+                rects.append(QVector4D(d.left(), d.top(), d.left() + d.width(), d.top() + d.height()));
             }
-            const RectF d = viewport.mapToRenderTarget(RectF(r.x(), r.y(), r.width(), r.height()));
-            rects.append(QVector4D(d.left(), d.top(), d.left() + d.width(), d.top() + d.height()));
-        }
+        };
+        add(bar, 4);
+        barCount = rects.size();
+        add(apps, 32);
     }
+    const bool pictures = rects.size() > barCount && buildPictureMask(off);
 
     ShaderManager::instance()->pushShader(m_shader.get());
     QMatrix4x4 matrix;
@@ -235,6 +310,14 @@ bool RetroEffect::paintScreen(const RenderTarget &renderTarget, const RenderView
     m_shader->setUniform("mono", m_mono);
     m_shader->setUniform("fade", m_fade);
     m_shader->setUniform("monoCount", int(rects.size()));
+    m_shader->setUniform("barCount", barCount);
+    m_shader->setUniform("pictures", pictures ? 1 : 0);
+    m_shader->setUniform("maskTex", 1);
+    if (pictures) {
+        glActiveTexture(GL_TEXTURE1);
+        off->mask[0]->bind();
+        glActiveTexture(GL_TEXTURE0);
+    }
     for (int i = 0; i < rects.size(); ++i) {
         m_shader->setUniform(QStringLiteral("monoRects[%1]").arg(i).toLatin1().constData(), rects[i]);
     }
@@ -247,6 +330,11 @@ bool RetroEffect::paintScreen(const RenderTarget &renderTarget, const RenderView
     m_shader->setUniform("texSize", QVector2D(off->texture->width(), off->texture->height()));
     off->texture->render(off->viewport.size() * scale);
     ShaderManager::instance()->popShader();
+    if (pictures) {
+        glActiveTexture(GL_TEXTURE1);
+        off->mask[0]->unbind();
+        glActiveTexture(GL_TEXTURE0);
+    }
     return true;
 }
 

@@ -32,9 +32,12 @@ either one.
 
 ## Every app and every icon matches
 
-- **Apps**: each app window is drawn in the phosphor by the CRT effect, whatever the app
-  is made with (Qt, GTK, Electron, Steam, Flatpak, custom-drawn like Zed), including
-  anything you install later, with its own logos and icons. Only AIWS's own windows, the
+- **Apps**: each app's interface is drawn in the phosphor by the CRT effect, whatever the
+  app is made with (Qt, GTK, Electron, Steam, Flatpak, custom-drawn like Zed), including
+  anything you install later, with its own logos and icons. The pictures in it (photos,
+  websites' images, YouTube, a game's cover art, the photo you edit) keep the colours of
+  *Colours on screen*: the effect finds them by their fine colour texture, which an
+  interface's flat colours and text don't have. Only AIWS's own windows, the
   terminals (already in the phosphor palette) and games keep colour (see *Colours on
   screen*), and so does anything fullscreen, like a film or a game. Add an app for photo
   or video work in **Customise → Keep colours for**.
@@ -89,8 +92,10 @@ These apply on the fly to pictures, websites, videos and games, through the CRT 
   Kvantum, GTK css, the icon theme, Plymouth, the wallpaper, all drawn from one tint.
 - **The CRT effect** (`kwin6-effect-aiws-retro`, source `packaging/kwin-aiws-retro`):
   one full-screen pass (the zoom effect's offscreen pattern) with bloom, scan lines,
-  vignette, the colour modes, and pure phosphor for the bar and app windows (worked out
-  per frame from the stacking order, mapped like KWin's own blits). It is rebuilt
+  vignette, the colour modes, and pure phosphor for the bar and app interfaces (worked out
+  per frame from the stacking order, mapped like KWin's own blits). A picture mask at 1/8
+  size marks where the pictures are (colour texture per 8 × 8 block, then shrink/grow
+  passes that drop icons and buttons and fill a photo's calm parts). It is rebuilt
   against each KWin update (`aiws-retro-effect`); a new build loads at the next login.
 - **Icons** (`src/aiws/retro_icons.py`): offscreen Qt renders each app's own icon; the
   line drawing finds the outline and the colour edges, then traces them into smoothed

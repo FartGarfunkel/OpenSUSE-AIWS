@@ -102,9 +102,11 @@ def color_amounts() -> tuple[float, float]:
 PHOSPHOR_APPS = ["org.kde.discover", "plasma-discover", "myrlyn*", "org.opensuse.myrlyn", "steam"]
 
 
-# Every app matches: each app window is drawn in the phosphor - its own colours, logos and
-# icons included - whatever it is made with (Qt, GTK, Electron, Steam, Flatpak, custom-drawn)
-# and whenever it was installed. Only these keep the colour mode's colours (window names,
+# Every app matches: each app's interface is drawn in the phosphor - its own colours, logos
+# and icons included - whatever it is made with (Qt, GTK, Electron, Steam, Flatpak, custom-
+# drawn) and whenever it was installed, while the pictures in it (photos, websites' images,
+# video, artwork: the effect finds them by their colour texture) keep the colour mode's
+# colours. These keep the colour mode's colours throughout (window names,
 # exact or a prefix with "*"): AIWS's own windows and the terminals, already drawn in the
 # phosphor palette, and games. Anything fullscreen (a film, a game) does too.
 COLOR_APPS = ["aiws*", "kitty", "org.kde.konsole", "konsole", "foot", "alacritty", "com.mitchellh.ghostty",

@@ -3975,8 +3975,9 @@ class RetroPage(Page):
         self.every = QCheckBox("Every app")
         self.every.toggled.connect(lambda on: self._apply("set_phosphor_all", on))
         l.addWidget(setting_row("Every app in the phosphor",
-                                "Each app's window drawn in the phosphor, so anything you install matches the "
-                                "desktop, whatever it is made with. Fullscreen games and films keep their colours.",
+                                "Each app's interface drawn in the phosphor, so anything you install matches the "
+                                "desktop, whatever it is made with. Its pictures (photos, websites' images, video, "
+                                "artwork) keep the colours chosen above, and so do fullscreen games and films.",
                                 self.every))
         self.color_apps = QLineEdit()
         self.color_apps.setMinimumWidth(240)

@@ -53,11 +53,15 @@ private:
         std::unique_ptr<KWin::GLFramebuffer> framebuffer;
         KWin::RectF viewport;
         std::shared_ptr<KWin::ColorDescription> color = KWin::ColorDescription::sRGB;
+        // where the pictures are (1/8 size; two for the clean-up passes)
+        std::unique_ptr<KWin::GLTexture> mask[2];
+        std::unique_ptr<KWin::GLFramebuffer> maskFbo[2];
     };
     Offscreen *ensure(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
                       KWin::LogicalOutput *screen);
     void readConfig();
     bool isMonoApp(const QString &windowClass) const;
+    bool buildPictureMask(Offscreen *off);
     static bool matches(const QStringList &entries, const QString &windowClass);
 
     QColor m_tint;
@@ -75,6 +79,8 @@ private:
     int m_fullFrames = 3;         // paint whole screens into fresh textures first
     std::map<KWin::LogicalOutput *, Offscreen> m_offscreen;
     std::unique_ptr<KWin::GLShader> m_shader;
+    std::unique_ptr<KWin::GLShader> m_maskShader;
+    std::unique_ptr<KWin::GLShader> m_morphShader;
 };
 
 } // namespace AiwsRetro
