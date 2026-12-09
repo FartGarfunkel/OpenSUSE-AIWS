@@ -533,6 +533,14 @@ def _login_tasks() -> None:
     except Exception as e:  # noqa: BLE001
         util.warn(f"session: {e}")
     try:
+        from . import workstick              # an install stick with your AIWS work: restore it (once)
+        if not workstick.DONE.exists() and subprocess.run(
+                ["lsblk", "-no", "LABEL"], capture_output=True, text=True, timeout=5).stdout.split().count(workstick.LABEL):
+            subprocess.Popen(["aiws", "work", "restore", "--auto"], start_new_session=True,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except Exception as e:  # noqa: BLE001
+        util.warn(f"work: {e}")
+    try:
         from . import phone
         for n in phone.ensure_watch_service():
             util.say(n)
@@ -764,6 +772,9 @@ def main(argv: list[str] | None = None) -> int:
     s = sub("phone", lambda a: __import__("aiws.phone", fromlist=["main"]).main(a.rest + (["--json"] if a.json else [])),
             "your phone: status (KDE Connect) | messages (Google Messages, RCS) | firewall")
     s.add_argument("--json", action="store_true", help="status as JSON")
+    s.add_argument("rest", nargs=argparse.REMAINDER)
+    s = sub("work", lambda a: __import__("aiws.workstick", fromlist=["main"]).main(a.rest),
+            "your AIWS work from the install stick (AIWS-WORK partition): status | restore")
     s.add_argument("rest", nargs=argparse.REMAINDER)
     s = sub("backup", lambda a: __import__("aiws.backup", fromlist=["main"]).main(a.rest),
             "home folder backups (off by default): on PATH | off | now | status | list | restore")

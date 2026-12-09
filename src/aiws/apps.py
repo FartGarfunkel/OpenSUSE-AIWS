@@ -337,10 +337,16 @@ def _lock(wait: bool = True):
         return
     try:
         try:
-            fcntl.flock(fd, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            yield False
-            return
+            if not wait:
+                yield False
+                return
+            # never a silent hang: say what it waits for (first boot installs apps for a while)
+            busy = "the first-boot app installs" if FIRSTBOOT_DONE.parent.exists() and not FIRSTBOOT_DONE.exists() \
+                else "another app install or update"
+            util.say(f"waiting for {busy} to finish…")
+            fcntl.flock(fd, fcntl.LOCK_EX)
         yield True
     finally:
         os.close(fd)
