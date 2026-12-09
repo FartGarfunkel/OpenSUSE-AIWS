@@ -1,0 +1,124 @@
+#!/bin/bash
+# aiws-retro-effect: keep AIWS Retro's CRT (the KWin effect kwin6-effect-aiws-retro)
+# matched to the installed KWin, so a Tumbleweed update can never break the desktop.
+# The same guard as aiws-better-blur; the source ships with AIWS.
+#
+#   check     (boot, before the login screen; after every zypper transaction)
+#             built for another KWin: set the effect aside at once (KWin never loads
+#             a mismatched build; AIWS Retro runs without the CRT) and rebuild.
+#   rebuild   build it against the installed KWin, as the unprivileged aiws-build
+#             user, at idle priority, offline, and install it.
+#   update    rebuild when AIWS ships a newer version of the effect (`aiws update`).
+#   status    one line for humans and `aiws doctor`.
+#
+# Runs as root (aiws-retro-effect.service / aiws-privileged retro-effect).
+set -uo pipefail
+PKG=kwin6-effect-aiws-retro
+STATE=/var/lib/aiws/retro-effect
+QUAR=$STATE/quarantine
+LOG=/var/log/aiws-retro-effect.log
+AIWS_HOME=${AIWS_HOME:-/usr/lib/aiws}
+SPEC=$AIWS_HOME/packaging/$PKG.spec
+SRC_DIR=$AIWS_HOME/packaging/kwin-aiws-retro
+BUILT_FOR=/usr/share/$PKG/built-for
+PLUGINS=(/usr/lib64/qt6/plugins/kwin/effects/plugins/aiws_retro.so)
+BUILD_DEPS=(cmake gcc-c++ rpm-build kf6-extra-cmake-modules kwin6-devel libepoxy-devel "cmake(KDecoration3)"
+  "cmake(KF6Config)" "cmake(KF6ConfigWidgets)" "cmake(KF6CoreAddons)" "cmake(KF6Crash)"
+  "cmake(KF6FrameworkIntegration)" "cmake(KF6GlobalAccel)" "cmake(KF6GuiAddons)" "cmake(KF6I18n)"
+  "cmake(KF6KCMUtils)" "cmake(KF6KIO)" "cmake(KF6KirigamiPlatform)" "cmake(KF6Notifications)"
+  "cmake(KF6Service)" "cmake(KF6WindowSystem)" "cmake(Qt6Core)" "cmake(Qt6DBus)" "cmake(Qt6Network)"
+  "cmake(Qt6OpenGL)" "cmake(Qt6Quick)" "cmake(Qt6Svg)" "cmake(Qt6UiTools)" "cmake(Qt6Widgets)" "cmake(Qt6Xml)")
+
+zyp() {  # zypper, where 106 (done, a repository unreachable) and 102 (done, reboot suggested) are success
+  local rc=0
+  zypper "$@" || rc=$?
+  case $rc in 102|106) return 0 ;; esac
+  return $rc
+}
+log() { printf '%s %s\n' "$(date '+%F %T')" "$*" | tee -a "$LOG" >&2; }
+die() { log "error: $*"; exit 1; }
+[[ $EUID -eq 0 ]] || { echo "aiws-retro-effect: must run as root" >&2; exit 1; }
+mkdir -p "$STATE" "$QUAR"
+
+abi_now() {
+  local k q
+  k=$(rpm -q --qf '%{VERSION}' kwin6 2>/dev/null) || return 1
+  q=$(rpm -q --qf '%{VERSION}' libQt6Core6 2>/dev/null | cut -d. -f1,2)
+  echo "kwin6=$k qt6=$q"
+}
+abi_built() { cat "$BUILT_FOR" 2>/dev/null; }
+installed() { rpm -q "$PKG" >/dev/null 2>&1; }
+shipped_version() { awk '/^Version:/ {print $2; exit}' "$SPEC" 2>/dev/null; }
+
+quarantine() {
+  local moved=0 f
+  for f in "${PLUGINS[@]}"; do
+    [[ -f $f ]] && mv -f "$f" "$QUAR/" && moved=1
+  done
+  (( moved )) && log "KWin is now $(abi_now), the CRT was built for $(abi_built): set aside until rebuilt"
+  return 0
+}
+quarantined() { [[ -n $(ls -A "$QUAR" 2>/dev/null) ]] && ! [[ -f ${PLUGINS[0]} ]]; }
+
+rebuild() {
+  local want ver rel top user=aiws-build rpmf
+  [[ -f $SPEC && -d $SRC_DIR ]] || die "missing $SPEC or $SRC_DIR"
+  want=$(abi_now) || die "kwin6 is not installed"
+  ver=$(shipped_version)
+  log "building the AIWS Retro CRT $ver for $want"
+  ZYPP_LOCK_TIMEOUT=600 zyp -n --quiet install --no-recommends "${BUILD_DEPS[@]}" >>"$LOG" 2>&1 ||
+    die "could not install the build dependencies"
+  getent passwd "$user" >/dev/null ||
+    useradd -r -M -d "$STATE/home" -s /usr/sbin/nologin -c "AIWS package builds" "$user" || die "useradd failed"
+  top=$STATE/rpmbuild; rm -rf "$top"; mkdir -p "$top"/{SOURCES,SPECS} "$STATE/home"
+  tar czf "$top/SOURCES/kwin-aiws-retro-$ver.tar.gz" -C "$(dirname "$SRC_DIR")" "$(basename "$SRC_DIR")" ||
+    die "could not pack the source"
+  cp "$SPEC" "$top/SPECS/"
+  chown -R "$user:" "$top" "$STATE/home"
+  rel=$(date +%Y%m%d%H%M)
+  if ! systemd-run --quiet --wait --pipe --collect -p User="$user" -p Nice=19 -p IOSchedulingClass=idle \
+      -p MemoryMax=2G -p CPUQuota=150% -p ProtectSystem=full -p ProtectHome=yes -p PrivateTmp=yes \
+      -p PrivateNetwork=yes -p NoNewPrivileges=yes -E HOME="$STATE/home" -E TMPDIR=/tmp \
+      rpmbuild -bb --define "_topdir $top" --define "_smp_mflags -j2" --define "aiws_release $rel" \
+        "$top/SPECS/$PKG.spec" >>"$LOG" 2>&1; then
+    die "build failed; AIWS Retro runs without the CRT, will retry"
+  fi
+  rpmf=$(ls "$top"/RPMS/*/"$PKG-$ver-$rel".*.rpm 2>/dev/null | head -1)
+  [[ -f $rpmf ]] || die "no package was built"
+  ZYPP_LOCK_TIMEOUT=600 zyp -n --quiet install --allow-unsigned-rpm --force "$rpmf" >>"$LOG" 2>&1 ||
+    die "install of the rebuilt package failed"
+  rm -f "$QUAR"/*.so
+  [[ $(abi_built) == "$want" ]] || die "rebuilt package reports $(abi_built), expected $want"
+  log "AIWS Retro CRT $ver installed for $want (back at the next login)"
+  rm -rf "$top"
+}
+
+case ${1:-status} in
+  check)
+    installed || exit 0
+    want=$(abi_now) || exit 0
+    if [[ $(abi_built) != "$want" ]]; then
+      quarantine
+      systemctl start --no-block aiws-retro-effect-rebuild.service 2>/dev/null || true
+    elif quarantined; then   # matched again (KWin rolled back with snapper)
+      mv -f "$QUAR"/aiws_retro.so "${PLUGINS[0]}" 2>/dev/null
+      log "KWin matches the CRT again ($want): restored"
+    fi
+    ;;
+  rebuild) rebuild ;;
+  update)
+    installed || exit 0
+    have=$(rpm -q --qf '%{VERSION}' "$PKG"); ship=$(shipped_version)
+    if [[ -n $ship && $ship != "$have" ]] && [[ $(printf '%s\n%s\n' "$have" "$ship" | sort -V | tail -1) == "$ship" ]]; then
+      rebuild
+    else
+      echo "AIWS Retro CRT $have is current"
+    fi
+    ;;
+  status)
+    if ! installed; then echo "AIWS Retro CRT: not installed"
+    elif quarantined || [[ $(abi_built) != "$(abi_now)" ]]; then echo "AIWS Retro CRT: rebuilding for $(abi_now)"
+    else echo "AIWS Retro CRT $(rpm -q --qf '%{VERSION}' "$PKG"): matched to $(abi_now)"; fi
+    ;;
+  *) echo "usage: aiws-retro-effect check|rebuild|update|status" >&2; exit 2 ;;
+esac

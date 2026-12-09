@@ -1,0 +1,11 @@
+[Unit]
+Description=AIWS: rebuild the AIWS Retro CRT for the installed KWin
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/aiws/aiws-retro-effect rebuild
+Nice=19
+IOSchedulingClass=idle
+TimeoutStartSec=1h

@@ -293,5 +293,57 @@ class Sessions(unittest.TestCase):
             self.assertTrue((ROOT / "data" / "plasma" / "plasmoids" / w / "metadata.json").is_file())
 
 
+class Packaging(unittest.TestCase):
+    SPEC = (ROOT / "packaging" / "aiws.spec").read_text()
+
+    def test_crt_effect_is_kept_matched_to_kwin(self):
+        for f in ("system/libexec/aiws-retro-effect", "system/systemd/aiws-retro-effect.service",
+                  "system/systemd/aiws-retro-effect-rebuild.service", "packaging/kwin6-effect-aiws-retro.spec",
+                  "packaging/kwin-aiws-retro/CMakeLists.txt", "packaging/kwin-aiws-retro/shaders/retro.frag"):
+            self.assertTrue((ROOT / f).is_file(), f)
+        self.assertIn("aiws-retro-effect.service", self.SPEC)
+        self.assertIn("cp -a packaging/kwin-aiws-retro", self.SPEC)
+        self.assertIn("Recommends:     kwin6-effect-aiws-retro", self.SPEC)
+        self.assertIn("enable aiws-retro-effect.service", (ROOT / "system/presets/90-aiws.preset").read_text())
+        self.assertIn("aiws-retro-effect.service", (ROOT / "system/zypp/aiws-commit-plugin").read_text())
+        spec = (ROOT / "packaging" / "kwin6-effect-aiws-retro.spec").read_text()
+        script = (ROOT / "system" / "libexec" / "aiws-retro-effect").read_text()
+        # the plugin the spec ships is the one the guard sets aside
+        self.assertIn("plugins/aiws_retro.so", spec)
+        self.assertIn("plugins/aiws_retro.so", script)
+        self.assertIn("built-for", spec)
+        self.assertNotRegex(spec, r"Requires:\s+kwin6\s*[<>=]")      # never pins KWin
+
+    def test_screens_are_packaged(self):
+        for f in ("data/retro/sddm/aiws-retro/Main.qml", "data/retro/sddm/aiws-retro/metadata.desktop",
+                  "data/retro/lookandfeel/org.opensuse.aiws.retro.desktop/contents/splash/Splash.qml",
+                  "data/retro/shell/org.opensuse.aiws.retro/contents/lockscreen/LockScreen.qml"):
+            self.assertTrue((ROOT / f).is_file(), f)
+        self.assertIn("%{_datadir}/sddm/themes/aiws-retro", self.SPEC)
+        self.assertIn("%{_datadir}/plasma/look-and-feel/org.opensuse.aiws.retro.desktop", self.SPEC)
+        self.assertIn("%ghost %{_datadir}/plymouth/themes/aiws-retro/*", self.SPEC)
+        names = set(art.plymouth(art.palette()))
+        for f in ("watermark.svg", "throbber-0001.svg", "entry.svg", "bullet.svg", "lock.svg", "aiws-retro.plymouth"):
+            self.assertIn(f, names)
+        touched = re.search(r"for f in (.+?); do\n  touch %\{buildroot\}%\{_datadir\}/plymouth", self.SPEC).group(1).split()
+        drawn = {n.replace(".svg", ".png") for n in names}
+        self.assertTrue(drawn <= set(touched), drawn - set(touched))
+
+    def test_lock_screen_follows_kscreenlocker(self):
+        qml = (ROOT / "data/retro/shell/org.opensuse.aiws.retro/contents/lockscreen/LockScreen.qml").read_text()
+        for api in ("authenticator.startAuthenticating()", "authenticator.respond(", "onSucceeded", "onFailed",
+                    "onPromptForSecretChanged", "Qt.quit()", "signal clearPassword()", "property string notification"):
+            self.assertIn(api, qml)
+        self.assertNotIn("pamTimeout", qml)        # not a kscreenlocker 6 property
+
+    def test_login_screen(self):
+        qml = (ROOT / "data/retro/sddm/aiws-retro/Main.qml").read_text()
+        self.assertIn("sddm.login(", qml)
+        self.assertIn("onLoginFailed", qml)
+        priv = (ROOT / "system/libexec/aiws-privileged").read_text()
+        block = priv[priv.index("  retro-login)"):priv.index("  retro-boot)")]
+        self.assertIn("InputMethod=", block)       # no touch keyboard over the retro login
+
+
 if __name__ == "__main__":
     unittest.main()

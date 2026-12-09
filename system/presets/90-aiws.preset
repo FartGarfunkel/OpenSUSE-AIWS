@@ -4,6 +4,8 @@ enable aiws-core-boot-ok.service
 enable aiws-firstboot.service
 enable aiws-apps-firstboot.service
 enable aiws-better-blur.service
+# AIWS Retro's CRT effect matched to KWin (no-op unless kwin6-effect-aiws-retro is installed)
+enable aiws-retro-effect.service
 # AIWS Hyprland desktop: title bars matched to Hyprland (only acts when aiws-hyprland is installed)
 enable aiws-hyprbars.service
 # NVIDIA PCs: NVIDIA's driver on the first boot with the internet (src/aiws/gaming.py; no-op elsewhere)

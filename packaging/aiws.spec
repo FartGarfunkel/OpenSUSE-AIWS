@@ -321,6 +321,8 @@ Requires:       int10h-oldschoolpc-fonts
 Recommends:     kvantum-qt6
 # draws the wallpaper and the boot screen in your phosphor colour
 Requires:       rsvg-convert
+# the CRT (scanlines, phosphor glow): a KWin effect from the AIWS repo, kept matched to KWin
+Recommends:     kwin6-effect-aiws-retro
 # the boot screen: Plymouth's two-step plugin, the one openSUSE's own theme uses
 Recommends:     plymouth-plugin-two-step
 
@@ -440,6 +442,11 @@ install -Dm0755 system/libexec/aiws-notifications %{buildroot}%{_libexecdir}/aiw
 install -Dm0755 system/libexec/aiws-better-blur %{buildroot}%{_libexecdir}/aiws/aiws-better-blur
 install -Dm0644 -t %{buildroot}%{_unitdir} system/systemd/aiws-better-blur.service system/systemd/aiws-better-blur-rebuild.service
 install -Dm0644 packaging/kwin6-effect-better-blur-dx.spec %{buildroot}%{_prefix}/lib/aiws/packaging/kwin6-effect-better-blur-dx.spec
+# AIWS Retro's CRT effect: its source and spec, rebuilt for KWin by aiws-retro-effect
+install -Dm0755 system/libexec/aiws-retro-effect %{buildroot}%{_libexecdir}/aiws/aiws-retro-effect
+install -Dm0644 -t %{buildroot}%{_unitdir} system/systemd/aiws-retro-effect.service system/systemd/aiws-retro-effect-rebuild.service
+install -Dm0644 packaging/kwin6-effect-aiws-retro.spec %{buildroot}%{_prefix}/lib/aiws/packaging/kwin6-effect-aiws-retro.spec
+cp -a packaging/kwin-aiws-retro %{buildroot}%{_prefix}/lib/aiws/packaging/
 # notification daemon router for every new user (aiws setup adds it for existing ones)
 install -Dm0644 data/dbus/org.freedesktop.Notifications.service %{buildroot}%{_sysconfdir}/skel/.local/share/dbus-1/services/org.freedesktop.Notifications.service
 install -Dm0644 -t %{buildroot}%{_unitdir} system/systemd/aiws-core.service system/systemd/aiws-core-boot.service system/systemd/aiws-core-boot-ok.service system/systemd/aiws-inference.slice
@@ -540,7 +547,7 @@ python3 -c 'import json, sys; json.load(open(sys.argv[1]))' data/hypr/user/wayba
 %pre
 getent group aiws-nopass >/dev/null || groupadd -r aiws-nopass
 getent group aiws-admin >/dev/null || groupadd -r aiws-admin
-%service_add_pre aiws-better-blur.service aiws-firstboot.service aiws-apps-firstboot.service aiws-gpu-driver.service aiws-core.service aiws-core-boot.service aiws-core-boot-ok.service
+%service_add_pre aiws-better-blur.service aiws-retro-effect.service aiws-firstboot.service aiws-apps-firstboot.service aiws-gpu-driver.service aiws-core.service aiws-core-boot.service aiws-core-boot-ok.service
 
 %post
 # trust the AIWS build key (it signs the AIWS update repository) without asking
@@ -548,7 +555,7 @@ if [ -f %{_prefix}/lib/aiws/data/keys/aiws-build.asc ] && ! rpm -q gpg-pubkey-d0
   rpm --import %{_prefix}/lib/aiws/data/keys/aiws-build.asc || :
 fi
 %tmpfiles_create %{_tmpfilesdir}/aiws.conf
-%service_add_post aiws-better-blur.service aiws-firstboot.service aiws-apps-firstboot.service aiws-gpu-driver.service aiws-core.service aiws-core-boot.service aiws-core-boot-ok.service
+%service_add_post aiws-better-blur.service aiws-retro-effect.service aiws-firstboot.service aiws-apps-firstboot.service aiws-gpu-driver.service aiws-core.service aiws-core-boot.service aiws-core-boot-ok.service
 %systemd_user_post aiws-agents-update.timer aiws-update-check.timer aiws-core-notify.service aiws-wallet.service aiws-phone.service
 # bash hook for interactive shells (fish uses vendor_conf.d)
 if ! grep -q '^# >>> aiws >>>$' %{_sysconfdir}/bash.bashrc.local 2>/dev/null; then
@@ -565,7 +572,7 @@ fi
 %{_libexecdir}/aiws/aiws-privileged kdeconnect-firewall >/dev/null 2>&1 || :
 
 %preun
-%service_del_preun aiws-better-blur.service aiws-firstboot.service aiws-apps-firstboot.service aiws-gpu-driver.service aiws-core.service aiws-core-boot.service aiws-core-boot-ok.service
+%service_del_preun aiws-better-blur.service aiws-retro-effect.service aiws-firstboot.service aiws-apps-firstboot.service aiws-gpu-driver.service aiws-core.service aiws-core-boot.service aiws-core-boot-ok.service
 %systemd_user_preun aiws-agents-update.timer aiws-update-check.timer aiws-core-notify.service aiws-wallet.service aiws-phone.service
 
 %postun
@@ -631,8 +638,12 @@ fi
 %{_unitdir}/aiws-inference.slice
 %{_unitdir}/aiws-better-blur.service
 %{_unitdir}/aiws-better-blur-rebuild.service
+%{_unitdir}/aiws-retro-effect.service
+%{_unitdir}/aiws-retro-effect-rebuild.service
 %dir %{_prefix}/lib/aiws/packaging
 %{_prefix}/lib/aiws/packaging/kwin6-effect-better-blur-dx.spec
+%{_prefix}/lib/aiws/packaging/kwin6-effect-aiws-retro.spec
+%{_prefix}/lib/aiws/packaging/kwin-aiws-retro
 %{_presetdir}/90-aiws.preset
 %{_userpresetdir}/90-aiws-user.preset
 %config(noreplace) %{_sysconfdir}/systemd/zram-generator.conf

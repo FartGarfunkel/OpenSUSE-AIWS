@@ -60,9 +60,9 @@ def tint() -> str:
 
 def crt() -> int:
     try:
-        return max(0, min(100, int(settings.get("retro.crt", 30))))
+        return max(0, min(100, int(settings.get("retro.crt", 40))))
     except (TypeError, ValueError):
-        return 30
+        return 40
 
 
 def font() -> str:

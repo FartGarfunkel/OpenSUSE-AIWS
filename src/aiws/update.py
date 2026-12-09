@@ -62,6 +62,16 @@ def better_blur() -> int:
     return util.privileged("better-blur", "update", check=False)
 
 
+def retro_effect() -> int:
+    """AIWS Retro's CRT (a KWin effect): matched to KWin, the version AIWS ships."""
+    from pathlib import Path
+    if not Path("/usr/share/kwin6-effect-aiws-retro/built-for").exists() and \
+            not Path("/var/lib/aiws/retro-effect/quarantine").is_dir():
+        return 0
+    util.say("AIWS Retro CRT effect")
+    return util.privileged("retro-effect", "update", check=False)
+
+
 def flatpak() -> int:
     if not shutil.which("flatpak"):
         return 0
@@ -134,6 +144,7 @@ def run(*, do_system: bool = True, do_agents: bool = True, yes: bool = False,
         if do_system:
             results["system"] = system(yes)
             results["better-blur"] = better_blur()
+            results["retro-effect"] = retro_effect()
             if s.get("flatpak", True):
                 results["flatpak"] = flatpak()
         if settings.get("apps.auto_update", True) and (do_system or (triggered and _apps_due())):

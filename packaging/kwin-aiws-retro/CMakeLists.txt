@@ -6,8 +6,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE "Release" CACHE STRING "" FORCE)
 endif()
-# install where KWin looks (Qt's plugin dir), not KDE's default prefix layout
-set(KDE_INSTALL_USE_QT_SYS_PATHS ON CACHE BOOL "")
+# Qt 6 / KF6 install layout: plugins in lib64/qt6/plugins, where KWin looks
+set(QT_MAJOR_VERSION 6)
 find_package(ECM REQUIRED NO_MODULE)
 set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} ${ECM_MODULE_PATH} ${ECM_KDE_MODULE_DIR})
 include(KDEInstallDirs)

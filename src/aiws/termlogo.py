@@ -79,6 +79,18 @@ def truecolor() -> bool:
         or bool(os.environ.get("KONSOLE_VERSION")) or bool(os.environ.get("WEZTERM_EXECUTABLE"))
 
 
+def phosphor(grid: list[list[str]], bright: str, dim: str) -> list[list[str]]:
+    """AIWS Retro: the emblem in two phosphor shades, like 80s pixel art (bright where
+    the artwork is light, dim where it is mid-tone, nothing where it is dark)."""
+    def tone(c: str) -> str:
+        if not c:
+            return ""
+        r, g, b = (int(c[i:i + 2], 16) / 255 for i in (1, 3, 5))
+        lum = max(r, g, b)
+        return bright if lum > 0.55 else dim if lum > 0.25 else ""
+    return [[tone(c) for c in row] for row in grid]
+
+
 def logo(max_cols: int) -> tuple[list[str], int] | None:
     """(lines, width) of the biggest emblem that fits in max_cols, or None."""
     if not truecolor():
@@ -89,7 +101,15 @@ def logo(max_cols: int) -> tuple[list[str], int] | None:
         return None
     for n in SIZES:
         if str(n) in data and n <= max_cols:
-            return render(data[str(n)]), n
+            grid = data[str(n)]
+            try:
+                from . import retro
+                if retro.active():
+                    p = retro.palette()["ui"]
+                    grid = phosphor(grid, p["fg"], p["accent_dark"])
+            except Exception:  # noqa: BLE001 - the greeting never fails over its picture
+                pass
+            return render(grid), n
     return None
 
 

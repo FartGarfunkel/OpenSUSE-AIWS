@@ -615,6 +615,12 @@ PY
     [[ -x /usr/libexec/aiws/aiws-hyprbars ]] || die "the AIWS Hyprland desktop is not installed"
     /usr/libexec/aiws/aiws-hyprbars "$1"
     ;;
+  retro-effect)  # check|update|status: keep AIWS Retro's CRT effect matched to KWin
+    case ${1:-} in
+      check|update|status) /usr/libexec/aiws/aiws-retro-effect "$1" ;;
+      *) die "retro-effect: check|update|status" ;;
+    esac
+    ;;
   better-blur)  # check|update|status: keep the frosted-Glass effect matched to KWin
     case ${1:-status} in
       check|update|status) /usr/libexec/aiws/aiws-better-blur "$1" ;;
@@ -645,6 +651,6 @@ PY
     echo "login screen: $dst.$ext"
     ;;
   *)
-    die "unknown action '$action'. Actions: nopass-enable|nopass-disable|autologin-enable|autologin-disable|status|set-shell|ollama-install|ollama-enable|pkg-install|system-update|repo-add|repo-remove|pkg-remove|pkg-install-local|flatpak-install|flatpak-remove|claude-desktop-install|claude-desktop-remove|hands-input-enable|hands-input-disable|login-wallpaper|perf-mode|better-blur|set-password|trust-key|session-next|session-relogin-off|session-activate|desktop2-start|hyprbars|gpu-driver|kdeconnect-firewall|retro-login|retro-boot"
+    die "unknown action '$action'. Actions: nopass-enable|nopass-disable|autologin-enable|autologin-disable|status|set-shell|ollama-install|ollama-enable|pkg-install|system-update|repo-add|repo-remove|pkg-remove|pkg-install-local|flatpak-install|flatpak-remove|claude-desktop-install|claude-desktop-remove|hands-input-enable|hands-input-disable|login-wallpaper|perf-mode|better-blur|set-password|trust-key|session-next|session-relogin-off|session-activate|desktop2-start|hyprbars|gpu-driver|kdeconnect-firewall|retro-login|retro-boot|retro-effect"
     ;;
 esac

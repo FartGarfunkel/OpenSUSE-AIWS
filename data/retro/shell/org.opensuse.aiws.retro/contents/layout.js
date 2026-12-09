@@ -1,6 +1,7 @@
 // AIWS Retro: the retro desktop's first start (and "Reset layout").
 // One bar along the bottom, like the workstations it is modelled on:
-//   ☰ APPS | AIWS | 1 2 / 3 4 | launchers + text task buttons | tray | MEM  OK  clock
+//   ☰ APPS | 1 2 / 3 4 | launchers + text task buttons | AIWS | tray | MEM  OK  clock
+// (the AIWS button on the right, as in Plasma: its panel opens bottom-right)
 var known = [];
 try { known = knownWidgetTypes(); } catch (e) { known = []; }
 function has(t) { return !known.length || known.indexOf(t) >= 0; }
@@ -21,7 +22,6 @@ function add(t) {
     try { var w = panel.addWidget(t); return (w && w.type) ? w : null; } catch (e) { return null; }
 }
 add("org.opensuse.aiws.retro.apps");
-add("org.opensuse.aiws");
 var d = add("org.opensuse.aiws.desktops");
 if (d) {
     d.currentConfigGroup = ["General"];
@@ -33,6 +33,7 @@ if (t) {
     t.currentConfigGroup = ["General"];
     t.writeConfig("launchers", launchers);
 }
+add("org.opensuse.aiws");
 add("org.kde.plasma.systemtray");
 add("org.opensuse.aiws.retro.status");
 
