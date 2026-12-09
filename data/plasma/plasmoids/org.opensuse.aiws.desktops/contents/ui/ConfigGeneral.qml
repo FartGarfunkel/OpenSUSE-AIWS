@@ -6,6 +6,7 @@ import org.kde.kcmutils as KCM
 
 KCM.SimpleKCM {
     property string cfg_style
+    property string cfg_layout
     property alias cfg_showOccupied: occupied.checked
     property alias cfg_scale: scale.value
 
@@ -16,12 +17,24 @@ KCM.SimpleKCM {
             textRole: "text"
             valueRole: "value"
             model: [
-                { text: i18n("Boxes (small screens in a row)"), value: "boxes" },
+                { text: i18n("Boxes (small screens)"), value: "boxes" },
                 { text: i18n("Dots (a pill for the current one)"), value: "dots" },
                 { text: i18n("Numbers (like Omarchy's bar)"), value: "numbers" }
             ]
             Component.onCompleted: currentIndex = Math.max(0, indexOfValue(cfg_style))
             onActivated: cfg_style = currentValue
+        }
+        QQC2.ComboBox {
+            id: layoutBox
+            Kirigami.FormData.label: i18n("Arrange:")
+            textRole: "text"
+            valueRole: "value"
+            model: [
+                { text: i18n("Grid (2 rows)"), value: "grid" },
+                { text: i18n("One row"), value: "row" }
+            ]
+            Component.onCompleted: currentIndex = Math.max(0, indexOfValue(cfg_layout || "grid"))
+            onActivated: cfg_layout = currentValue
         }
         QQC2.CheckBox {
             id: occupied

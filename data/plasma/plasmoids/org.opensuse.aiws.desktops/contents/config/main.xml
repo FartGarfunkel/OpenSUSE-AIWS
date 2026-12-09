@@ -10,6 +10,10 @@
     <entry name="style" type="String">
       <default>boxes</default>
     </entry>
+    <!-- grid: 2 x 2 (four desktops) in the panel's height; row: all in one line -->
+    <entry name="layout" type="String">
+      <default>grid</default>
+    </entry>
     <!-- desktops with windows on them stand out -->
     <entry name="showOccupied" type="Bool">
       <default>true</default>

@@ -1,6 +1,7 @@
 /*
- * Desktops (compact): the virtual desktops in one small row, the way Omarchy's bar
- * shows its workspaces, instead of the stock pager's big grid with window outlines.
+ * Desktops (compact): the virtual desktops as small screens in a 2 x 2 grid (default) or
+ * in one row, the way Omarchy's bar shows its workspaces, instead of the stock pager's
+ * big grid with window outlines.
  * Styles (right-click > Configure, the AIWS Control Center, or
  * `aiws desktop desktops boxes|dots|numbers|pager`):
  *   boxes    small screens in a row (default, no numbers)
@@ -22,6 +23,8 @@ PlasmoidItem {
 
     readonly property string style: Plasmoid.configuration.style || "boxes"
     readonly property real k: Math.max(0.4, (Plasmoid.configuration.scale || 100) / 100)
+    // grid: two rows in a horizontal panel (two columns in a vertical one); row: one line
+    readonly property bool gridMode: (Plasmoid.configuration.layout || "grid") === "grid" && vdi.numberOfDesktops > 2
     readonly property color accent: Kirigami.Theme.highlightColor
     readonly property color fg: Kirigami.Theme.textColor
     property var windows: ({})          // desktop id -> window titles on it
@@ -109,7 +112,9 @@ PlasmoidItem {
         readonly property bool vertical: Plasmoid.formFactor === PlasmaCore.Types.Vertical
         readonly property real thick: Math.min(vertical ? width : height, Kirigami.Units.gridUnit * 2.5)
         // one unit everything is sized from: the panel thickness, then the Size option
-        readonly property int u: Math.max(4, Math.round(thick * 0.42 * root.k))
+        // (two rows share the thickness in the grid)
+        readonly property int u: Math.max(4, Math.round(thick * root.k * (!root.gridMode ? 0.42
+                                                     : root.style === "numbers" ? 0.27 : 0.36)))
         readonly property int gap: root.style === "dots" ? Math.max(3, Math.round(u * 0.35))
                                                          : Math.max(2, Math.round(u * 0.22))
         property real wheelAcc: 0
@@ -130,7 +135,8 @@ PlasmoidItem {
         Grid {
             id: grid
             anchors.centerIn: parent
-            columns: area.vertical ? 1 : Math.max(1, vdi.numberOfDesktops)
+            columns: area.vertical ? (root.gridMode ? 2 : 1)
+                   : root.gridMode ? Math.ceil(vdi.numberOfDesktops / 2) : Math.max(1, vdi.numberOfDesktops)
             spacing: area.gap
             verticalItemAlignment: Grid.AlignVCenter
             horizontalItemAlignment: Grid.AlignHCenter

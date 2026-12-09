@@ -54,9 +54,12 @@ class DesktopsWidget(unittest.TestCase):
     def test_styles_match(self):
         page = (DESKTOPS / "contents" / "ui" / "ConfigGeneral.qml").read_text()
         offered = set(re.findall(r'value: "(\w+)"', page))
-        self.assertEqual(offered | {"pager"}, set(plasma.DESKTOP_STYLES))
+        layouts = {"grid", "row"}                     # the Arrange box, not styles
+        self.assertEqual((offered - layouts) | {"pager"}, set(plasma.DESKTOP_STYLES))
+        self.assertTrue(layouts <= offered)
         xml = (DESKTOPS / "contents" / "config" / "main.xml").read_text()
         self.assertIn("<default>boxes</default>", xml)
+        self.assertRegex(xml, r'<entry name="layout"[^>]*>\s*<default>grid</default>')
 
     def test_no_uncallable_api(self):
         # VirtualDesktopInfo.requestActivate is not invokable from QML (Plasma 6.8): KWin's D-Bus
