@@ -368,13 +368,26 @@ PlasmoidItem {
                         width: ListView.view.width
                         height: Math.round(root.px * 1.7)
                         color: on ? root.fg : "transparent"
+                        Kirigami.Icon {
+                            id: appIcon
+                            visible: !!Plasmoid.configuration.showIcons
+                            anchors.verticalCenter: parent.verticalCenter
+                            x: Math.round(root.px * 0.4)
+                            width: visible ? Math.round(root.px * 1.25) : 0
+                            height: width
+                            source: row.modelData.icon || "aiws-retro-app"
+                            fallback: "aiws-retro-app"
+                            // one colour, like the line icons, whatever the app ships
+                            isMask: true
+                            color: row.on ? root.bg : root.fg
+                        }
                         Text {
                             id: nameText
                             anchors.verticalCenter: parent.verticalCenter
-                            x: Math.round(root.px * 0.4)
+                            x: appIcon.visible ? appIcon.x + appIcon.width + Math.round(root.px * 0.5) : Math.round(root.px * 0.4)
                             width: Math.min(implicitWidth, parent.width * 0.58)
                             elide: Text.ElideRight
-                            text: (row.on ? "> " : "  ") + row.modelData.name + (root.isFavorite(row.modelData.id) ? " *" : "")
+                            text: (appIcon.visible ? "" : row.on ? "> " : "  ") + row.modelData.name + (root.isFavorite(row.modelData.id) ? " *" : "")
                             font.family: root.mono; font.pixelSize: root.px; font.bold: row.on
                             color: row.on ? root.bg : root.fg
                         }

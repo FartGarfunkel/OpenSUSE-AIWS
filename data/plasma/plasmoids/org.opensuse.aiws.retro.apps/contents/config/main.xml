@@ -4,8 +4,10 @@
       xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0 http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
   <kcfgfile name=""/>
   <group name="General">
-    <!-- empty: the AIWS favourites (aiws retro menu); right-click an app to pin or unpin -->
+    <!-- empty: the AIWS favourites (aiws retro menu); right-click an app to add or remove -->
     <entry name="favorites" type="StringList"><default></default></entry>
     <entry name="label" type="String"><default>APPS</default></entry>
+    <!-- each app's icon before its name (the phosphor line icons); set from the Control Center -->
+    <entry name="showIcons" type="Bool"><default>false</default></entry>
   </group>
 </kcfg>

@@ -13,8 +13,11 @@ import org.kde.kirigami as Kirigami
 PlasmoidItem {
     id: root
 
-    readonly property color amber: "#f2b134"
-    readonly property color dim: "#8ea198"
+    // the desktop's own colours: Plasma's text colour, amber (neutral) while on; inside
+    // AIWS Retro a labelled box like the bar's others (and the AIWS console's AI MAX chip)
+    readonly property color fg: Kirigami.Theme.textColor
+    readonly property color amber: Kirigami.Theme.neutralTextColor
+    property bool retro: false
     property bool on: false
     property bool busy: false
     property var notes: []
@@ -37,30 +40,52 @@ PlasmoidItem {
     compactRepresentation: MouseArea {
         id: btn
         readonly property bool vertical: Plasmoid.formFactor === 3
-        Layout.minimumWidth: vertical ? Kirigami.Units.iconSizes.small : height
+        Layout.minimumWidth: root.retro ? box.implicitWidth : vertical ? Kirigami.Units.iconSizes.small : height
+        Layout.preferredWidth: Layout.minimumWidth
+        Layout.maximumWidth: root.retro ? Layout.minimumWidth : -1
         Layout.minimumHeight: vertical ? width : Kirigami.Units.iconSizes.small
         hoverEnabled: true
         onClicked: root.toggle()
 
+        // Plasma: a symbolic icon like the panel's others, Plasma's own hover highlight
         Rectangle {
+            visible: !root.retro
             anchors.fill: parent
             anchors.margins: Math.round(Math.min(parent.width, parent.height) * 0.08)
-            radius: height / 4
-            color: root.on ? Qt.rgba(root.amber.r, root.amber.g, root.amber.b, btn.containsMouse ? 0.32 : 0.22)
-                           : (btn.containsMouse ? Qt.rgba(1, 1, 1, 0.08) : "transparent")
-            border.width: root.on ? 1 : 0
-            border.color: Qt.rgba(root.amber.r, root.amber.g, root.amber.b, 0.7)
-            Behavior on color { ColorAnimation { duration: 200 } }
+            radius: Kirigami.Units.cornerRadius
+            color: btn.containsMouse ? Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.12) : "transparent"
         }
         Kirigami.Icon {
+            visible: !root.retro
             anchors.fill: parent
             anchors.margins: Math.round(Math.min(parent.width, parent.height) * 0.2)
             source: "speedometer-symbolic"
             fallback: "speedometer"
             isMask: true
-            color: root.on ? root.amber : root.dim
+            color: root.on ? root.amber : root.fg
             opacity: root.busy ? 0.4 : 1.0
-            Behavior on opacity { NumberAnimation { duration: 150 } }
+        }
+        // AIWS Retro: AI / AI MAX in a box, inverse while pointed at
+        Rectangle {
+            id: box
+            visible: root.retro
+            anchors.fill: parent
+            anchors.topMargin: Math.round(parent.height * 0.14)
+            anchors.bottomMargin: anchors.topMargin
+            implicitWidth: lab.implicitWidth + Math.round(btn.height * 0.7)
+            readonly property color tone: root.on ? root.amber : root.fg
+            color: btn.containsMouse ? tone : "transparent"
+            border.width: 1
+            border.color: tone
+            opacity: root.busy ? 0.5 : 1.0
+            Text {
+                id: lab
+                anchors.centerIn: parent
+                text: root.on ? "AI MAX" : "AI"
+                font.family: "Mx437 IBM VGA 8x16"
+                font.pixelSize: 16
+                color: btn.containsMouse ? Kirigami.Theme.backgroundColor : box.tone
+            }
         }
     }
 
@@ -77,6 +102,7 @@ PlasmoidItem {
             var st = JSON.parse((data["stdout"] || "").trim().split("\n").pop())
             root.on = !!st.on
             root.notes = st.notes || []
+            root.retro = !!st.retro
         } catch (e) {
             var err = (data["stderr"] || "").trim()
             if (err !== "") root.error = err.split("\n").pop()

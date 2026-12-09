@@ -5,3 +5,5 @@ enable aiws-wallet.service
 enable aiws-phone.service
 # AIWS Retro: apps installed later get phosphor icons (no-op outside AIWS Retro)
 enable aiws-retro-icons.path
+# the desk's panes have no close button: closed for you when you log out
+enable aiws-desk-logout.service

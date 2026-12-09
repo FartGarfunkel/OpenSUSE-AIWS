@@ -1,0 +1,108 @@
+# AIWS Retro
+
+AIWS Retro is a second desktop next to openSUSE Plasma: an 80s/90s phosphor
+workstation. It is built on KDE Plasma, so every app, setting and update works the same,
+but it has its own bar, launcher, window frames, login, lock and boot screens, and it
+makes everything you run match it. Your openSUSE Plasma desktop keeps its own look; the
+two never mix.
+
+Switch in the Control Center (**AIWS Retro → Your desktop**), from the launcher
+(**PLASMA**), at the login screen (**F1**), or with `aiws retro on|off`. Switching logs
+out and straight back in, because both desktops are KDE Plasma. Hyprland runs next to
+either one.
+
+## What it looks like
+
+- **Bar**: `☰ APPS`, the four desktops (2 × 2), your pinned apps and open windows as text
+  buttons, the tray, `AIWS` and `AI` (AI Performance), memory, status and the clock.
+  The era's colour stripe runs along its top. The bar is always drawn in pure phosphor,
+  so every tray icon matches, even one an app sends as a picture.
+- **Launcher** (`☰ APPS` or the Meta key): sections on the left, apps on the right; type
+  to search, arrows to move, Enter to start. Right-click an app for its own actions
+  (New Window…), favourites, **Add to Desktop**, **Pin to bar**, **Edit Application…**
+  and **Uninstall or Manage…**.
+- **The desk** (desktop 1): Desktop Shell, STRATA, AIWS CORE and the CPU / GPU / MEM
+  monitors as titled panes. They are part of the desktop, so they have no `_ □ X`;
+  they close by themselves when you log out.
+- **Window frames**: square, one-pixel phosphor outlines, the IBM VGA font for titles.
+- **Login** (WELCOME BACK!), **lock** (SYSTEM LOCKED) and **boot** screens in the same
+  style, with the UNIX PC's soft keys F1–F8 on the login screen.
+- **The Control Center** wears the desktop's own look: dark phosphor panels, VGA
+  headings with the stripe, a phosphor glow.
+
+## Every app and every icon matches
+
+- **Apps**: each app window is drawn in the phosphor by the CRT effect, whatever the app
+  is made with (Qt, GTK, Electron, Steam, Flatpak, custom-drawn like Zed), including
+  anything you install later, with its own logos and icons. Only AIWS's own windows, the
+  terminals (already in the phosphor palette) and games keep colour (see *Colours on
+  screen*), and so does anything fullscreen, like a film or a game. Add an app for photo
+  or video work in **Customise → Keep colours for**.
+- **Themed where possible**: KDE apps take the AIWS Retro colour scheme and Kvantum
+  style, GTK apps a matching style, Kate, VS Code and Zed a phosphor theme, terminals and
+  btop the phosphor palette.
+- **Icons**: every app's icon is redrawn as a phosphor line icon in the AIWS-Retro icon
+  theme. Well-known apps (Steam, Firefox and the other browsers, Discord, Spotify, VLC,
+  OBS, Blender, Krita, GIMP, Inkscape, Audacity, LibreOffice, Thunderbird, VS Code, Zed,
+  Claude, Telegram, game launchers…) are drawn by hand; any other app's own icon is
+  traced into smooth strokes. Apps installed later get theirs within seconds
+  (`aiws-retro-icons.path` watches the app folders); `aiws retro icons` redraws by hand.
+
+## Colours on screen
+
+Control Center → **AIWS Retro → Colours on screen**, or `aiws retro colors MODE`:
+
+| Mode | What you see |
+|---|---|
+| `blend` (default) | The phosphor and faded 80s colour blended: colours stay, tinted and soft. **Colour strength** (`aiws retro color-strength 0..100`) moves it from all phosphor to the muted 80s colour. |
+| `phosphor` | Everything in your one phosphor colour, like a real terminal. |
+| `muted` | Colour, faded like an old Polaroid: soft dyes, milky blacks, cream highlights. |
+| `full` | Pictures and videos as they are (photo and video work). |
+
+These apply on the fly to pictures, websites, videos and games, through the CRT effect.
+
+## Options
+
+| Setting | Control Center | Command line |
+|---|---|---|
+| Phosphor colour (green, amber, white, any) | Phosphor colour | `aiws retro color green\|amber\|white\|#rrggbb` |
+| CRT strength (scan lines, glow, darker edges) | CRT | `aiws retro crt 0..100` |
+| See-through windows (like Plasma's Glass) | See-through windows | `aiws retro glass on\|off` |
+| Launcher: app icons | Customise | `aiws retro launcher-icons on\|off` |
+| Bar: desktops 2 × 2 or one row | Customise | `aiws retro pager grid\|row` |
+| Bar: colour stripe | Customise | `aiws retro bar-stripe on\|off` |
+| Every app in the phosphor | Customise | `aiws retro every-app on\|off` |
+| Keep colours for | Customise | `aiws retro color-apps firefox*,mpv,…` |
+| Always in phosphor (even with every-app off) | Customise | `aiws retro phosphor-apps org.kde.discover,steam` |
+
+`aiws retro` shows the current state.
+
+## How it works (for contributors)
+
+- **Session**: `aiws-retro.desktop` → `startaiws-retro` → `startplasma-wayland` with the
+  shell package `org.opensuse.aiws.retro` (bar layout, lock screen).
+- **Look swap**: `aiws retro env retro|plasma` runs before KWin at every login
+  (`/etc/xdg/plasma-workspace/env/aiws-desktop.sh`). It records Plasma's values of every
+  key AIWS Retro changes and puts them back exactly; what you change inside Retro stays
+  with Retro.
+- **Artwork** (`src/aiws/retro_art.py`): colour scheme, Aurorae frames, Plasma style,
+  Kvantum, GTK css, the icon theme, Plymouth, the wallpaper, all drawn from one tint.
+- **The CRT effect** (`kwin6-effect-aiws-retro`, source `packaging/kwin-aiws-retro`):
+  one full-screen pass (the zoom effect's offscreen pattern) with bloom, scan lines,
+  vignette, the colour modes, and pure phosphor for the bar and app windows (worked out
+  per frame from the stacking order, mapped like KWin's own blits). It is rebuilt
+  against each KWin update (`aiws-retro-effect`); a new build loads at the next login.
+- **Icons** (`src/aiws/retro_icons.py`): offscreen Qt renders each app's own icon; the
+  line drawing finds the outline and the colour edges, then traces them into smoothed
+  strokes in the colour scheme's text colour.
+- **Desk panes**: a KWin rule takes their buttons away; `aiws-desk-logout.service` sees
+  KWin being asked to close every window at logout and closes the panes first, so
+  logging out is never held up.
+
+## Limits
+
+- An app that draws everything itself still shows its own layout and fonts; the
+  effect only changes its colours.
+- Icons a third-party app's launcher gives as a file path (`Icon=/opt/…/icon.png`) are
+  drawn for the launcher, but Plasma's desktop shows them as they are.
+- After an update of the CRT effect, its new version is used from the next login.

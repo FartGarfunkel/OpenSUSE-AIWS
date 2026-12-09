@@ -62,6 +62,16 @@ targets.forEach(function (p) {
         if (tray && tray.index >= 0) w.index = tray.index;
     } catch (e) { out.errors.push(String(e)); }
 });
+// AI Performance and AIWS side by side (they belong together), wherever AIWS sits
+ps.forEach(function (p) {
+    try {
+        var a = p.widgets(PLUGIN)[0], f = PERF ? p.widgets(PERF)[0] : null;
+        if (a && f && a.index >= 0 && Math.abs(f.index - a.index) !== 1) {
+            f.index = a.index;
+            out.moved = (out.moved || 0) + 1;
+        }
+    } catch (e) { out.errors.push(String(e)); }
+});
 ps.forEach(function (p) {
     p.widgets().forEach(function (w) {
         if (LAUNCHERS.indexOf(w.type) < 0) return;

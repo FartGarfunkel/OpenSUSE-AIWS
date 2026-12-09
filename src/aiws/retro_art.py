@@ -249,7 +249,7 @@ def _svg(body: str, w: int = 400, h: int = 400, scheme: bool = True) -> str:
 
 # ---- Plasma style --------------------------------------------------------------
 
-def plasma_style() -> dict[str, str]:
+def plasma_style(stripe: bool = True) -> dict[str, str]:
     """The "AIWS Retro" Plasma style, keyed by path under desktoptheme/aiws-retro/.
     Square frames, one-pixel outlines, solid black: no blur, no translucency, no
     shadows. Anything not drawn here comes from Breeze, which follows the colours."""
@@ -264,8 +264,9 @@ def plasma_style() -> dict[str, str]:
     files["opaque/widgets/tooltip.svg"] = files["widgets/tooltip.svg"]
     # the panel: black, with the era's colour stripe along its top edge (as under the AIWS
     # console's and the Control Center's headings); the screen edges are disabled
-    files["widgets/panel-background.svg"] = _svg(frame("", 0, 0, b=len(RAINBOW), s=12, fill=(BG, 1), line=(TXT, 0.7),
-                                                       margins=2, stripe=RAINBOW))
+    files["widgets/panel-background.svg"] = _svg(
+        frame("", 0, 0, b=len(RAINBOW), s=12, fill=(BG, 1), line=(TXT, 0.7), margins=2, stripe=RAINBOW) if stripe
+        else frame("", 0, 0, b=2, s=12, fill=(BG, 1), line=(TXT, 0.7), margins=2))
     files["opaque/widgets/panel-background.svg"] = files["widgets/panel-background.svg"]
     # task buttons (the stock task managers): outlined boxes, the active one lit
     tasks = [frame("normal", 0, 0, fill=None, line=(TXT, 0.45), margins=4),
@@ -1075,9 +1076,13 @@ APP_ICONS = {
                         '<path d="M7.5 11 H8.5 M10.5 11 H11.5 M13.5 11 H14.5 M7.5 13.8 H8.5 M10.5 13.8 H11.5 M13.5 13.8 H14.5 '
                         'M7.5 16.6 H8.5 M10.5 16.6 H11.5 M13.5 16.6 H14.5"/>'),
     "phone": RETRO_ICONS["aiws-retro-phone"],
+    # AIWS itself: "AI" in a square
+    "aiws": _icon('<rect x="2.7" y="2.7" width="16.6" height="16.6"/>'
+                  '<path d="M5.4 15.6 L8.1 6.4 L10.8 15.6 M6.4 12.4 H9.8 M13.4 6.4 H16.6 M15 6.4 V15.6 M13.4 15.6 H16.6"/>'),
 }
 # icon names (as apps' .desktop files give them) -> APP_ICONS; first match wins
 APP_MATCH = (
+    (r"aiws|aiws-start|aiws-control-center|org\.opensuse\.aiws", "aiws"),
     (r"steam|com\.valvesoftware\.steam", "steam"),
     (r"(org\.mozilla\.)?firefox(-esr)?|firefox.*", "firefox"),
     (r"app\.zen_browser\.zen|zen(-browser)?|vivaldi.*|com\.vivaldi\.vivaldi|chromium.*|org\.chromium\.chromium|"

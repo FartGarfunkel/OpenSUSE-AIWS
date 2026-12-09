@@ -7,6 +7,7 @@
 #pragma once
 
 #include <QColor>
+#include <QStringList>
 #include <map>
 #include <memory>
 
@@ -56,10 +57,17 @@ private:
     Offscreen *ensure(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
                       KWin::LogicalOutput *screen);
     void readConfig();
+    bool isMonoApp(const QString &windowClass) const;
+    static bool matches(const QStringList &entries, const QString &windowClass);
 
     QColor m_tint;
     float m_mono = 0.0f;
     float m_fade = 0.0f;
+    bool m_panelMono = false;
+    QStringList m_monoClasses;
+    QStringList m_colorClasses;
+    bool m_phosphorApps = false;
+    int m_panelInset = 5;
     float m_scanlines = 0.0f;
     float m_glow = 0.0f;
     float m_vignette = 0.0f;

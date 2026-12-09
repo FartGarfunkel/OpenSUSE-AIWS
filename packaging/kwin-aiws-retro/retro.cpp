@@ -5,6 +5,7 @@
 */
 #include "retro.h"
 
+#include "core/region.h"
 #include "core/rendertarget.h"
 #include "core/renderviewport.h"
 #include "effect/effecthandler.h"
@@ -12,6 +13,7 @@
 #include "retroconfig.h"
 
 #include <QLoggingCategory>
+#include <QVector4D>
 
 Q_LOGGING_CATEGORY(AIWS_RETRO, "kwin_effect_aiws_retro", QtWarningMsg)
 
@@ -35,6 +37,29 @@ RetroEffect::RetroEffect()
 
 RetroEffect::~RetroEffect() = default;
 
+bool RetroEffect::matches(const QStringList &entries, const QString &windowClass)
+{
+    // window class is "resourceName resourceClass": an entry names one of them exactly, or
+    // a prefix with "*" (so "steam" is the Steam client, "steam_app_*" its games)
+    if (entries.isEmpty()) {
+        return false;
+    }
+    const QStringList names = windowClass.toLower().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    for (const QString &c : entries) {
+        for (const QString &n : names) {
+            if (c.endsWith(QLatin1Char('*')) ? n.startsWith(c.chopped(1)) : n == c) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+bool RetroEffect::isMonoApp(const QString &windowClass) const
+{
+    return matches(m_monoClasses, windowClass);
+}
+
 bool RetroEffect::supported()
 {
     return effects->isOpenGLCompositing();
@@ -46,6 +71,21 @@ void RetroEffect::readConfig()
     m_tint = RetroConfig::tint();
     m_mono = std::clamp<float>(RetroConfig::mono(), 0.0f, 1.0f);
     m_fade = std::clamp<float>(RetroConfig::fade(), 0.0f, 1.0f);
+    m_panelMono = RetroConfig::panelMono();
+    m_panelInset = std::clamp(RetroConfig::panelMonoInset(), 0, 64);
+    m_monoClasses.clear();
+    for (const QString &c : RetroConfig::monoClasses()) {
+        if (!c.trimmed().isEmpty()) {
+            m_monoClasses.append(c.trimmed().toLower());
+        }
+    }
+    m_colorClasses.clear();
+    for (const QString &c : RetroConfig::colorClasses()) {
+        if (!c.trimmed().isEmpty()) {
+            m_colorClasses.append(c.trimmed().toLower());
+        }
+    }
+    m_phosphorApps = RetroConfig::phosphorApps();
     m_scanlines = std::clamp<float>(RetroConfig::scanlines(), 0.0f, 1.0f);
     m_glow = std::clamp<float>(RetroConfig::glow(), 0.0f, 1.0f);
     m_vignette = std::clamp<float>(RetroConfig::vignette(), 0.0f, 1.0f);
@@ -54,7 +94,8 @@ void RetroEffect::readConfig()
 
 bool RetroEffect::isActive() const
 {
-    return m_scanlines > 0 || m_glow > 0 || m_vignette > 0 || m_lift > 0 || m_mono > 0 || m_fade > 0;
+    return m_scanlines > 0 || m_glow > 0 || m_vignette > 0 || m_lift > 0 || m_mono > 0 || m_fade > 0 || m_panelMono
+        || m_phosphorApps || !m_monoClasses.isEmpty();
 }
 
 void RetroEffect::reconfigure(ReconfigureFlags)
@@ -142,6 +183,49 @@ bool RetroEffect::paintScreen(const RenderTarget &renderTarget, const RenderView
 
     // ... and onto the screen through the phosphor
     const auto scale = viewport.scale();
+
+    // pure phosphor: the bar (panels, below their colour stripe) and the apps in MonoClasses;
+    // anything above them keeps the screen's colours. Worked out in logical coordinates, then
+    // mapped like KWin's own blits (mapToRenderTarget: the output's rotation and flips)
+    QList<QVector4D> rects;
+    if (m_panelMono || m_phosphorApps || !m_monoClasses.isEmpty()) {
+        const RectF screenRect = viewport.renderRect();
+        Region mono;
+        for (EffectWindow *w : effects->stackingOrder()) {
+            if (!w->isVisible() || w->isMinimized() || !w->isOnCurrentDesktop() || w->isDesktop()) {
+                continue;
+            }
+            RectF g = w->frameGeometry().intersected(screenRect);
+            if (g.isEmpty()) {
+                continue;
+            }
+            const bool dock = m_panelMono && w->isDock();
+            bool app = false;
+            if (!dock) {
+                const QString cls = w->windowClass();
+                if (isMonoApp(cls)) {
+                    app = true;                       // always phosphor, whatever else
+                } else if (m_phosphorApps && !w->isFullScreen() && !matches(m_colorClasses, cls)
+                           && (w->isNormalWindow() || w->isDialog() || w->isUtility() || w->isMenu()
+                               || w->isDropdownMenu() || w->isPopupMenu() || w->isTooltip() || w->isComboBox())) {
+                    app = true;                       // any app: it matches the desktop
+                }
+            }
+            if (dock) {
+                g.setTop(std::min(g.bottom(), g.top() + m_panelInset));
+            }
+            const Rect r = g.toAlignedRect();
+            mono = (dock || app) ? mono.united(r) : mono.subtracted(r);
+        }
+        for (const Rect &r : mono.rects()) {
+            if (rects.size() == 32) {
+                break;
+            }
+            const RectF d = viewport.mapToRenderTarget(RectF(r.x(), r.y(), r.width(), r.height()));
+            rects.append(QVector4D(d.left(), d.top(), d.left() + d.width(), d.top() + d.height()));
+        }
+    }
+
     ShaderManager::instance()->pushShader(m_shader.get());
     QMatrix4x4 matrix;
     matrix.translate(off->viewport.x() * scale, off->viewport.y() * scale);
@@ -150,6 +234,11 @@ bool RetroEffect::paintScreen(const RenderTarget &renderTarget, const RenderView
     m_shader->setUniform("tint", QVector3D(m_tint.redF(), m_tint.greenF(), m_tint.blueF()));
     m_shader->setUniform("mono", m_mono);
     m_shader->setUniform("fade", m_fade);
+    m_shader->setUniform("monoCount", int(rects.size()));
+    for (int i = 0; i < rects.size(); ++i) {
+        m_shader->setUniform(QStringLiteral("monoRects[%1]").arg(i).toLatin1().constData(), rects[i]);
+    }
+    m_shader->setUniform("targetHeight", float(renderTarget.size().height()));
     m_shader->setUniform("scanlines", m_scanlines);
     m_shader->setUniform("glow", m_glow);
     m_shader->setUniform("vignette", m_vignette);

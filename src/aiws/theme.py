@@ -486,9 +486,103 @@ def apply_terminals(p: dict) -> list[str]:
 
 # ---- editors (VS Code, Zed): dark, AIWS accent, native (glass) title bars -------------
 
+ZED_RETRO = "AIWS Retro"
+
+
+def zed_retro_theme(p: dict) -> dict:
+    """AIWS Retro as a Zed theme (~/.config/zed/themes/aiws-retro.json): the phosphor
+    palette for the whole editor, its panels, syntax and terminal."""
+    u, x = p["ui"], p["ansi"]
+
+    def a(c: str, alpha: str) -> str:
+        return c + alpha
+    style = {
+        "background": u["bg0"], "surface.background": u["bg1"], "elevated_surface.background": u["bg1"],
+        "border": u["line"], "border.variant": u["bg3"], "border.focused": u["fg"], "border.selected": u["fg"],
+        "border.transparent": "#00000000", "border.disabled": u["bg3"],
+        "element.background": u["bg2"], "element.hover": u["bg3"], "element.active": u["bg3"],
+        "element.selected": u["bg3"], "element.disabled": u["bg1"],
+        "ghost_element.background": "#00000000", "ghost_element.hover": u["bg2"], "ghost_element.active": u["bg3"],
+        "ghost_element.selected": u["bg3"], "ghost_element.disabled": "#00000000",
+        "drop_target.background": a(u["fg"], "22"),
+        "text": u["fg"], "text.muted": u["fg_dim"], "text.placeholder": u["fg_faint"], "text.disabled": u["fg_faint"],
+        "text.accent": u["accent_bright"],
+        "icon": u["fg"], "icon.muted": u["fg_dim"], "icon.disabled": u["fg_faint"], "icon.placeholder": u["fg_faint"],
+        "icon.accent": u["accent_bright"],
+        "status_bar.background": u["bg1"], "title_bar.background": u["bg1"], "title_bar.inactive_background": u["bg0"],
+        "toolbar.background": u["bg0"], "tab_bar.background": u["bg1"], "tab.inactive_background": u["bg1"],
+        "tab.active_background": u["bg0"], "panel.background": u["bg1"], "panel.focused_border": u["fg"],
+        "pane.focused_border": u["fg"], "search.match_background": a(u["fg"], "44"),
+        "scrollbar.thumb.background": a(u["fg"], "33"), "scrollbar.thumb.hover_background": a(u["fg"], "55"),
+        "scrollbar.thumb.border": "#00000000", "scrollbar.track.background": "#00000000",
+        "scrollbar.track.border": u["bg2"],
+        "editor.foreground": u["fg"], "editor.background": u["bg0"], "editor.gutter.background": u["bg0"],
+        "editor.subheader.background": u["bg1"], "editor.active_line.background": u["bg1"],
+        "editor.highlighted_line.background": u["bg2"], "editor.line_number": u["fg_faint"],
+        "editor.active_line_number": u["fg"], "editor.invisible": u["bg3"], "editor.wrap_guide": u["bg2"],
+        "editor.active_wrap_guide": u["bg3"], "editor.indent_guide": u["bg2"], "editor.indent_guide_active": u["bg3"],
+        "editor.document_highlight.read_background": a(u["fg"], "22"),
+        "editor.document_highlight.write_background": a(u["fg"], "33"),
+        "terminal.background": u["bg0"], "terminal.foreground": u["fg"], "terminal.bright_foreground": u["accent_bright"],
+        "terminal.dim_foreground": u["fg_dim"], "terminal.ansi.background": u["bg0"],
+        "link_text.hover": u["accent_bright"],
+        "conflict": x["yellow"], "created": u["fg"], "deleted": x["red"], "modified": x["yellow"], "renamed": u["fg"],
+        "error": x["red"], "warning": x["yellow"], "info": u["fg"], "hint": u["fg_dim"], "success": u["fg"],
+        "predictive": u["fg_faint"], "unreachable": u["fg_faint"], "ignored": u["fg_faint"], "hidden": u["fg_faint"],
+        "players": [{"cursor": u["fg"], "background": u["fg"], "selection": a(u["fg"], "3d")}],
+        "accents": [u["fg"], u["accent_bright"], u["fg_dim"]],
+        "syntax": {k: {"color": c, **({"font_style": "italic"} if k == "comment" else {})} for k, c in (
+            ("comment", u["fg_faint"]), ("comment.doc", u["fg_faint"]), ("keyword", u["accent_bright"]),
+            ("string", u["fg_dim"]), ("string.escape", u["accent_bright"]), ("number", u["accent_bright"]),
+            ("boolean", u["accent_bright"]), ("constant", u["accent_bright"]), ("function", u["fg"]),
+            ("type", u["accent_bright"]), ("variable", u["fg"]), ("property", u["fg"]), ("attribute", u["fg_dim"]),
+            ("tag", u["accent_bright"]), ("operator", u["fg_dim"]), ("punctuation", u["fg_dim"]),
+            ("title", u["accent_bright"]), ("link_text", u["fg"]), ("link_uri", u["fg_dim"]))},
+    }
+    for name in ("black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"):
+        style[f"terminal.ansi.{name}"] = x[name]
+        style[f"terminal.ansi.bright_{name}"] = x[f"bright_{name}"]
+        style[f"terminal.ansi.dim_{name}"] = x[name]
+    return {"$schema": "https://zed.dev/schema/themes/v0.2.0.json", "name": ZED_RETRO, "author": "OpenSUSE AIWS",
+            "themes": [{"name": ZED_RETRO, "appearance": "dark", "style": style}]}
+
+
 def _editor_keys(p: dict) -> dict[str, dict]:
     t, ui = p["terminal"], p["ui"]
     acc = ui["accent"]
+    if p.get("id") == "aiws-retro":     # AIWS Retro: the phosphor through and through
+        bg0, bg1, bg2, fg, dim = ui["bg0"], ui["bg1"], ui["bg2"], ui["fg"], ui["fg_dim"]
+        return {
+            "vscode": {
+                "workbench.colorTheme": "Default Dark Modern",
+                "window.titleBarStyle": "native",
+                "editor.fontFamily": f"'{t['font']}', monospace",
+                "terminal.integrated.fontFamily": f"'{t['font']}'",
+                "workbench.colorCustomizations": {
+                    "focusBorder": fg, "foreground": fg, "descriptionForeground": dim, "icon.foreground": fg,
+                    "editor.background": bg0, "editor.foreground": fg, "editorLineNumber.foreground": ui["fg_faint"],
+                    "editorLineNumber.activeForeground": fg, "editorCursor.foreground": fg,
+                    "editor.selectionBackground": fg + "3d", "editor.lineHighlightBackground": bg1,
+                    "sideBar.background": bg1, "sideBar.foreground": fg, "activityBar.background": bg1,
+                    "activityBar.foreground": fg, "activityBar.inactiveForeground": dim, "activityBar.activeBorder": fg,
+                    "statusBar.background": bg1, "statusBar.foreground": fg, "titleBar.activeBackground": bg1,
+                    "titleBar.activeForeground": fg, "tab.activeBackground": bg0, "tab.inactiveBackground": bg1,
+                    "tab.activeForeground": fg, "tab.inactiveForeground": dim, "tab.activeBorderTop": fg,
+                    "editorGroupHeader.tabsBackground": bg1, "panel.background": bg1, "panelTitle.activeBorder": fg,
+                    "terminal.background": bg0, "terminal.foreground": fg, "input.background": bg0,
+                    "input.foreground": fg, "input.border": ui["line"], "dropdown.background": bg1,
+                    "list.activeSelectionBackground": bg2, "list.activeSelectionForeground": ui["accent_bright"],
+                    "list.hoverBackground": bg2, "button.background": ui["accent_dark"], "button.foreground": fg,
+                    "progressBar.background": fg, "badge.background": ui["accent_dark"], "textLink.foreground": fg},
+            },
+            "zed": {
+                "theme": {"mode": "dark", "light": "One Light", "dark": ZED_RETRO},
+                "buffer_font_family": t["font"],
+                "ui_font_family": t["font"],
+                "terminal": {"font_family": t["font"]},
+                "experimental.theme_overrides": {"border.focused": acc, "text.accent": acc, "icon.accent": acc},
+            },
+        }
     return {
         "vscode": {
             "workbench.colorTheme": "Default Dark Modern",
@@ -504,6 +598,7 @@ def _editor_keys(p: dict) -> dict[str, dict]:
         "zed": {
             "theme": {"mode": "dark", "light": "One Light", "dark": "One Dark"},
             "buffer_font_family": t["font"],
+            "ui_font_family": ".SystemUIFont",
             "terminal": {"font_family": t["font"]},
             "experimental.theme_overrides": {"border.focused": acc, "text.accent": acc, "icon.accent": acc},
         },
@@ -543,8 +638,13 @@ def apply_editors(p: dict) -> list[str]:
     for name, path, installed, label in targets:
         if not installed and not path.exists():
             continue
+        if name == "zed" and p.get("id") == "aiws-retro":     # Zed reads its themes from this folder
+            import json as _json
+            tf = path.parent / "themes" / "aiws-retro.json"
+            tf.parent.mkdir(parents=True, exist_ok=True)
+            tf.write_text(_json.dumps(zed_retro_theme(p), indent=2) + "\n")
         if _merge_owned(path, keys[name], f"theme.editor_owned.{name}"):
-            done.append(f"{label} (dark, AIWS accent)")
+            done.append(f"{label} (" + ("AIWS Retro" if p.get("id") == "aiws-retro" else "dark, AIWS accent") + ")")
     return done
 
 

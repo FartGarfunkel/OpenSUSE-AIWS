@@ -339,8 +339,29 @@ def make_icon(names: tuple[str, ...] | str, glyph: str, color: str = "#aeb6bf", 
     return ic
 
 
+def retro_logo(size: int = 64) -> QPixmap:
+    """AIWS Retro: the AIWS icon of the retro set ("AI" in a square, phosphor line strokes)."""
+    from .. import retro_art
+    svg = retro_art.APP_ICONS["aiws"].replace(retro_art.ICON_DEFAULT, _retro_ui()["ui"]["fg"])
+    try:
+        from PySide6.QtSvg import QSvgRenderer
+    except ImportError:  # pragma: no cover - QtSvg is part of PySide6
+        return QPixmap()
+    pm = QPixmap(size * 2, size * 2)
+    pm.setDevicePixelRatio(2.0)
+    pm.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pm)
+    QSvgRenderer(QByteArray(svg.encode())).render(p, QRectF(0, 0, size, size))
+    p.end()
+    return pm
+
+
 def app_logo(size: int = 64) -> QPixmap:
     """Geeko-green rounded tile with a small chameleon-eye spark."""
+    if RETRO:
+        pm = retro_logo(size)
+        if not pm.isNull():
+            return pm
     pm = QPixmap(size * 2, size * 2)
     pm.setDevicePixelRatio(2.0)
     pm.fill(Qt.GlobalColor.transparent)
@@ -3939,6 +3960,42 @@ class RetroPage(Page):
         l.addWidget(setting_row("Glass", "Applies at once", self.glass))
         self.lay.addWidget(c)
 
+        c, l = card("Customise", "Make the retro desktop yours. Everything applies at once.")
+        self.l_icons = QCheckBox("Show icons")
+        self.l_icons.toggled.connect(lambda on: self._apply("set_launcher_icons", on))
+        l.addWidget(setting_row("Launcher: app icons", "Each app's phosphor line icon before its name", self.l_icons))
+        self.pager = QComboBox()
+        self.pager.addItem("2 x 2 grid", "grid")
+        self.pager.addItem("One row", "row")
+        self.pager.currentIndexChanged.connect(lambda _i: self._apply("set_pager", self.pager.currentData()))
+        l.addWidget(setting_row("Bar: desktops", "The numbered desktop boxes", self.pager))
+        self.stripe = QCheckBox("Colour stripe")
+        self.stripe.toggled.connect(lambda on: self._apply("set_bar_stripe", on))
+        l.addWidget(setting_row("Bar: colour stripe", "The era's stripe along the top of the bar", self.stripe))
+        self.every = QCheckBox("Every app")
+        self.every.toggled.connect(lambda on: self._apply("set_phosphor_all", on))
+        l.addWidget(setting_row("Every app in the phosphor",
+                                "Each app's window drawn in the phosphor, so anything you install matches the "
+                                "desktop, whatever it is made with. Fullscreen games and films keep their colours.",
+                                self.every))
+        self.color_apps = QLineEdit()
+        self.color_apps.setMinimumWidth(240)
+        self.color_apps.editingFinished.connect(
+            lambda: self._apply("set_color_apps", [x for x in self.color_apps.text().replace(" ", "").split(",") if x]))
+        l.addWidget(setting_row("Keep colours for",
+                                "Only these show the colours chosen above (and anything fullscreen): AIWS, the "
+                                "terminals and games by default. Add an app here for photo or video work "
+                                "(window names, comma-separated; name* for a prefix)", self.color_apps))
+        self.mono_apps = QLineEdit()
+        self.mono_apps.setPlaceholderText("org.kde.discover, steam")
+        self.mono_apps.setMinimumWidth(240)
+        self.mono_apps.editingFinished.connect(
+            lambda: self._apply("set_phosphor_apps", [x for x in self.mono_apps.text().replace(" ", "").split(",") if x]))
+        l.addWidget(setting_row("Always in phosphor",
+                                "Apps drawn entirely in the phosphor whatever the colours: software stores, whose "
+                                "app pictures no icon theme reaches (window names, comma-separated; name* for a prefix)", self.mono_apps))
+        self.lay.addWidget(c)
+
         c, l = card("CRT", "Scanlines, a phosphor glow and darker edges over everything on screen, games and videos "
                            "included. Subtle by default; 0 switches it off.")
         self.crt = QSlider(Qt.Orientation.Horizontal)
@@ -4004,6 +4061,20 @@ class RetroPage(Page):
         self.glass.blockSignals(True)
         self.glass.setChecked(bool(st.get("glass")))
         self.glass.blockSignals(False)
+        for w, v in ((self.l_icons, bool(st.get("launcher_icons"))), (self.stripe, bool(st.get("bar_stripe", True)))):
+            w.blockSignals(True)
+            w.setChecked(v)
+            w.blockSignals(False)
+        self.pager.blockSignals(True)
+        self.pager.setCurrentIndex(max(0, self.pager.findData(st.get("pager", "grid"))))
+        self.pager.blockSignals(False)
+        if not self.mono_apps.hasFocus():
+            self.mono_apps.setText(", ".join(st.get("phosphor_apps") or []))
+        if not self.color_apps.hasFocus():
+            self.color_apps.setText(", ".join(st.get("color_apps") or []))
+        self.every.blockSignals(True)
+        self.every.setChecked(bool(st.get("phosphor_all", True)))
+        self.every.blockSignals(False)
         self.strength.blockSignals(True)
         self.strength.setValue(int(st.get("color_strength", 60)))
         self.strength.blockSignals(False)
@@ -4039,6 +4110,13 @@ class RetroPage(Page):
         c = QColorDialog.getColor(QColor(self.st.get("color", "#33ff66")), self, "Phosphor colour")
         if c.isValid():
             self._color(c.name())
+
+    def _apply(self, fn: str, value) -> None:
+        def work():
+            from .. import retro
+            return getattr(retro, fn)(value)
+
+        self.win.runner.run(work, done=lambda _notes: self.refresh())
 
     def _glass(self, on: bool) -> None:
         def work():

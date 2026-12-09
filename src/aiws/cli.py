@@ -447,7 +447,8 @@ def cmd_desk(a) -> int:
     sub = a.rest[0] if a.rest else "start"
     return {"start": desk.start, "stop": desk.stop,
             "restart": desk.restart, "reset": desk.reset,
-            "on": lambda: desk.enable(True), "off": lambda: desk.enable(False)}.get(
+            "on": lambda: desk.enable(True), "off": lambda: desk.enable(False),
+            "logout-watch": desk.logout_watch}.get(
         sub, lambda: util.die("aiws desk start|stop|restart|reset|on|off"))()
 
 

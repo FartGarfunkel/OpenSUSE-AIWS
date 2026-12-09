@@ -95,6 +95,107 @@ def color_amounts() -> tuple[float, float]:
     return round(1.0 - c, 2), round(0.6 - 0.3 * c, 2)
 
 
+# apps drawn in pure phosphor whatever the colour mode: software stores and Steam show
+# pictures from their catalogues and their own web UI, which no theme reaches. Window
+# names (Wayland app id / X11 class), exact or a prefix with "*": "steam" is the Steam
+# client, not its games (steam_app_...)
+PHOSPHOR_APPS = ["org.kde.discover", "plasma-discover", "myrlyn*", "org.opensuse.myrlyn", "steam"]
+
+
+# Every app matches: each app window is drawn in the phosphor - its own colours, logos and
+# icons included - whatever it is made with (Qt, GTK, Electron, Steam, Flatpak, custom-drawn)
+# and whenever it was installed. Only these keep the colour mode's colours (window names,
+# exact or a prefix with "*"): AIWS's own windows and the terminals, already drawn in the
+# phosphor palette, and games. Anything fullscreen (a film, a game) does too.
+COLOR_APPS = ["aiws*", "kitty", "org.kde.konsole", "konsole", "foot", "alacritty", "com.mitchellh.ghostty",
+              "org.wezfurlong.wezterm", "steam_app_*", "gamescope"]
+
+
+def phosphor_all() -> bool:
+    v = settings.get("retro.phosphor_all", True)
+    return True if v is None else bool(v)
+
+
+def color_apps() -> list[str]:
+    v = settings.get("retro.color_apps", COLOR_APPS)
+    return [str(x).strip().lower() for x in (v if isinstance(v, list) else COLOR_APPS)
+            if str(x).strip() and "," not in str(x)]
+
+
+def set_phosphor_all(on: bool) -> list[str]:
+    settings.set("retro.phosphor_all", bool(on))
+    return _effect_live() + ["every app in the phosphor" if on else "apps keep their own colours"]
+
+
+def set_color_apps(apps: list[str]) -> list[str]:
+    settings.set("retro.color_apps", [a.strip().lower() for a in apps if a.strip() and "," not in a])
+    return _effect_live() + [f"keep colours: {len(color_apps())} apps"]
+
+
+def phosphor_apps() -> list[str]:
+    v = settings.get("retro.phosphor_apps", PHOSPHOR_APPS)
+    return [str(x).strip().lower() for x in (v if isinstance(v, list) else PHOSPHOR_APPS)
+            if str(x).strip() and "," not in str(x)]
+
+
+def set_phosphor_apps(apps: list[str]) -> list[str]:
+    settings.set("retro.phosphor_apps", [a.strip().lower() for a in apps if a.strip() and "," not in a])
+    return _effect_live() + ["always phosphor: " + (", ".join(phosphor_apps()) or "none")]
+
+
+# ---- customising the desktop (Control Center → AIWS Retro → Customise) -------------
+
+def launcher_icons() -> bool:
+    return bool(settings.get("retro.launcher_icons", False))
+
+
+def pager() -> str:
+    v = str(settings.get("retro.pager", "grid") or "grid")
+    return v if v in ("grid", "row") else "grid"
+
+
+def bar_stripe() -> bool:
+    v = settings.get("retro.bar_stripe", True)
+    return True if v is None else bool(v)
+
+
+def _widgets_config(plugin: str, key: str, value, only_retro_style: bool = False) -> bool:
+    """Set a config key of every such widget on the bar (live, through plasmashell)."""
+    cond = "if (w.readConfig('style', '') !== 'retro') continue; " if only_retro_style else ""
+    js = ("var ps = panels(); for (var i = 0; i < ps.length; i++) { var ws = ps[i].widgets(%s);"
+          " for (var j = 0; j < ws.length; j++) { var w = ws[j]; w.currentConfigGroup = ['General']; %s"
+          "w.writeConfig(%s, %s); } }") % (json.dumps(plugin), cond, json.dumps(key), json.dumps(value))
+    return _plasma_script(js)
+
+
+def set_launcher_icons(on: bool) -> list[str]:
+    settings.set("retro.launcher_icons", bool(on))
+    if running():
+        _widgets_config("org.opensuse.aiws.retro.apps", "showIcons", bool(on))
+    return ["launcher: app icons " + ("shown" if on else "hidden")]
+
+
+def set_pager(layout: str) -> list[str]:
+    if layout not in ("grid", "row"):
+        raise ValueError("aiws retro pager grid|row")
+    settings.set("retro.pager", layout)
+    if running():
+        _widgets_config("org.opensuse.aiws.desktops", "layout", layout, only_retro_style=True)
+    return ["desktops on the bar: " + ("2 x 2" if layout == "grid" else "one row")]
+
+
+def set_bar_stripe(on: bool) -> list[str]:
+    settings.set("retro.bar_stripe", bool(on))
+    if active():
+        _write_files(DATA_HOME / "plasma" / "desktoptheme" / PLASMA_STYLE, art.plasma_style(stripe=bar_stripe()))
+        a = shutil.which("plasma-apply-desktoptheme")
+        if a and running():          # Plasma keeps a style it already shows: bounce through Breeze
+            subprocess.call([a, "breeze-dark"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.call([a, PLASMA_STYLE], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        _effect_live()
+    return ["bar: colour stripe " + ("on" if on else "off")]
+
+
 def glass() -> bool:
     """See-through windows in AIWS Retro (off: solid and sharp, the default)."""
     return bool(settings.get("retro.glass", False))
@@ -250,6 +351,14 @@ def look(p: dict | None = None) -> dict[str, str | None]:
         # the colours on screen (aiws retro colors): one phosphor, muted 80s colour or full
         _kid("kwinrc", ("Effect-aiws_retro",), "Mono"): f"{color_amounts()[0]:g}",
         _kid("kwinrc", ("Effect-aiws_retro",), "Fade"): f"{color_amounts()[1]:g}",
+        # the bar always in pure phosphor (every tray icon matches), its colour stripe kept
+        _kid("kwinrc", ("Effect-aiws_retro",), "PanelMono"): "true",
+        _kid("kwinrc", ("Effect-aiws_retro",), "PanelMonoInset"): str(len(art.RAINBOW) if bar_stripe() else 0),
+        # apps always in pure phosphor (their pictures can't follow the icon theme)
+        _kid("kwinrc", ("Effect-aiws_retro",), "MonoClasses"): ",".join(phosphor_apps()),
+        # every app matches the desktop; these keep colour (and anything fullscreen)
+        _kid("kwinrc", ("Effect-aiws_retro",), "PhosphorApps"): "true" if phosphor_all() else "false",
+        _kid("kwinrc", ("Effect-aiws_retro",), "ColorClasses"): ",".join(color_apps()),
         # the CRT: at 40 % clearly a tube (bloom, raster, edges), never a colour wash
         _kid("kwinrc", ("Effect-aiws_retro",), "Scanlines"): f"{0.45 * strength:.3f}",
         _kid("kwinrc", ("Effect-aiws_retro",), "Glow"): f"{0.55 * strength:.3f}",
@@ -340,7 +449,7 @@ def write_art(p: dict | None = None, *, force: bool = False) -> list[str]:
         return []
     _write_files(DATA_HOME / "color-schemes", {f"{SCHEME}.colors": art.kde_colors(p)})
     _write_files(DATA_HOME / "aurorae" / "themes" / art.AURORAE, art.aurorae(p))
-    _write_files(DATA_HOME / "plasma" / "desktoptheme" / PLASMA_STYLE, art.plasma_style())
+    _write_files(DATA_HOME / "plasma" / "desktoptheme" / PLASMA_STYLE, art.plasma_style(stripe=bar_stripe()))
     _write_files(CFG / "Kvantum", art.kvantum(p))
     write_icons()
     _wallpaper(p)
@@ -608,7 +717,7 @@ def _live(colours: bool = False) -> None:
                         stderr=subprocess.DEVNULL)
     if q:
         subprocess.call([q, "org.kde.KWin", "/KWin", "reconfigure"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        verb = "loadEffect" if effect_installed() and (crt() > 0 or colors() != "full") else "unloadEffect"
+        verb = "loadEffect" if effect_installed() else "unloadEffect"     # the bar's phosphor, always
         subprocess.call([q, "org.kde.KWin", "/Effects", f"org.kde.kwin.Effects.{verb}", "aiws_retro"],
                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         subprocess.call([q, "org.kde.KWin", "/Effects", "org.kde.kwin.Effects.reconfigureEffect", "aiws_retro"],
@@ -986,6 +1095,8 @@ def switch(on: bool, *, ask: bool = True) -> int:
 def status() -> dict:
     return {"installed": installed(), "running": running(), "active": active(), "color": tint(), "crt": crt(),
             "colors": colors(), "color_strength": color_strength(), "glass": glass(),
+            "launcher_icons": launcher_icons(), "pager": pager(), "bar_stripe": bar_stripe(),
+            "phosphor_apps": phosphor_apps(), "phosphor_all": phosphor_all(), "color_apps": color_apps(),
             "font": font(), "effect": effect_installed(), "enabled": bool(settings.get("retro.enabled", False))}
 
 
@@ -1013,6 +1124,35 @@ def main(argv: list[str]) -> int:
         except ValueError as e:
             util.die(str(e))
         for n in notes:
+            util.say(n)
+        return 0
+    if sub in ("launcher-icons", "bar-stripe"):
+        if len(words) < 2 or words[1] not in ("on", "off"):
+            util.die(f"aiws retro {sub} on|off")
+        fn = set_launcher_icons if sub == "launcher-icons" else set_bar_stripe
+        for n in fn(words[1] == "on"):
+            util.say(n)
+        return 0
+    if sub == "pager":
+        try:
+            notes = set_pager(words[1] if len(words) > 1 else "")
+        except ValueError as e:
+            util.die(str(e))
+        for n in notes:
+            util.say(n)
+        return 0
+    if sub == "every-app":           # aiws retro every-app on|off: every app window in the phosphor
+        if len(words) < 2 or words[1] not in ("on", "off"):
+            util.die("aiws retro every-app on|off")
+        for n in set_phosphor_all(words[1] == "on"):
+            util.say(n)
+        return 0
+    if sub == "color-apps":          # aiws retro color-apps firefox*,mpv,... (they keep colour)
+        for n in set_color_apps((words[1] if len(words) > 1 else "").split(",")):
+            util.say(n)
+        return 0
+    if sub == "phosphor-apps":       # aiws retro phosphor-apps discover,myrlyn (empty: none)
+        for n in set_phosphor_apps((words[1] if len(words) > 1 else "").split(",")):
             util.say(n)
         return 0
     if sub == "glass":

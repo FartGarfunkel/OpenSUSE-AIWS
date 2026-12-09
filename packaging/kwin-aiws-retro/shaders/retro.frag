@@ -15,6 +15,20 @@ uniform float vignette;     // darker toward the edges of the tube, 0..1
 uniform float lift;         // the tube's own faint glow: black is a dark phosphor (linear)
 uniform float scanPeriod;   // device pixels per scan line
 uniform vec2 texSize;       // the screen, device pixels
+uniform vec4 monoRects[32]; // pure phosphor here: the bar, listed apps (device px, top-left origin: x0 y0 x1 y1)
+uniform int monoCount;
+uniform float targetHeight; // the render target, device pixels (gl_FragCoord counts from its bottom)
+
+bool inBar()
+{
+    vec2 p = vec2(gl_FragCoord.x, targetHeight - gl_FragCoord.y);
+    for (int i = 0; i < 32; ++i) {
+        if (i >= monoCount) break;
+        vec4 r = monoRects[i];
+        if (p.x >= r.x && p.x < r.z && p.y >= r.y && p.y < r.w) return true;
+    }
+    return false;
+}
 
 float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 vec3 tap(vec2 o) { return texture(sampler, texcoord0 + o / texSize).rgb; }
@@ -34,16 +48,18 @@ void main()
     vec3 c = tex.rgb / white;
     vec3 tl = pow(tint, vec3(2.2));                 // the phosphor, linear like c
     float l = clamp(luma(c), 0.0, 1.0);
-    if (mono > 0.0) {
+    bool bar = monoCount > 0 && inBar();
+    float m = bar ? 1.0 : mono;
+    if (m > 0.0) {
         // brightness becomes phosphor: the phosphor colour itself stays exactly itself,
         // brighter than it (white text, a sunny photo) overdrives toward white
         float k = l / max(luma(tl), 0.05);
         vec3 p = tl * k;
         float over = max(k * max(tl.r, max(tl.g, tl.b)) - 1.0, 0.0);
         p = min(p, vec3(1.0)) + min(over, 1.0) * 0.35 * (vec3(1.0) - tl);
-        c = mix(c, p, mono);
+        c = mix(c, p, m);
     }
-    if (fade > 0.0) {
+    if (fade > 0.0 && !bar) {
         // a faded Polaroid: dyes washed out, blacks lifted and milky, shadows a touch teal,
         // highlights cream (graded in display gamma)
         vec3 g = pow(max(c, vec3(0.0)), vec3(1.0 / 2.2));

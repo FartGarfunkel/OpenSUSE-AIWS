@@ -199,10 +199,20 @@ def _kitty(cls: str, title: str, *args: str, font: float | None = None) -> None:
 PANE_RULE = "aiws-desk-panes"
 
 
+LOGOUT_UNIT = "aiws-desk-logout.service"
+
+
+def _logout_watch_enabled() -> bool:
+    return subprocess.call(["systemctl", "--user", "--quiet", "is-enabled", LOGOUT_UNIT],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) == 0
+
+
 def pane_rule() -> bool:
     """A KWin window rule: the desk's panes are part of the desktop - they can't be closed,
     minimised or maximised, so their title bars show no buttons (AIWS Retro's frame doesn't
-    draw buttons a window doesn't offer). Kept as one named rule next to any of yours."""
+    draw buttons a window doesn't offer). Kept as one named rule next to any of yours.
+    "Can't be closed" only with the logout watch (aiws-desk-logout): Plasma waits for every
+    window before it logs out, and the watch closes the panes the moment it starts."""
     w, r = shutil.which("kwriteconfig6"), shutil.which("kreadconfig6")
     if not w or not r:
         return False
@@ -220,10 +230,41 @@ def pane_rule() -> bool:
                  ("maximizehoriz", "false"), ("maximizehorizrule", "2"),
                  ("maximizevert", "false"), ("maximizevertrule", "2")):
         subprocess.call([w, "--file", "kwinrulesrc", "--group", PANE_RULE, "--key", k, v])
-    # never "can't be closed": that holds up logging out (Plasma waits for every window)
-    for k in ("closeable", "closeablerule"):
-        subprocess.call([w, "--file", "kwinrulesrc", "--group", PANE_RULE, "--key", k, "--delete"])
+    if _logout_watch_enabled():
+        for k, v in (("closeable", "false"), ("closeablerule", "2")):
+            subprocess.call([w, "--file", "kwinrulesrc", "--group", PANE_RULE, "--key", k, v])
+    else:          # without the watch "can't be closed" would hold up logging out
+        for k in ("closeable", "closeablerule"):
+            subprocess.call([w, "--file", "kwinrulesrc", "--group", PANE_RULE, "--key", k, "--delete"])
     return True
+
+
+LOGGING_OUT = paths.STATE / "desk-logging-out"     # the keep-alive leaves the desk closed meanwhile
+
+
+def logout_watch() -> int:
+    """(aiws-desk-logout.service) Plasma is logging out - KWin was asked to close every
+    window: close the desk's panes at once (they have no close button, and Plasma would
+    otherwise wait for them). A cancelled logout brings them back."""
+    exe = shutil.which("busctl")
+    if not exe:
+        util.warn("desk: busctl not found; the desk's panes keep their close button")
+        return 1
+    proc = subprocess.Popen([exe, "--user", "monitor",
+                             "--match", "type='method_call',member='closeWaylandWindows'",
+                             "--match", "type='signal',member='logoutCancelled'"],
+                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    assert proc.stdout is not None
+    for line in proc.stdout:
+        if "Member=closeWaylandWindows" in line:
+            LOGGING_OUT.parent.mkdir(parents=True, exist_ok=True)
+            LOGGING_OUT.touch()
+            _kill()
+        elif "Member=logoutCancelled" in line and LOGGING_OUT.exists():
+            LOGGING_OUT.unlink(missing_ok=True)
+            if not STOPPED.exists() and settings.get("desktop.desk", True):
+                start()
+    return proc.wait()
 
 
 def install_kwin_script() -> bool:
@@ -314,6 +355,7 @@ def start() -> int:
         util.privileged("pkg-install", "kitty")
         _term() or util.die("kitty did not install")
     STOPPED.unlink(missing_ok=True)
+    LOGGING_OUT.unlink(missing_ok=True)     # a new session
     install_kwin_script()
     install_hypr_desk()
     tidy_desktop()
@@ -403,6 +445,10 @@ def keepalive() -> None:
     (with a notification) if it keeps dying, instead of looping."""
     if not settings.get("desktop.desk", True) or STOPPED.exists():
         return
+    if LOGGING_OUT.exists():
+        if time.time() - LOGGING_OUT.stat().st_mtime < 600:
+            return
+        LOGGING_OUT.unlink(missing_ok=True)
     if not (os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY")) or not _term():
         return
     st = running()

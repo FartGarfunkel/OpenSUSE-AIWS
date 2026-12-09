@@ -11,6 +11,19 @@
              (pictures, web, video, games, icons); Fade 1 = muted 80s colour (faded Polaroid) -->
         <entry name="Mono" type="Double"><default>0.0</default></entry>
         <entry name="Fade" type="Double"><default>0.0</default></entry>
+        <!-- the bar (panels) always in pure phosphor, whatever the colour mode: every tray
+             icon, even one an app sends as a picture, matches; the top rows (the bar's
+             colour stripe) keep their colours -->
+        <entry name="PanelMono" type="Bool"><default>false</default></entry>
+        <entry name="PanelMonoInset" type="Int"><default>5</default></entry>
+        <!-- apps always drawn in pure phosphor (window class substrings), e.g. the software
+             store, whose app pictures can't follow the icon theme -->
+        <entry name="MonoClasses" type="StringList"><default></default></entry>
+        <!-- every app window in pure phosphor, so anything installed matches the desktop;
+             ColorClasses keep the colour mode's colours (browsers, photo and video, games,
+             terminals...), and so does anything fullscreen -->
+        <entry name="PhosphorApps" type="Bool"><default>false</default></entry>
+        <entry name="ColorClasses" type="StringList"><default></default></entry>
         <!-- CRT (aiws retro crt 0..100 sets these): dark gaps between scan lines, bloom around
              bright strokes, darker edges, the tube's own faint glow in the blacks -->
         <entry name="Scanlines" type="Double"><default>0.14</default></entry>

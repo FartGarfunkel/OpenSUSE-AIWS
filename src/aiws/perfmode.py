@@ -95,8 +95,13 @@ def status() -> dict:
     """World-readable summary for `aiws perf`, the bar widget and the HUD."""
     s = _load()
     on = is_on()
+    try:            # the bar widget draws itself like the desktop it is on
+        from . import retro
+        in_retro = retro.running()
+    except Exception:  # noqa: BLE001
+        in_retro = False
     return {"on": on, "applied": bool(s) and on, "since": s.get("since") if on else None,
-            "notes": s.get("notes", []) if on else []}
+            "notes": s.get("notes", []) if on else [], "retro": in_retro}
 
 
 # ---- the individual tunings: each returns a note, saves what it replaced ---------

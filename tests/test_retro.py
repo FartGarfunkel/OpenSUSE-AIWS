@@ -465,8 +465,73 @@ class DeskPanes(unittest.TestCase):
     def test_the_pane_rule_never_blocks_logout(self):
         src = (ROOT / "src" / "aiws" / "desk.py").read_text()
         rule = src[src.index("def pane_rule"):src.index("def install_kwin_script")]
-        self.assertNotIn('("closeable", "false")', rule)       # Plasma would wait for them at logout
-        self.assertIn('"closeable", "closeablerule"', rule)     # ... and an older rule's are removed
+        # "can't be closed" only together with the logout watch (Plasma waits for every window)
+        self.assertIn("if _logout_watch_enabled():", rule)
+        self.assertIn('("closeable", "false")', rule.split("if _logout_watch_enabled():")[1].split("else:")[0])
+        watch = src[src.index("def logout_watch"):src.index("def install_kwin_script")]
+        self.assertIn("closeWaylandWindows", watch)
+        self.assertIn("logoutCancelled", watch)
+        unit = (ROOT / "system" / "systemd" / "user" / "aiws-desk-logout.service").read_text()
+        self.assertIn("aiws desk logout-watch", unit)
+        self.assertIn("aiws-desk-logout.service", (ROOT / "system" / "presets" / "90-aiws-user.preset").read_text())
+        keep = src[src.index("def keepalive"):]
+        self.assertIn("LOGGING_OUT.exists()", keep)         # no respawn while logging out
+
+
+class Customise(unittest.TestCase):
+    def tearDown(self):
+        from aiws import settings
+        for k in ("retro.phosphor_apps", "retro.bar_stripe", "retro.pager", "retro.launcher_icons"):
+            settings.set(k, None)
+
+    def test_bar_stripe(self):
+        on = art.plasma_style()["widgets/panel-background.svg"]
+        off = art.plasma_style(stripe=False)["widgets/panel-background.svg"]
+        for c in art.RAINBOW:
+            self.assertIn(c, on)
+            self.assertNotIn(c, off)
+        minidom.parseString(off)
+        from aiws import settings
+        settings.set("retro.bar_stripe", False)
+        self.assertEqual(retro.look()[retro._kid("kwinrc", ("Effect-aiws_retro",), "PanelMonoInset")], "0")
+
+    def test_phosphor_apps(self):
+        self.assertIn("org.kde.discover", retro.phosphor_apps())
+        self.assertIn("steam", retro.phosphor_apps())          # the client; its games are steam_app_...
+        from aiws import settings
+        settings.set("retro.phosphor_apps", ["Steam ", "", "a,b"])
+        self.assertEqual(retro.phosphor_apps(), ["steam"])
+        self.assertEqual(retro.look()[retro._kid("kwinrc", ("Effect-aiws_retro",), "MonoClasses")], "steam")
+
+    def test_every_app_matches_by_default(self):
+        keys = retro.look()
+        self.assertEqual(keys[retro._kid("kwinrc", ("Effect-aiws_retro",), "PhosphorApps")], "true")
+        colour = keys[retro._kid("kwinrc", ("Effect-aiws_retro",), "ColorClasses")].split(",")
+        for c in ("aiws*", "steam_app_*", "kitty"):
+            self.assertIn(c, colour)
+        for c in ("steam", "vlc", "org.videolan.vlc", "firefox*", "org.kde.kate"):
+            self.assertNotIn(c, colour)                    # every other app matches the desktop
+        from aiws import settings
+        settings.set("retro.phosphor_all", False)
+        try:
+            self.assertEqual(retro.look()[retro._kid("kwinrc", ("Effect-aiws_retro",), "PhosphorApps")], "false")
+        finally:
+            settings.set("retro.phosphor_all", None)
+
+    def test_defaults(self):
+        self.assertEqual(retro.pager(), "grid")          # the 2 x 2 grid stays the default
+        self.assertFalse(retro.launcher_icons())
+        self.assertTrue(retro.bar_stripe())
+        with self.assertRaises(ValueError):
+            retro.set_pager("spiral")
+
+    def test_effect_always_loaded_in_retro(self):
+        src = (ROOT / "src" / "aiws" / "retro.py").read_text()
+        self.assertIn('verb = "loadEffect" if effect_installed() else "unloadEffect"', src)
+        frag = (ROOT / "packaging" / "kwin-aiws-retro" / "shaders" / "retro.frag").read_text()
+        self.assertIn("monoRects[32]", frag)
+        cpp = (ROOT / "packaging" / "kwin-aiws-retro" / "retro.cpp").read_text()
+        self.assertIn("rects.size() == 32", cpp)         # never more than the shader holds
 
 
 if __name__ == "__main__":

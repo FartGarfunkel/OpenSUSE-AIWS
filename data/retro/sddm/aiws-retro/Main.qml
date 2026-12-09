@@ -6,6 +6,7 @@
  * Plain QtQuick and SDDM's own API only.
  */
 import QtQuick
+import QtQuick.Effects
 
 Rectangle {
     id: root
@@ -96,18 +97,34 @@ Rectangle {
                 font.family: root.head; font.pixelSize: root.px; color: root.fg
             }
         }
-        Text {
-            text: "WELCOME\nBACK!"
-            lineHeight: 0.95
-            font.family: root.head; font.pixelSize: Math.round(root.px * 4.2)
-            color: root.fg
-        }
+        // the heading and the stripe glow like the Control Center's (phosphor bloom)
         Column {
             width: parent.width
-            spacing: 0
-            Repeater {
-                model: root.rainbow
-                Rectangle { width: parent.width; height: Math.max(3, Math.round(root.px * 0.28)); color: modelData }
+            spacing: Math.round(root.px * 0.8)
+            layer.enabled: true
+            layer.effect: MultiEffect {
+                shadowEnabled: true
+                shadowColor: root.fg
+                shadowBlur: 0.7
+                shadowOpacity: 0.85
+                shadowHorizontalOffset: 0
+                shadowVerticalOffset: 0
+                blurMax: 24
+                autoPaddingEnabled: true
+            }
+            Text {
+                text: "WELCOME\nBACK!"
+                lineHeight: 0.95
+                font.family: root.head; font.pixelSize: Math.round(root.px * 4.2)
+                color: root.fg
+            }
+            Column {
+                width: parent.width
+                spacing: 0
+                Repeater {
+                    model: root.rainbow
+                    Rectangle { width: parent.width; height: Math.max(3, Math.round(root.px * 0.28)); color: modelData }
+                }
             }
         }
         Text {
@@ -149,12 +166,12 @@ Rectangle {
             }
         }
 
-        Rectangle {
+        Rectangle {                         // a card, like the Control Center's
             width: parent.width
             height: Math.round(root.px * 6.2)
-            color: "transparent"
+            color: Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.05)
             border.width: 1
-            border.color: root.fg
+            border.color: Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.4)
             Column {
                 anchors.fill: parent
                 anchors.margins: Math.round(root.px * 0.8)
