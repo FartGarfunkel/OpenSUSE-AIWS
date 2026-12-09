@@ -42,7 +42,9 @@ aiws_capped "$(readlink -f "$0")" "$@"
 aiws_guard 5
 OSS=$(oss_url) || die "openSUSE's package repository is unreachable right now; try again later"
 for t in rpmbuild xorriso zstd curl mksusecd; do command -v $t >/dev/null || die "missing $t"; done
-mkdir -p "$W" && chmod -R u+w "$W/addon" "$W/media" "$W/rpm" 2>/dev/null; rm -rf "$W/addon" "$W/media" "$W/rpm" && mkdir -p "$W/addon" "$W/media"
+# (a fresh cache has none of these yet: chmod failing there must not end the build under set -e)
+mkdir -p "$W"; chmod -R u+w "$W/addon" "$W/media" "$W/rpm" 2>/dev/null || true
+rm -rf "$W/addon" "$W/media" "$W/rpm" && mkdir -p "$W/addon" "$W/media"
 
 # 1. AIWS RPMs from the current git HEAD ----------------------------------------
 say "building AIWS $VERSION RPMs"
