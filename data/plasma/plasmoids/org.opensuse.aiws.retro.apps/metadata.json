@@ -1,0 +1,16 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [ { "Name": "OpenSUSE AIWS" } ],
+        "Category": "Application Launchers",
+        "Description": "AIWS Retro: the ☰ APPS launcher (a text menu: sections, search, power)",
+        "EnabledByDefault": true,
+        "Icon": "application-menu",
+        "Id": "org.opensuse.aiws.retro.apps",
+        "License": "GPL-2.0-or-later",
+        "Name": "Retro Apps",
+        "Version": "1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-Provides": [ "org.kde.plasma.launchermenu" ]
+}

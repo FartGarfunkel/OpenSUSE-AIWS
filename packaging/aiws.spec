@@ -305,6 +305,32 @@ DualSense, Xbox, Switch Pro), 32-bit Vulkan and OpenGL for AMD, Intel and NVIDIA
 NTSYNC, Heroic and Lutris, and SteamOS's kernel settings. On NVIDIA PCs, NVIDIA's
 own driver installs on the first boot with the internet (aiws game driver).
 
+%package retro
+Summary:        AIWS Retro: an 80s/90s phosphor terminal workstation desktop, built on KDE Plasma
+License:        MIT AND GPL-2.0-or-later
+Requires:       %{name} = %{version}
+# a desktop of its own on Plasma's foundation, like Plasma Mobile and Plasma Bigscreen
+Requires:       plasma6-workspace
+Requires:       kwin6
+# window frames with _ [] X (Aurorae, the themeable KWin decoration)
+Requires:       aurorae6
+# the terminal font for the whole desktop; the IBM PC fonts for headings and the login
+Requires:       ibm-plex-mono-fonts
+Requires:       int10h-oldschoolpc-fonts
+# sharp, outlined Qt widgets (without it: Breeze in the phosphor colours)
+Recommends:     kvantum-qt6
+Recommends:     rsvg-convert
+
+%description retro
+Adds "AIWS Retro" to the login screen and the AIWS desktop switcher: an 80s/90s
+phosphor terminal workstation, built on KDE Plasma the way Plasma Mobile is. Its
+own shell (an APPS text launcher, text task buttons, a 2 x 2 desktops grid,
+MEM / OK / clock readouts), its own panel layout, outlined window frames with
+_ [] X, the terminal font everywhere, phosphor line icons, square outlined
+widgets, in green, amber, white or any colour (aiws retro color). Every Plasma
+app, setting and update works the same; your openSUSE Plasma desktop keeps its
+own layout and look (switching logs out and straight back in).
+
 %package -n patterns-aiws
 Summary:        OpenSUSE AIWS pattern
 Provides:       pattern() = aiws
@@ -326,6 +352,8 @@ Recommends:     %{name}-hyprland
 Recommends:     (kdeconnect-kde if plasma6-workspace)
 # Ready to play, SteamOS style (Steam, Game Mode, Proton, GameMode, MangoHud, drivers)
 Recommends:     %{name}-gaming
+# AIWS Retro, the 80s/90s workstation desktop (Plasma installs: it is built on Plasma)
+Recommends:     (%{name}-retro if plasma6-workspace)
 # AI desktop control for every agent (MCP): screen, input, apps, browser
 Requires:       %{name}-hands
 Recommends:     btop
@@ -463,6 +491,15 @@ cp -a data/hypr/default data/hypr/user data/hypr/LICENSE.omarchy data/hypr/hyprl
 install -Dm0755 bin/start-aiws-hyprland %{buildroot}%{_bindir}/start-aiws-hyprland
 install -Dm0755 bin/aiws-hypr %{buildroot}%{_bindir}/aiws-hypr
 install -Dm0644 data/hypr/session/aiws-hyprland.desktop %{buildroot}%{_datadir}/wayland-sessions/aiws-hyprland.desktop
+# AIWS Retro (aiws-retro): its session, shell package and bar widgets
+install -Dm0755 bin/startaiws-retro %{buildroot}%{_bindir}/startaiws-retro
+install -Dm0644 data/retro/session/aiws-retro.desktop %{buildroot}%{_datadir}/wayland-sessions/aiws-retro.desktop
+install -d %{buildroot}%{_datadir}/plasma/shells
+cp -a data/retro/shell/org.opensuse.aiws.retro %{buildroot}%{_datadir}/plasma/shells/
+cp -a data/plasma/plasmoids/org.opensuse.aiws.retro.apps data/plasma/plasmoids/org.opensuse.aiws.retro.tasks data/plasma/plasmoids/org.opensuse.aiws.retro.status %{buildroot}%{_datadir}/plasma/plasmoids/
+# (main package) every Plasma-based login puts that desktop's look in place: AIWS Retro's, or
+# Plasma's own back. In aiws, so removing aiws-retro can never leave Plasma in the retro look
+install -Dm0644 data/retro/env/aiws-desktop.sh %{buildroot}%{_sysconfdir}/xdg/plasma-workspace/env/aiws-desktop.sh
 # the Hyprland desktop next to Plasma (aiws session switch): its own VT, instant switching
 install -Dm0644 system/systemd/aiws-desktop2@.service %{buildroot}%{_unitdir}/aiws-desktop2@.service
 # the two desktops' document portals hand the shared mount back and forth: a clean exit (21)
@@ -473,7 +510,8 @@ install -d %{buildroot}%{_libdir}/aiws/hyprland-plugins
 install -Dm0644 system/polkit/45-aiws-session.rules %{buildroot}%{_datadir}/polkit-1/rules.d/45-aiws-session.rules
 install -Dm0644 data/hypr/session/start_aiws_hyprland.sh %{buildroot}%{_datadir}/uwsm/plugins/start_aiws_hyprland.sh
 rm -rf %{buildroot}%{_prefix}/lib/aiws/data/hypr %{buildroot}%{_prefix}/lib/aiws/bin/aiws-hypr \
-  %{buildroot}%{_prefix}/lib/aiws/bin/start-aiws-hyprland
+  %{buildroot}%{_prefix}/lib/aiws/bin/start-aiws-hyprland %{buildroot}%{_prefix}/lib/aiws/bin/startaiws-retro \
+  %{buildroot}%{_prefix}/lib/aiws/data/retro/shell %{buildroot}%{_prefix}/lib/aiws/data/retro/session
 python3 -m compileall -q -d %{_prefix}/lib/aiws/src %{buildroot}%{_prefix}/lib/aiws/src
 %fdupes %{buildroot}%{_prefix}/lib/aiws
 
@@ -484,6 +522,8 @@ bash -n bin/aiws-hypr
 fish -n data/shell/aiws.fish
 fish -n %{buildroot}%{_datadir}/fish/vendor_completions.d/aiws.fish
 bash -n bin/start-aiws-hyprland
+sh -n bin/startaiws-retro
+sh -n data/retro/env/aiws-desktop.sh
 python3 -c 'import json, sys; json.load(open(sys.argv[1]))' data/hypr/user/waybar/config.jsonc
 
 %pre
@@ -614,6 +654,9 @@ fi
 %config(noreplace) %{_sysconfdir}/zypp/repos.d/aiws.repo
 %config %{_sysconfdir}/xdg/autostart/aiws-setup.desktop
 %config %{_sysconfdir}/xdg/autostart/aiws-messages.desktop
+%dir %{_sysconfdir}/xdg/plasma-workspace
+%dir %{_sysconfdir}/xdg/plasma-workspace/env
+%config %{_sysconfdir}/xdg/plasma-workspace/env/aiws-desktop.sh
 %{_datadir}/applications/aiws.desktop
 %{_datadir}/applications/aiws-*.desktop
 %exclude %{_datadir}/applications/aiws-control-center.desktop
@@ -698,6 +741,16 @@ fi
 %dir %{_datadir}/uwsm
 %dir %{_datadir}/uwsm/plugins
 %{_datadir}/uwsm/plugins/start_aiws_hyprland.sh
+
+%files retro
+%{_bindir}/startaiws-retro
+%dir %{_datadir}/wayland-sessions
+%{_datadir}/wayland-sessions/aiws-retro.desktop
+%dir %{_datadir}/plasma/shells
+%{_datadir}/plasma/shells/org.opensuse.aiws.retro
+%{_datadir}/plasma/plasmoids/org.opensuse.aiws.retro.apps
+%{_datadir}/plasma/plasmoids/org.opensuse.aiws.retro.tasks
+%{_datadir}/plasma/plasmoids/org.opensuse.aiws.retro.status
 
 %files -n patterns-aiws
 

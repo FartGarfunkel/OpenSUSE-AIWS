@@ -1,0 +1,5 @@
+<!DOCTYPE RCC><RCC version="1.0">
+<qresource prefix="/effects/aiws_retro/">
+  <file>shaders/retro.frag</file>
+</qresource>
+</RCC>

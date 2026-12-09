@@ -21,6 +21,10 @@ DATA_HOME = Path(os.environ.get("XDG_DATA_HOME", paths.USER_HOME / ".local" / "s
 
 
 def palette(name: str | None = None) -> dict:
+    if name is None:
+        from . import retro
+        if retro.active():       # AIWS Retro: everything AIWS themes glows in phosphor
+            return retro.palette()
     name = name or settings.get("theme.name", "aiws-geeko")
     f = paths.DATA / "theme" / f"{name}.json"
     if not f.is_file():
@@ -235,6 +239,9 @@ def fetch_store_icons() -> list[str]:
 
 
 def apply_kde(p: dict, wp: Path | None) -> list[str]:
+    if p.get("id") == "aiws-retro":     # AIWS Retro has its own look (retro.py)
+        from . import retro
+        return retro.write_art(p) + ["AIWS Retro look (aiws retro)"]
     done = []
     d = DATA_HOME / "color-schemes"
     d.mkdir(parents=True, exist_ok=True)
@@ -922,6 +929,9 @@ def apply_sway(p: dict, wp: Path | None) -> list[str]:
 
 def screen_size() -> tuple[int, int]:
     """Largest enabled output, physical pixels. Falls back to 1920x1080."""
+    if not (os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY")) \
+            or os.environ.get("QT_QPA_PLATFORM") == "offscreen":
+        return 1920, 1080          # no screen to ask (login before KWin, ssh): kscreen-doctor would abort
     if shutil.which("kscreen-doctor"):
         try:
             data = json.loads(util.capture(["kscreen-doctor", "-j"], timeout=5))
@@ -959,6 +969,11 @@ def screen_size() -> tuple[int, int]:
 def make_wallpaper(p: dict) -> Path:
     """settings theme.wallpaper: "aiws" (default, data/branding/wallpaper.png),
     "generated" (the rendered swirl) or a path to any image."""
+    if p.get("id") == "aiws-retro":
+        from . import retro
+        f = retro.wallpaper_file()
+        if f.is_file() or retro.write_art(p, force=True):
+            return f
     want = str(settings.get("theme.wallpaper", "aiws") or "aiws")
     if want not in ("aiws", "generated"):
         custom = Path(os.path.expanduser(want))

@@ -504,9 +504,9 @@ case "$action" in
     valid_user "$u" || die "bad user"
     systemctl start --no-block "aiws-desktop2@$u.service"
     ;;
-  session-next)  # <plasmawayland.desktop|plasma.desktop|aiws-hyprland.desktop|gamescope-session-steam.desktop>: the desktop to log in to next
+  session-next)  # <plasmawayland.desktop|plasma.desktop|aiws-retro.desktop|aiws-hyprland.desktop|gamescope-session-steam.desktop>: the desktop to log in to next
     f=${1:-}
-    case $f in plasmawayland.desktop|plasma.desktop|aiws-hyprland.desktop|gamescope-session-steam.desktop) ;; *) die "unknown session: $f" ;; esac
+    case $f in plasmawayland.desktop|plasma.desktop|aiws-retro.desktop|aiws-hyprland.desktop|gamescope-session-steam.desktop) ;; *) die "unknown session: $f" ;; esac
     [[ -f /usr/share/wayland-sessions/$f ]] || die "not installed: $f"
     u=$(caller)
     al=$(. /etc/sysconfig/displaymanager 2>/dev/null; echo "${DISPLAYMANAGER_AUTOLOGIN:-}")

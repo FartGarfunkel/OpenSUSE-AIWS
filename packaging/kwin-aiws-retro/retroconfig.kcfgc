@@ -1,0 +1,4 @@
+File=retroconfig.kcfg
+ClassName=RetroConfig
+NameSpace=AiwsRetro
+Singleton=true

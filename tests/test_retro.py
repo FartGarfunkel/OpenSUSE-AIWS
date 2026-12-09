@@ -1,0 +1,280 @@
+"""AIWS Retro (src/aiws/retro.py, retro_art.py): the retro desktop on Plasma.
+
+- colours: presets and any colour; a dark phosphor is lifted to stay readable; amber
+  phosphor gets a different warning colour
+- every generated SVG parses; every Kvantum element its config names is drawn
+- file types map to the retro icons
+- the environment manager: Plasma's look is saved before Retro's goes in, and put back
+  exactly (keys that were absent are removed again); what you change inside Retro stays
+  with Retro; a second Plasma login does nothing
+- the launcher index reads .desktop files the way Plasma does
+- the session switcher knows the third desktop
+"""
+import json
+import os
+import pathlib
+import re
+import sys
+import tempfile
+import unittest
+import xml.dom.minidom as minidom
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "src"))
+_T = tempfile.mkdtemp()
+for _v in ("XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"):
+    os.environ[_v] = os.path.join(_T, _v.lower())
+
+from aiws import retro, retro_art as art, session  # noqa: E402
+
+
+class Colours(unittest.TestCase):
+    def test_norm(self):
+        self.assertEqual(art.norm("green"), "#33ff66")
+        self.assertEqual(art.norm("AMBER"), "#ffb000")
+        self.assertEqual(art.norm("#0F8"), "#00ff88")
+        self.assertEqual(art.norm("255,176,0"), "#ffb000")
+        for bad in ("", "nope", "#12345", "300,0,0", "#gggggg"):
+            with self.assertRaises(ValueError):
+                art.norm(bad)
+
+    def test_palette(self):
+        p = art.palette("green")
+        u = p["ui"]
+        self.assertEqual(p["id"], "aiws-retro")
+        self.assertEqual(u["fg"], "#33ff66")
+        self.assertLess(art.luma(u["bg0"]), 0.05)              # near black
+        self.assertNotEqual(u["selection"], u["fg"])           # lists: a lit bar, not inverse
+        self.assertEqual(p["terminal"]["font"], art.FONT)
+        dark = art.palette("#0000ff")["ui"]["fg"]
+        self.assertGreater(art.luma(dark), art.luma("#0000ff"))  # lifted toward white
+        self.assertNotEqual(art.palette("amber")["ui"]["neutral"], art.palette("amber")["ui"]["fg"])
+
+    def test_kde_colors(self):
+        text = art.kde_colors(art.palette("amber"))
+        for group in ("[Colors:View]", "[Colors:Window]", "[Colors:Selection]", "[WM]", "[General]"):
+            self.assertIn(group, text)
+        self.assertIn("ColorScheme=AIWSRetro", text)
+        self.assertIn("ForegroundNormal=255,176,0", text)
+
+
+class Artwork(unittest.TestCase):
+    def test_svgs_parse(self):
+        p = art.palette("green")
+        svgs = {**{f"aurorae/{k}": v for k, v in art.aurorae(p).items() if k.endswith(".svg")},
+                **{f"style/{k}": v for k, v in art.plasma_style().items() if k.endswith(".svg")},
+                **{f"icon/{k}": v for k, v in art.RETRO_ICONS.items()},
+                "kvantum": art.kvantum(p)[f"{art.KVANTUM}/{art.KVANTUM}.svg"],
+                "wallpaper": art.wallpaper_svg(p, 640, 360)}
+        for name, svg in svgs.items():
+            with self.subTest(name=name):
+                minidom.parseString(svg)
+        minidom.parseString(art.fontconfig())
+
+    def test_aurorae(self):
+        files = art.aurorae(art.palette())
+        for f in ("decoration.svg", "close.svg", "minimize.svg", "maximize.svg", "restore.svg",
+                  "metadata.desktop", f"{art.AURORAE}rc"):
+            self.assertIn(f, files)
+        deco = files["decoration.svg"]
+        for piece in ("topleft", "top", "topright", "left", "center", "right", "bottomleft", "bottom", "bottomright"):
+            self.assertIn(f'id="decoration-{piece}"', deco)
+            self.assertIn(f'id="decoration-inactive-{piece}"', deco)
+        self.assertIn('id="decoration-maximized-center"', deco)
+        for state in ("active", "inactive", "hover", "pressed"):
+            self.assertIn(f'id="{state}-center"', files["close.svg"])
+        rc = files[f"{art.AURORAE}rc"]
+        # Aurorae clamps the side borders to 4..6 px at the "Normal" border size
+        self.assertIn(f"BorderLeft={art.BORDER}", rc)
+        self.assertTrue(4 <= art.BORDER <= 6)
+
+    def test_kvantum_elements_exist(self):
+        files = art.kvantum(art.palette())
+        conf, svg = files[f"{art.KVANTUM}/{art.KVANTUM}.kvconfig"], files[f"{art.KVANTUM}/{art.KVANTUM}.svg"]
+        ids = set(re.findall(r'id="([^"]+)"', svg))
+        frames = set(re.findall(r"^frame\.element=(\S+)", conf, re.M))
+        interiors = set(re.findall(r"^interior\.element=(\S+)", conf, re.M))
+        for el in frames - {"focus"}:
+            self.assertIn(f"{el}-normal-top", ids, el) if f"{el}-normal-top" in ids else \
+                self.assertTrue(any(i.startswith(f"{el}-") and i.endswith("-top") for i in ids), el)
+        self.assertIn("focus-top", ids)
+        for el in interiors:
+            self.assertTrue(any(i == f"{el}-normal" or i.startswith(f"{el}-") for i in ids), el)
+        for el in ("checkbox-normal", "checkbox-checked-normal", "radio-checked-normal", "arrow-down-normal",
+                   "menuitem-pressed", "itemview-toggled"):
+            self.assertIn(el, ids)
+
+    def test_plasma_style(self):
+        files = art.plasma_style()
+        self.assertIn('"Id": "aiws-retro"', files["metadata.json"])
+        self.assertIn("[BlurBehindEffect]\nenabled=false", files["plasmarc"])
+        for f in ("dialogs/background.svg", "widgets/panel-background.svg", "widgets/tasks.svg",
+                  "widgets/tooltip.svg", "widgets/lineedit.svg", "widgets/viewitem.svg"):
+            self.assertIn("current-color-scheme", files[f])
+
+    def test_mime_icons(self):
+        cases = {"image-png.svg": "picture", "video-mp4": "movie", "audio-x-flac": "sound",
+                 "application-pdf": "pdf", "text-x-python": "code", "text-plain": "text",
+                 "application-x-compressed-tar": "archive", "application-zip": "archive",
+                 "application-x-shellscript": "program", "inode-directory": "folder",
+                 "libreoffice-writer": "document", "application-x-whatever": "file"}
+        for name, kind in cases.items():
+            self.assertEqual(art.mime_icon(name), f"aiws-retro-{kind}", name)
+            self.assertIn(art.mime_icon(name), art.RETRO_ICONS)
+        self.assertIn("FollowsColorScheme=true", art.icon_index())
+
+
+class EnvManager(unittest.TestCase):
+    """_read/_write are KDE's kreadconfig6/kwriteconfig6: an in-memory config here."""
+
+    def setUp(self):
+        self.conf = {}
+        self.schemes = []
+        self.saved = (retro._read, retro._write, retro._apply_scheme, retro.write_art, retro._theme_apps,
+                      retro._scheme_exists)
+        retro._read = lambda f, g, k: self.conf.get(retro._kid(f, g, k))
+        retro._write = self._write
+        retro._apply_scheme = lambda name: (self.schemes.append(name),
+                                            self.conf.__setitem__(retro.SCHEME_KEY, name))
+        retro.write_art = lambda p=None, force=False: []
+        retro._theme_apps = lambda: None
+        retro._scheme_exists = lambda name: True
+        for f in (retro.ACTIVE, retro.PROFILES, retro.FONTCONF, *retro.GTK_CSS):
+            f.unlink(missing_ok=True)
+
+    def tearDown(self):
+        (retro._read, retro._write, retro._apply_scheme, retro.write_art, retro._theme_apps,
+         retro._scheme_exists) = self.saved
+
+    def _write(self, f, g, k, v):
+        kid = retro._kid(f, g, k)
+        if v is None:
+            self.conf.pop(kid, None)
+        else:
+            self.conf[kid] = v
+
+    def test_round_trip(self):
+        font_key = retro._kid("kdeglobals", ("General",), "font")
+        deco_key = retro._kid("kwinrc", ("org.kde.kdecoration2",), "theme")
+        style_key = retro._kid("plasmarc", ("Theme",), "name")
+        self.conf.update({font_key: "Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1",
+                          deco_key: "Breeze", retro.SCHEME_KEY: "AIWSGlass"})
+        plasma = dict(self.conf)
+        retro.env("retro")
+        self.assertTrue(retro.active())
+        self.assertIn(art.FONT, self.conf[font_key])
+        self.assertEqual(self.conf[style_key], retro.PLASMA_STYLE)
+        self.assertEqual(self.conf[retro.SCHEME_KEY], retro.SCHEME)
+        self.assertTrue(retro.FONTCONF.is_file())
+        css = retro.GTK_CSS[0].read_text()
+        self.assertIn(art.GTK_BEGIN, css)
+        # a change made inside Retro stays with Retro
+        self.conf[font_key] = "VT323,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
+        retro.env("plasma")
+        self.assertFalse(retro.active())
+        self.assertEqual(self.conf, plasma)                      # exactly as it was: absent keys too
+        self.assertEqual(self.schemes[-1], "AIWSGlass")
+        self.assertFalse(retro.FONTCONF.exists())
+        self.assertNotIn(art.GTK_BEGIN, retro.GTK_CSS[0].read_text() if retro.GTK_CSS[0].exists() else "")
+        retro.env("retro")
+        self.assertTrue(self.conf[font_key].startswith("VT323"))
+        retro.env("plasma")
+        self.assertEqual(self.conf, plasma)
+
+    def test_plasma_login_is_a_no_op(self):
+        self.conf["x"] = "1"
+        self.assertEqual(retro.env("plasma"), [])
+        self.assertEqual(self.conf, {"x": "1"})
+        self.assertEqual(self.schemes, [])
+
+    def test_gtk_block_keeps_the_rest(self):
+        f = retro.GTK_CSS[0]
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("@import 'colors.css';\n")
+        retro._gtk(art.palette())
+        retro._gtk(art.palette())                                # twice: still one block
+        self.assertEqual(f.read_text().count(art.GTK_BEGIN), 1)
+        retro._gtk(None)
+        self.assertEqual(f.read_text(), "@import 'colors.css';\n")
+
+
+class Launcher(unittest.TestCase):
+    def test_menu(self):
+        d = pathlib.Path(tempfile.mkdtemp())
+        apps = d / "applications"
+        apps.mkdir()
+        (apps / "a.desktop").write_text("[Desktop Entry]\nType=Application\nName=Alpha\nName[de]=Alfa\n"
+                                        "Categories=Development;IDE;\nExec=a\n")
+        (apps / "b.desktop").write_text("[Desktop Entry]\nType=Application\nName=Hidden\nNoDisplay=true\nExec=b\n")
+        (apps / "c.desktop").write_text("[Desktop Entry]\nType=Application\nName=Gnome Only\nOnlyShowIn=GNOME;\n")
+        (apps / "d.desktop").write_text("[Desktop Entry]\nType=Application\nName=Delta\nTryExec=/nonexistent/x\n")
+        (apps / "e.desktop").write_text("[Desktop Entry]\nType=Application\nName=Echo\nCategories=Game;\n"
+                                        "[Desktop Action new]\nName=Not me\n")
+        sub = apps / "kde4"
+        sub.mkdir()
+        (sub / "f.desktop").write_text("[Desktop Entry]\nType=Application\nName=Foxtrot\nCategories=Utility;\n")
+        env = {k: os.environ.get(k) for k in ("XDG_DATA_DIRS", "XDG_CURRENT_DESKTOP", "LANG")}
+        os.environ.update({"XDG_DATA_DIRS": str(d), "XDG_CURRENT_DESKTOP": "KDE", "LANG": "de_DE.UTF-8"})
+        retro.DATA_HOME, data_home = pathlib.Path(tempfile.mkdtemp()), retro.DATA_HOME
+        try:
+            m = retro.menu()
+        finally:
+            retro.DATA_HOME = data_home
+            for k, v in env.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+        by = {a["id"]: a for a in m["apps"]}
+        self.assertEqual(set(by), {"a.desktop", "e.desktop", "kde4-f.desktop"})
+        self.assertEqual(by["a.desktop"]["name"], "Alfa")
+        self.assertEqual(by["a.desktop"]["section"], "DEVELOPMENT")
+        self.assertEqual(by["e.desktop"]["name"], "Echo")
+        self.assertEqual(by["kde4-f.desktop"]["section"], "UTILITIES")
+        self.assertEqual(m["sections"], ["GAMES", "DEVELOPMENT", "UTILITIES"])
+        self.assertIn("@", m["user"])
+        json.dumps(m)
+
+
+class Sessions(unittest.TestCase):
+    def test_retro_is_a_desktop(self):
+        self.assertIn("retro", session.FILES)
+        self.assertEqual(session.FILES["retro"], (retro.SESSION_FILE,))
+        self.assertEqual(session.KDE_BASED, ("plasma", "retro"))
+        old = {k: os.environ.get(k) for k in ("XDG_CURRENT_DESKTOP", "AIWS_DESKTOP")}
+        try:
+            os.environ["XDG_CURRENT_DESKTOP"] = "KDE"
+            os.environ["AIWS_DESKTOP"] = "retro"
+            self.assertEqual(session.current(), "retro")
+            os.environ.pop("AIWS_DESKTOP")
+            self.assertEqual(session.current(), "plasma")
+        finally:
+            for k, v in old.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+
+    def test_privileged_allows_the_session(self):
+        text = (ROOT / "system" / "libexec" / "aiws-privileged").read_text()
+        line = next(x for x in text.splitlines() if x.strip().startswith("case $f in plasmawayland.desktop"))
+        self.assertIn("aiws-retro.desktop", line)
+
+    def test_session_files(self):
+        sess = (ROOT / "data" / "retro" / "session" / "aiws-retro.desktop").read_text()
+        self.assertIn("Exec=/usr/libexec/plasma-dbus-run-session-if-needed /usr/bin/startaiws-retro", sess)
+        self.assertIn("DesktopNames=KDE", sess)
+        start = (ROOT / "bin" / "startaiws-retro").read_text()
+        self.assertIn(f"PLASMA_DEFAULT_SHELL={retro.SHELL}", start)
+        self.assertIn("AIWS_DESKTOP=retro", start)
+        meta = json.loads((ROOT / "data" / "retro" / "shell" / retro.SHELL / "metadata.json").read_text())
+        self.assertEqual(meta["KPlugin"]["Id"], retro.SHELL)
+        self.assertEqual(meta["X-Plasma-FallbackPackage"], "org.kde.plasma.desktop")
+        layout = (ROOT / "data" / "retro" / "shell" / retro.SHELL / "contents" / "layout.js").read_text()
+        for w in ("org.opensuse.aiws.retro.apps", "org.opensuse.aiws.retro.tasks", "org.opensuse.aiws.retro.status"):
+            self.assertIn(w, layout)
+            self.assertTrue((ROOT / "data" / "plasma" / "plasmoids" / w / "metadata.json").is_file())
+
+
+if __name__ == "__main__":
+    unittest.main()

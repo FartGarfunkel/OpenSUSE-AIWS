@@ -763,7 +763,11 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("name")
     s.add_argument("command")
     s = sub("session", lambda a: __import__("aiws.session", fromlist=["main"]).main(a.rest),
-            "switch desktop: KDE Plasma <-> AIWS Hyprland (Omarchy style): status | switch [plasma|hyprland]")
+            "switch desktop: KDE Plasma, AIWS Retro, AIWS Hyprland: status | switch [plasma|retro|hyprland]")
+    s.add_argument("rest", nargs=argparse.REMAINDER)
+    s = sub("retro", lambda a: __import__("aiws.retro", fromlist=["main"]).main(a.rest + (["--json"] if a.json else [])),
+            "AIWS Retro, the 80s/90s workstation desktop: status | on | off | color | crt")
+    s.add_argument("--json", action="store_true", help="status as JSON")
     s.add_argument("rest", nargs=argparse.REMAINDER)
     s = sub("game", lambda a: __import__("aiws.gaming", fromlist=["main"]).main(a.rest + (["--json"] if a.json else [])),
             "gaming, SteamOS style: status | mode (Steam Game Mode) | desktop | driver (NVIDIA)", "gaming")

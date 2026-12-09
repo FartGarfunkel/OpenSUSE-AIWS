@@ -1,0 +1,16 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [ { "Name": "OpenSUSE AIWS" } ],
+        "Category": "Windows and Tasks",
+        "Description": "AIWS Retro: pinned apps as phosphor icons, open windows as text buttons",
+        "EnabledByDefault": true,
+        "Icon": "preferences-system-windows",
+        "Id": "org.opensuse.aiws.retro.tasks",
+        "License": "GPL-2.0-or-later",
+        "Name": "Retro Tasks",
+        "Version": "1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-Provides": [ "org.kde.plasma.multitasking" ]
+}

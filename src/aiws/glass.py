@@ -42,7 +42,11 @@ DECO_KEYS = ("library", "theme", "BorderSize", "BorderSizeAuto")
 
 
 def enabled() -> bool:
-    return bool(settings.get("theme.glass", True))
+    """Glass is the openSUSE Plasma desktop's look; AIWS Retro is solid and sharp."""
+    if bool(settings.get("theme.glass", True)):
+        from . import retro
+        return not retro.active()
+    return False
 
 
 def frame_opacity() -> float:

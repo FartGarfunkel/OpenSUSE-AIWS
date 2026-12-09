@@ -1,0 +1,15 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [ { "Name": "OpenSUSE AIWS" } ],
+        "Category": "System Information",
+        "Description": "AIWS Retro: MEM, system status (OK) and the clock, as boxed readouts",
+        "EnabledByDefault": true,
+        "Icon": "utilities-system-monitor",
+        "Id": "org.opensuse.aiws.retro.status",
+        "License": "GPL-2.0-or-later",
+        "Name": "Retro Status",
+        "Version": "1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

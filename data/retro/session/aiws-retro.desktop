@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Exec=/usr/libexec/plasma-dbus-run-session-if-needed /usr/bin/startaiws-retro
+TryExec=/usr/bin/startaiws-retro
+DesktopNames=KDE
+Name=AIWS Retro
+Comment=An 80s/90s phosphor terminal workstation, built on KDE Plasma

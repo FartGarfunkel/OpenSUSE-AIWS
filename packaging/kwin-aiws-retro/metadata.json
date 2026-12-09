@@ -1,0 +1,10 @@
+{
+    "KPlugin": {
+        "Authors": [ { "Name": "OpenSUSE AIWS" } ],
+        "Category": "Appearance",
+        "Description": "AIWS Retro: a phosphor monitor look for everything on screen (tint, scanlines, glow, vignette)",
+        "EnabledByDefault": false,
+        "License": "GPL",
+        "Name": "AIWS Retro"
+    }
+}

@@ -1,7 +1,12 @@
-"""Switch between the two AIWS desktops:
+"""Switch between the AIWS desktops:
 
   plasma     KDE Plasma, the openSUSE desktop (default)
+  retro      AIWS Retro, an 80s/90s phosphor terminal workstation built on Plasma
   hyprland   AIWS Hyprland, Omarchy's keyboard-driven tiling desktop
+
+Hyprland runs next to Plasma or Retro (instant switch). Plasma and Retro are both
+built on KWin and plasmashell, so one of them runs at a time: switching between
+those two logs out and straight back in.
 
   aiws session                 which one this is, and what is installed
   aiws session switch [NAME]   bring the other one to the front: both keep running, each
@@ -24,10 +29,14 @@ from . import desktop, paths, util
 
 SESSION_DIRS = ("/usr/share/wayland-sessions", "/usr/local/share/wayland-sessions")
 # session name -> candidate .desktop files (Plasma's name changed across versions)
-FILES = {"plasma": ("plasmawayland.desktop", "plasma.desktop"), "hyprland": ("aiws-hyprland.desktop",)}
-LABEL = {"plasma": "KDE Plasma (openSUSE)", "hyprland": "AIWS Hyprland (Omarchy style)"}
+FILES = {"plasma": ("plasmawayland.desktop", "plasma.desktop"), "retro": ("aiws-retro.desktop",),
+         "hyprland": ("aiws-hyprland.desktop",)}
+LABEL = {"plasma": "KDE Plasma (openSUSE)", "retro": "AIWS Retro (80s/90s workstation)",
+         "hyprland": "AIWS Hyprland (Omarchy style)"}
 BLURB = {"plasma": "the openSUSE desktop: taskbar, start menu, windows you move with the mouse",
+         "retro": "an 80s/90s phosphor terminal workstation, built on Plasma: every app and setting works the same",
          "hyprland": "Omarchy's keyboard-driven tiling desktop: Super + Return, Super + 1..9, Super + K for every key"}
+KDE_BASED = ("plasma", "retro")      # KWin + plasmashell: one of the two at a time
 
 
 def session_file(name: str) -> str | None:
@@ -41,13 +50,35 @@ def available() -> dict[str, str]:
     return {n: f for n in FILES if (f := session_file(n))}
 
 
+def _kde_kind() -> str:
+    """Which Plasma-based desktop a KDE session is: the retro look is in place while
+    AIWS Retro runs (aiws retro env)."""
+    from . import retro
+    return "retro" if retro.active() else "plasma"
+
+
 def current() -> str | None:
-    return {"kde": "plasma", "hyprland": "hyprland"}.get(desktop.current())
+    cur = {"kde": "plasma", "hyprland": "hyprland"}.get(desktop.current())
+    if cur == "plasma" and os.environ.get("AIWS_DESKTOP") == "retro":
+        return "retro"
+    return cur
 
 
 def other() -> str | None:
-    cur = current()
-    rest = [n for n in available() if n != cur]
+    """The switch button's target: Hyprland from Plasma or Retro (both keep running),
+    back from Hyprland; Plasma <-> Retro when Hyprland is not installed."""
+    cur, avail = current(), available()
+    if cur in KDE_BASED:
+        if "hyprland" in avail:
+            return "hyprland"
+        rest = [n for n in KDE_BASED if n != cur and n in avail]
+        return rest[0] if rest else None
+    if cur == "hyprland":
+        kde = [n for n in _my_sessions() if n in KDE_BASED]
+        if kde:
+            return kde[0]
+        return _kde_kind() if _kde_kind() in avail else ("plasma" if "plasma" in avail else None)
+    rest = [n for n in avail if n != cur]
     return rest[0] if len(rest) == 1 else None
 
 
@@ -98,7 +129,7 @@ def status() -> dict:
     running = sorted(_my_sessions())
     prev = PREVIEWS / f"{tgt}.png" if tgt else None
     return {"current": cur, "target": tgt, "available": sorted(available()), "running": running,
-            "seamless": bool(tgt) and (tgt in running or (tgt == "hyprland" and "plasma" in running)),
+            "seamless": bool(tgt) and (tgt in running or (tgt == "hyprland" and any(k in running for k in KDE_BASED))),
             "label": LABEL.get(tgt or "", ""), "current_label": LABEL.get(cur or "", ""),
             "preview": str(prev) if prev and prev.is_file() else "",
             "preview_t": int(prev.stat().st_mtime) if prev and prev.is_file() else 0,
@@ -125,7 +156,7 @@ def _my_sessions() -> dict[str, dict]:
                 or p.get("State") == "closing":
             continue
         d = p.get("Desktop", "").lower()
-        kind = "plasma" if ("kde" in d or "plasma" in d) else "hyprland" if "hyprland" in d else None
+        kind = _kde_kind() if ("kde" in d or "plasma" in d) else "hyprland" if "hyprland" in d else None
         if kind and kind not in found:
             found[kind] = p
     return found
@@ -158,11 +189,16 @@ def _start_second() -> int:
 
 
 def _confirm_logout(target: str) -> bool:
-    """Only when the other desktop cannot run next to this one (Hyprland picked at the
-    login screen as the main desktop): then switching means logging out."""
-    text = (f"Switch to {LABEL[target]}?\n\nHyprland is your main desktop this time (picked at the login "
-            "screen), so switching logs you out: open apps close. Save your work first.\n\n"
-            "Log in to KDE Plasma next time and the switch button keeps both desktops running.")
+    """Only when the other desktop cannot run next to this one (Plasma <-> Retro, or
+    Hyprland picked at the login screen as the main desktop): then switching means
+    logging out and straight back in."""
+    if target in KDE_BASED and current() in KDE_BASED:
+        text = (f"Switch to {LABEL[target]}?\n\nBoth are built on KDE Plasma, so one runs at a time: this logs "
+                "you out and straight back in (a few seconds). Open apps close: save your work first.")
+    else:
+        text = (f"Switch to {LABEL[target]}?\n\nHyprland is your main desktop this time (picked at the login "
+                "screen), so switching logs you out: open apps close. Save your work first.\n\n"
+                "Log in to KDE Plasma next time and the switch button keeps both desktops running.")
     if shutil.which("kdialog"):
         return subprocess.call(["kdialog", "--title", "Switch desktop", "--yesno", text,
                                 "--yes-label", "Log out and switch", "--no-label", "Cancel"]) == 0
@@ -257,9 +293,12 @@ def switch(target: str | None = None, *, ask: bool = True) -> int:
         if rc == 0:
             _clipboard_give(clip, target)      # the clipboard comes along
         return rc
-    if target == "hyprland" and "plasma" in running:
+    if target == "hyprland" and any(k in running for k in KDE_BASED):
         snapshot()
         return _start_second()
+    if target in KDE_BASED and any(k in running for k in KDE_BASED) and current() not in KDE_BASED:
+        util.die(f"{LABEL[[k for k in KDE_BASED if k in running][0]]} is running: switch to it first, "
+                 f"then to {LABEL[target]}")
     # Hyprland is the main desktop and Plasma is not running: only a logout gets there
     if ask and not _confirm_logout(target):
         return 1

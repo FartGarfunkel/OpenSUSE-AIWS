@@ -1,0 +1,10 @@
+#!/bin/sh
+# AIWS Retro: the retro desktop. KDE Plasma underneath (KWin, plasmashell, KDE
+# Frameworks, every app, the same updates), the way Plasma Mobile and Plasma Bigscreen
+# are built: its own shell package (org.opensuse.aiws.retro: desktop, bar, launcher,
+# task list, readouts), its own panel layout file, its own look. Your Plasma desktop
+# keeps its own layout and look; /etc/xdg/plasma-workspace/env/aiws-desktop.sh swaps
+# the look before KWin starts.
+export AIWS_DESKTOP=retro
+export PLASMA_DEFAULT_SHELL=org.opensuse.aiws.retro
+exec /usr/bin/startplasma-wayland "$@"

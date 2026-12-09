@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AIWS Retro (kwinrc [Effect-aiws_retro]); written by `aiws theme retro` / Control Center -->
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0 http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
+    <kcfgfile arg="true"/>
+    <group name="Effect-aiws_retro">
+        <!-- the phosphor colour: green 51,255,102 · amber 255,176,0 · or any -->
+        <entry name="Tint" type="Color"><default>51,255,102</default></entry>
+        <!-- 0 = original colours, 1 = fully monochrome phosphor -->
+        <entry name="Mono" type="Double"><default>1.0</default></entry>
+        <!-- CRT: dark lines between rows, darker screen edges, light bleeding around bright text -->
+        <entry name="Scanlines" type="Double"><default>0.18</default></entry>
+        <entry name="ScanlinePeriod" type="Double"><default>3.0</default></entry>
+        <entry name="Vignette" type="Double"><default>0.25</default></entry>
+        <entry name="Glow" type="Double"><default>0.15</default></entry>
+        <!-- windows that keep their own colours (still with scanlines): resource classes, substrings -->
+        <entry name="AccentClasses" type="StringList"><default>aiws-,kitty,code,dev.zed.Zed</default></entry>
+    </group>
+</kcfg>
