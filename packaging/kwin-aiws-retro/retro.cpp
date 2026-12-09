@@ -44,8 +44,10 @@ bool RetroEffect::buildPictureMask(Offscreen *off)
                                                                          QStringLiteral(":/effects/aiws_retro/shaders/mask.frag"));
         m_morphShader = ShaderManager::instance()->generateShaderFromFile(ShaderTrait::MapTexture, QString(),
                                                                           QStringLiteral(":/effects/aiws_retro/shaders/morph.frag"));
+        m_holdShader = ShaderManager::instance()->generateShaderFromFile(ShaderTrait::MapTexture, QString(),
+                                                                         QStringLiteral(":/effects/aiws_retro/shaders/hold.frag"));
     }
-    if (!m_maskShader || !m_morphShader) {
+    if (!m_maskShader || !m_morphShader || !m_holdShader) {
         return false;
     }
     const QSize size((off->texture->width() + 7) / 8, (off->texture->height() + 7) / 8);
@@ -58,6 +60,19 @@ bool RetroEffect::buildPictureMask(Offscreen *off)
             off->mask[i]->setFilter(GL_LINEAR);
             off->mask[i]->setWrapMode(GL_CLAMP_TO_EDGE);
             off->maskFbo[i] = std::make_unique<GLFramebuffer>(off->mask[i].get());
+        }
+        if (!off->shown[i] || off->shown[i]->size() != size) {
+            off->shown[i] = GLTexture::allocate(GL_RGBA8, size);
+            if (!off->shown[i]) {
+                return false;
+            }
+            off->shown[i]->setFilter(GL_LINEAR);
+            off->shown[i]->setWrapMode(GL_CLAMP_TO_EDGE);
+            off->shownFbo[i] = std::make_unique<GLFramebuffer>(off->shown[i].get());
+            GLFramebuffer::pushFramebuffer(off->shownFbo[i].get());
+            glClearColor(0, 0, 0, 0);
+            glClear(GL_COLOR_BUFFER_BIT);
+            GLFramebuffer::popFramebuffer();
         }
     }
     QMatrix4x4 projection;
@@ -94,7 +109,27 @@ bool RetroEffect::buildPictureMask(Offscreen *off)
         }
     }
     ShaderManager::instance()->popShader();
-    return true;                                       // the result is in mask 0
+
+    // 3. over time: shown = max(this frame, last frame fading) - no blinking in video
+    const int prev = off->current;
+    const int next = 1 - prev;
+    GLFramebuffer::pushFramebuffer(off->shownFbo[next].get());
+    ShaderManager::instance()->pushShader(m_holdShader.get());
+    m_holdShader->setUniform(GLShader::Mat4Uniform::ModelViewProjectionMatrix, projection);
+    m_holdShader->setUniform("maskSize", maskSize);
+    m_holdShader->setUniform("decay", 0.88f);
+    m_holdShader->setUniform("previous", 1);
+    glActiveTexture(GL_TEXTURE1);
+    off->shown[prev]->bind();
+    glActiveTexture(GL_TEXTURE0);
+    off->mask[0]->render(QSizeF(size));
+    glActiveTexture(GL_TEXTURE1);
+    off->shown[prev]->unbind();
+    glActiveTexture(GL_TEXTURE0);
+    ShaderManager::instance()->popShader();
+    GLFramebuffer::popFramebuffer();
+    off->current = next;
+    return true;                                       // the result is in shown[current]
 }
 
 bool RetroEffect::matches(const QStringList &entries, const QString &windowClass)
@@ -329,7 +364,7 @@ bool RetroEffect::paintScreen(const RenderTarget &renderTarget, const RenderView
     m_shader->setUniform("maskTex", 1);
     if (pictures) {
         glActiveTexture(GL_TEXTURE1);
-        off->mask[0]->bind();
+        off->shown[off->current]->bind();
         glActiveTexture(GL_TEXTURE0);
     }
     for (int i = 0; i < rects.size(); ++i) {
@@ -346,7 +381,7 @@ bool RetroEffect::paintScreen(const RenderTarget &renderTarget, const RenderView
     ShaderManager::instance()->popShader();
     if (pictures) {
         glActiveTexture(GL_TEXTURE1);
-        off->mask[0]->unbind();
+        off->shown[off->current]->unbind();
         glActiveTexture(GL_TEXTURE0);
     }
     return true;

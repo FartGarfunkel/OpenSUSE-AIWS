@@ -56,6 +56,9 @@ private:
         // where the pictures are (1/8 size; two for the clean-up passes)
         std::unique_ptr<KWin::GLTexture> mask[2];
         std::unique_ptr<KWin::GLFramebuffer> maskFbo[2];
+        std::unique_ptr<KWin::GLTexture> shown[2];       // the mask over time (ping-pong)
+        std::unique_ptr<KWin::GLFramebuffer> shownFbo[2];
+        int current = 0;                                  // which of shown[] the screen uses
     };
     Offscreen *ensure(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
                       KWin::LogicalOutput *screen);
@@ -82,6 +85,7 @@ private:
     std::unique_ptr<KWin::GLShader> m_shader;
     std::unique_ptr<KWin::GLShader> m_maskShader;
     std::unique_ptr<KWin::GLShader> m_morphShader;
+    std::unique_ptr<KWin::GLShader> m_holdShader;
 };
 
 } // namespace AiwsRetro

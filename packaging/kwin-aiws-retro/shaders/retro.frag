@@ -93,9 +93,10 @@ void main()
         vec3 o = texture(sampler, texcoord0).rgb;
         float chroma = length(vec2(o.r - o.g, 0.5 * (o.r + o.g) - o.b));
         float picture = mk.r;
-        if (picture > 0.0 && chroma < 0.03) {
-            // between and around pictures the interface shows through: a flat, colourless
-            // pixel stays phosphor (photos and video almost never have one)
+        if (picture > 0.0 && chroma < 0.03 && luma(o) < 0.3) {
+            // between and around pictures a dark interface shows through: a flat, dark,
+            // colourless pixel stays phosphor (a photo's bright flat parts - white clouds,
+            // a blown-out sky - stay picture)
             vec3 d = max(max(abs(tap(vec2(2.0, 0.0)) - o), abs(tap(vec2(-2.0, 0.0)) - o)),
                          max(abs(tap(vec2(0.0, 2.0)) - o), abs(tap(vec2(0.0, -2.0)) - o)));
             if (max(d.r, max(d.g, d.b)) < 0.004) {

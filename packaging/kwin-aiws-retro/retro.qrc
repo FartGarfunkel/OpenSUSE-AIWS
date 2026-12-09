@@ -3,5 +3,6 @@
   <file>shaders/retro.frag</file>
   <file>shaders/mask.frag</file>
   <file>shaders/morph.frag</file>
+  <file>shaders/hold.frag</file>
 </qresource>
 </RCC>

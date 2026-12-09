@@ -554,7 +554,7 @@ class Customise(unittest.TestCase):
         frag = (ROOT / "packaging" / "kwin-aiws-retro" / "shaders" / "retro.frag").read_text()
         self.assertIn("monoRects[32]", frag)
         qrc = (ROOT / "packaging" / "kwin-aiws-retro" / "retro.qrc").read_text()
-        for sh in ("retro.frag", "mask.frag", "morph.frag"):       # the picture mask ships too
+        for sh in ("retro.frag", "mask.frag", "morph.frag", "hold.frag"):   # the picture mask ships too
             self.assertIn(f"shaders/{sh}", qrc)
             self.assertTrue((ROOT / "packaging" / "kwin-aiws-retro" / "shaders" / sh).is_file())
         self.assertIn("maskTex", frag)
