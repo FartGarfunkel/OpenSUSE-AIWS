@@ -3071,11 +3071,16 @@ class AppearancePage(Page):
         sc.setSpacing(10)
         self.schematic = DeskSchematic()
         sc.addWidget(self.schematic)
+        self.b_place = button("Put panels back", self.place_desk,
+                              icon=make_icon(("view-grid-symbolic", "view-restore-symbolic"), "▦", TEXT),
+                              tip="Move the desk's panels back into place - nothing is closed: the shell, "
+                                  "running agents and monitors keep going")
         self.b_restart = button("Reset desk", self.restart_desk,
                                 icon=make_icon(("view-refresh-symbolic",), "⟳", TEXT),
                                 tip="Close the desk, rebuild its layout and placement, and start it fresh")
-        self.desk_note = label("Layout changes apply when the desk is reset.", "small", wrap=True)
-        sc.addLayout(hbox(self.b_restart))
+        self.desk_note = label("Panels out of place: Put panels back (nothing closes). Layout changes apply "
+                               "when the desk is reset.", "small", wrap=True)
+        sc.addLayout(hbox(self.b_place, self.b_restart))
         sc.addWidget(self.desk_note)
         sc.addStretch(1)
         row.addLayout(sc, 2)
@@ -3316,6 +3321,13 @@ class AppearancePage(Page):
     def _hud_toggled(self, v: bool) -> None:
         save_setting("desktop.desk_hud", v, self.win)
         self._sync_desk_widgets()
+
+    def place_desk(self) -> None:
+        def work() -> int:
+            from .. import desk
+            return desk.place()
+
+        self.win.runner.run(work, done=lambda _r: self.desk_note.setText("Desk panels back in place."))
 
     def _desk_work(self, action: str) -> Callable[[], str]:
         def work() -> str:

@@ -421,6 +421,25 @@ def _reload_kwin_script() -> None:
                         stderr=subprocess.DEVNULL)
 
 
+PLACE_SHORTCUT = "AIWS Desk: put the panels back"       # registered by the aiws-desk KWin script
+
+
+def place() -> int:
+    """The desk's windows back where they belong (after a panel moved, a monitor changed):
+    nothing is closed - the shell, its agents and every monitor keep running. Through the
+    KWin script's own action; if KWin does not know it yet, the script is loaded afresh."""
+    q = shutil.which("qdbus6") or shutil.which("qdbus")
+    if not q or desktop.current() != "kde":
+        util.say("desk: nothing to place (the Hyprland desk tiles itself)")
+        return 0
+    if subprocess.call([q, "org.kde.kglobalaccel", "/component/kwin", "org.kde.kglobalaccel.Component.invokeShortcut",
+                        PLACE_SHORTCUT], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) != 0:
+        install_kwin_script()
+        _reload_kwin_script()
+    util.say("desk: panels back in place (nothing closed)")
+    return 0
+
+
 def reset() -> int:
     """Something went wrong: close every desk window, rebuild its layout files,
     reload the KWin placement script and start it fresh."""

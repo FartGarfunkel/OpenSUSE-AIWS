@@ -800,6 +800,25 @@ class EveryIconEverywhere(unittest.TestCase):
         self.assertNotIn("sliderReleased", cc.split("class RetroPage")[1].split("\nNAV = ")[0])
         self.assertIn("self._live(name, work)", cc)
 
+    def test_desk_panels_back_in_place(self):
+        js = (ROOT / "data" / "kwin" / "aiws-desk" / "contents" / "code" / "main.js").read_text()
+        # a panel's strut arrives after its geometry: place again once the area settled
+        self.assertIn("w.frameGeometryChanged.connect(placeAllSettled);", js)
+        self.assertIn("settleSoon.interval = 400;", js)
+        from aiws import desk
+        self.assertIn(f'registerShortcut("{desk.PLACE_SHORTCUT}"', js)
+        # aiws desk place / Put panels back: moves the windows, closes nothing
+        with mock.patch.object(desk.desktop, "current", return_value="kde"), \
+                mock.patch.object(desk.shutil, "which", return_value="/usr/bin/qdbus6"), \
+                mock.patch.object(desk.subprocess, "call", return_value=0) as call, \
+                mock.patch.object(desk, "_kill") as kill, mock.patch.object(desk, "start") as start:
+            self.assertEqual(desk.place(), 0)
+            kill.assert_not_called()
+            start.assert_not_called()
+            self.assertIn("org.kde.kglobalaccel.Component.invokeShortcut", call.call_args[0][0])
+        cc = (ROOT / "src" / "aiws" / "gui" / "control_center.py").read_text()
+        self.assertIn('button("Put panels back", self.place_desk', cc)
+
     def test_screensaver(self):
         from aiws import screensaver
         self.assertEqual(screensaver.minutes(), 3)

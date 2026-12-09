@@ -109,6 +109,28 @@ function placeAll() {
     workspace.windowList().forEach(place);
 }
 
+// A panel that moves, resizes or hides takes its new strut (the space it keeps free)
+// a moment after its new geometry: placing only at once used the old usable area, and
+// moving the taskbar to the top and back left the desk shifted down, under the bar.
+// So: place now, and again once the area has settled (twice, for a slow plasmashell).
+const settleSoon = new QTimer();
+settleSoon.singleShot = true;
+settleSoon.interval = 400;
+settleSoon.timeout.connect(placeAll);
+const settleLate = new QTimer();
+settleLate.singleShot = true;
+settleLate.interval = 1500;
+settleLate.timeout.connect(placeAll);
+function placeAllSettled() {
+    placeAll();
+    settleSoon.start();
+    settleLate.start();
+}
+
+// `aiws desk place`, the Control Center's "Put panels back" (and any key you bind to it in
+// System Settings > Shortcuts > KWin): the desk's windows back in place, nothing closed
+registerShortcut("AIWS Desk: put the panels back", "AIWS Desk: put the panels back in place", "", placeAllSettled);
+
 // The usable area changes after the desk windows appear: at login Plasma's
 // panel registers its strut later, so placing once would run the desk under
 // the taskbar and off the screen. Re-place whenever a panel comes, goes or
@@ -120,8 +142,8 @@ function watch(w) {
     if (w.dock) {
         iconsHidden = null;     // plasmashell is up (it may not have been at login)
         syncIcons();
-        placeAll();
-        w.frameGeometryChanged.connect(placeAll);
+        placeAllSettled();
+        w.frameGeometryChanged.connect(placeAllSettled);
     } else if (role(w)) {
         w.frameGeometryChanged.connect(function () {
             if (!w.move && !w.resize) place(w);
@@ -160,8 +182,8 @@ workspace.currentDesktopChanged.connect(syncIcons);
 syncIcons();
 
 workspace.windowAdded.connect(watch);
-workspace.windowRemoved.connect(function (w) { if (w && w.dock) placeAll(); });
-workspace.screensChanged.connect(placeAll);
-workspace.virtualScreenSizeChanged.connect(placeAll);
+workspace.windowRemoved.connect(function (w) { if (w && w.dock) placeAllSettled(); });
+workspace.screensChanged.connect(placeAllSettled);
+workspace.virtualScreenSizeChanged.connect(placeAllSettled);
 workspace.windowList().forEach(watch);
-placeAll();
+placeAllSettled();
