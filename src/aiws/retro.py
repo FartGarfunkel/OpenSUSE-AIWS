@@ -146,6 +146,25 @@ WEB_APPS = ["firefox*", "org.mozilla.firefox", "app.zen_browser.zen", "zen*", "v
             "one.ablaze.floorp", "waterfox*", "net.waterfox.waterfox", "helium*"]
 
 
+# Picture viewers and editors: drawn like any app (interface phosphor, pictures paper colour),
+# but never measured as a whole - their window is mostly the picture, so a bright photo made
+# e-paper turn the whole viewer dark and each photo moved its background tone (Gwenview).
+VIEWER_APPS = ["org.kde.gwenview", "gwenview", "org.gnome.loupe", "loupe", "eog", "org.gnome.eog",
+               "nomacs", "org.nomacs.imagelounge", "qimgv", "imv", "feh", "ristretto", "org.xfce.ristretto",
+               "gthumb", "org.gnome.gthumb", "geeqie", "org.kde.koko", "photoqt", "org.photoqt.photoqt",
+               "vimiv", "swayimg", "oculante", "shotwell", "org.gnome.shotwell", "digikam", "org.kde.digikam",
+               "showfoto", "org.kde.showfoto", "darktable", "org.darktable.darktable", "rawtherapee",
+               "com.rawtherapee.rawtherapee", "gimp*", "org.gimp.gimp", "krita", "org.kde.krita", "inkscape",
+               "org.inkscape.inkscape", "pinta", "com.github.pinta_project.pinta", "kolourpaint",
+               "org.kde.kolourpaint", "blender", "org.blender.blender"]
+
+
+def viewer_apps() -> list[str]:
+    v = settings.get("retro.viewer_apps", VIEWER_APPS)
+    return [str(x).strip().lower() for x in (v if isinstance(v, list) else VIEWER_APPS)
+            if str(x).strip() and "," not in str(x)]
+
+
 def web_apps() -> list[str]:
     v = settings.get("retro.web_apps", WEB_APPS)
     return [str(x).strip().lower() for x in (v if isinstance(v, list) else WEB_APPS)
@@ -487,6 +506,7 @@ def look(p: dict | None = None) -> dict[str, str | None]:
         _kid("kwinrc", ("Effect-aiws_retro",), "PhosphorApps"): "true" if phosphor_all() else "false",
         _kid("kwinrc", ("Effect-aiws_retro",), "ColorClasses"): ",".join(color_apps()),
         _kid("kwinrc", ("Effect-aiws_retro",), "WebClasses"): ",".join(web_apps()),
+        _kid("kwinrc", ("Effect-aiws_retro",), "ViewerClasses"): ",".join(viewer_apps()),
         # the CRT: at 40 % clearly a tube (bloom, raster, edges), never a colour wash
         _kid("kwinrc", ("Effect-aiws_retro",), "Scanlines"): f"{0.45 * strength:.3f}",
         _kid("kwinrc", ("Effect-aiws_retro",), "Glow"): f"{0.55 * strength:.3f}",

@@ -13,7 +13,7 @@
 %global kwin_built %(rpm -q --qf '%%{VERSION}' kwin6 2>/dev/null)
 %global qt_built %(rpm -q --qf '%%{VERSION}' libQt6Core6 2>/dev/null | cut -d. -f1,2)
 Name:           kwin6-effect-aiws-retro
-Version:        1.2.0
+Version:        1.3.0
 Release:        %{aiws_release}
 Summary:        AIWS Retro's CRT for KWin: scanlines, phosphor glow, darker edges
 License:        GPL-2.0-or-later

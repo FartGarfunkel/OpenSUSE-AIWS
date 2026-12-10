@@ -541,6 +541,22 @@ class Customise(unittest.TestCase):
         self.assertIn("3: a browser", frag)                # browsers are a kind of window of their own
         self.assertIn("e-paper", frag)                      # light backgrounds turn dark
 
+    def test_picture_viewers_are_never_measured_as_a_whole(self):
+        # Gwenview: a bright photo made e-paper turn the whole viewer dark (blown-out
+        # interface, inverted photo), a dark one dropped its interface to black
+        viewers = retro.look()[retro._kid("kwinrc", ("Effect-aiws_retro",), "ViewerClasses")].split(",")
+        for c in ("org.kde.gwenview", "org.gnome.loupe", "gimp*", "org.kde.krita", "org.kde.digikam"):
+            self.assertIn(c, viewers)
+        base = ROOT / "packaging" / "kwin-aiws-retro"
+        frag = (base / "shaders" / "retro.frag").read_text()
+        self.assertIn("where >= 2 && where != 6", frag)      # no window light, so no e-paper, no shift
+        self.assertIn("KindViewer = 6", (base / "retro.h").read_text())
+        self.assertIn("matches(m_viewerClasses, cls) ? KindViewer : KindApp", (base / "retro.cpp").read_text())
+        self.assertIn('name="ViewerClasses"', (base / "retroconfig.kcfg").read_text())
+        spec = (ROOT / "packaging" / "kwin6-effect-aiws-retro.spec").read_text()
+        self.assertIn("Version:        1.3.0", spec)          # installed PCs rebuild the effect
+        self.assertIn("VERSION 1.3.0", (base / "CMakeLists.txt").read_text())
+
     def test_browser_policies(self):
         import json as _j
         ff = _j.loads((ROOT / "system" / "browser-policies" / "firefox-policies.json").read_text())

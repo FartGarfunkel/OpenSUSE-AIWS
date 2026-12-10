@@ -27,6 +27,10 @@
         <!-- browsers: on a web page every coloured element (images, logos, badges) is
              content and keeps the colour mode's colours; the page itself turns phosphor -->
         <entry name="WebClasses" type="StringList"><default></default></entry>
+        <!-- picture viewers and editors (Gwenview, GIMP...): drawn like any app, but never
+             measured as a whole - their window is mostly the picture, so a bright photo made
+             e-paper turn the whole viewer dark and each photo moved its background tone -->
+        <entry name="ViewerClasses" type="StringList"><default></default></entry>
         <!-- picture windows: the whole window is a picture (paper-soft whites and greys) - games;
              apps that say they show a photo, video or game (content-type-v1) are too -->
         <entry name="PictureClasses" type="StringList"><default>steam_app_*,gamescope</default></entry>

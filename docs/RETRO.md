@@ -60,6 +60,10 @@ either one.
   whatever grey the app paints (a web page, Google Messages, Discord), is drawn in the
   Control Center's smoky phosphor tint, and with see-through windows on, the frosted
   desktop shows through every app the same way; text and lines stay phosphor.
+- **Picture viewers and editors** (Gwenview, Loupe, digiKam, GIMP, Krita, Inkscape, Blender...)
+  are drawn like any app, but never judged by their window as a whole: their window is
+  mostly the picture, so a bright photo used to turn the whole viewer dark (e-paper) and
+  each photo moved its interface's tone. Their list: `retro.viewer_apps` in AIWS's settings.
 - **Every app's pictures** get the paper colour, the software stores' and Steam's too (game
   art, profile pictures, screenshots), and the Steam client is see-through like any app
   (its games stay solid). An app you add under *Customise → Always in phosphor* is drawn

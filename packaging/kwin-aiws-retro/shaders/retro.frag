@@ -34,7 +34,8 @@ const float SEE_THROUGH = 0.0035;   // the background of AIWS's own windows over
 
 // 0: elsewhere (AIWS's windows, terminals, fullscreen, the desktop), 1: the bar, 2: an app,
 // 3: a browser, 4: an always-phosphor app, 5: a picture window (a game, a player or viewer
-// that says it shows a video or photo). The first rect a pixel is in is the window seen there.
+// that says it shows a video or photo), 6: a picture viewer or editor (an app, but never
+// measured as a whole). The first rect a pixel is in is the window seen there.
 int region()
 {
     vec2 p = vec2(gl_FragCoord.x, targetHeight - gl_FragCoord.y);
@@ -177,9 +178,11 @@ void main()
     } else {
         // Every pixel through the same tube (colourWeight): whites and greys the phosphor,
         // colours as much of their own as they have. The window as a whole (winlight.frag):
-        // r how light it is, g its background
-        vec2 win = haveWinLight == 1 && hit >= 0 && where >= 2 ? texelFetch(winLight, ivec2(hit, 0), 0).rg
-                                                                : vec2(0.0, -1.0);
+        // r how light it is, g its background - never for a picture viewer (6): its window is
+        // mostly the picture, and a bright photo turned the whole viewer dark (e-paper) and
+        // each photo moved its background tone
+        vec2 win = haveWinLight == 1 && hit >= 0 && where >= 2 && where != 6
+                   ? texelFetch(winLight, ivec2(hit, 0), 0).rg : vec2(0.0, -1.0);
         if (win.y >= 0.0 && win.y < 0.35) {
             // a dark app: its background shifted to the see-through tone of the Control Center
             // and the terminals, whatever grey the app paints (text and pictures shift with it)
@@ -219,8 +222,10 @@ void main()
     }
     if (debugMask == 5) {
         // which kind of window each pixel is: grey elsewhere, green bar, blue app, cyan browser,
-        // red always-phosphor app, yellow picture window; brightness: how much paper (fade)
-        vec3 k = where == 1 ? vec3(0.0, 1.0, 0.0) : where == 2 ? vec3(0.0, 0.0, 1.0) : where == 3 ? vec3(0.0, 1.0, 1.0)
+        // red always-phosphor app, yellow picture window, magenta picture viewer; brightness:
+        // how much paper (fade)
+        vec3 k = where == 6 ? vec3(1.0, 0.0, 1.0)
+               : where == 1 ? vec3(0.0, 1.0, 0.0) : where == 2 ? vec3(0.0, 0.0, 1.0) : where == 3 ? vec3(0.0, 1.0, 1.0)
                : where == 4 ? vec3(1.0, 0.0, 0.0) : where == 5 ? vec3(1.0, 1.0, 0.0) : vec3(0.5);
         c = k * (0.25 + 0.75 * clamp(fade, 0.0, 1.0));
     }

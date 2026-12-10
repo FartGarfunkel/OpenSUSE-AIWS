@@ -286,6 +286,12 @@ void RetroEffect::readConfig()
             m_webClasses.append(c.trimmed().toLower());
         }
     }
+    m_viewerClasses.clear();
+    for (const QString &c : RetroConfig::viewerClasses()) {
+        if (!c.trimmed().isEmpty()) {
+            m_viewerClasses.append(c.trimmed().toLower());
+        }
+    }
     m_scanlines = std::clamp<float>(RetroConfig::scanlines(), 0.0f, 1.0f);
     m_glow = std::clamp<float>(RetroConfig::glow(), 0.0f, 1.0f);
     m_vignette = std::clamp<float>(RetroConfig::vignette(), 0.0f, 1.0f);
@@ -451,7 +457,8 @@ bool RetroEffect::paintScreen(const RenderTarget &renderTarget, const RenderView
             } else if (m_phosphorApps && !w->isFullScreen() && !matches(m_colorClasses, cls) && !declaresContent(w)
                        && (w->isNormalWindow() || w->isDialog() || w->isUtility() || w->isMenu()
                            || w->isDropdownMenu() || w->isPopupMenu() || w->isTooltip() || w->isComboBox())) {
-                kind = matches(m_webClasses, cls) ? KindWeb : KindApp;    // any app: it matches the desktop
+                // any app: it matches the desktop (a picture viewer is never measured as a whole)
+                kind = matches(m_webClasses, cls) ? KindWeb : matches(m_viewerClasses, cls) ? KindViewer : KindApp;
             } else if (declaresContent(w) || matches(m_pictureClasses, cls)) {
                 kind = KindPicture;                   // games, players and viewers that say so
             }

@@ -75,7 +75,7 @@ private:
     static bool matches(const QStringList &entries, const QString &windowClass);
 
     // what a window is, for the shader (retro.frag region())
-    enum Kind { KindOther = 0, KindBar = 1, KindApp = 2, KindWeb = 3, KindPure = 4, KindPicture = 5 };
+    enum Kind { KindOther = 0, KindBar = 1, KindApp = 2, KindWeb = 3, KindPure = 4, KindPicture = 5, KindViewer = 6 };
     static constexpr int MaxRects = 64;   // retro.frag monoRects[], winlight.frag rects[]
 
     QColor m_tint;
@@ -85,6 +85,7 @@ private:
     QStringList m_monoClasses;
     QStringList m_colorClasses;
     QStringList m_webClasses;
+    QStringList m_viewerClasses;
     QStringList m_pictureClasses;
     bool m_phosphorApps = false;
     int m_panelInset = 5;
