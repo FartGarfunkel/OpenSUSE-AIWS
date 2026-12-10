@@ -541,6 +541,14 @@ class Customise(unittest.TestCase):
         self.assertIn("3: a browser", frag)                # browsers are a kind of window of their own
         self.assertIn("e-paper", frag)                      # light backgrounds turn dark
 
+    def test_crt_zero_keeps_the_colours(self):
+        # CRT 0 % turned the whole effect off at the next login: no paper colours, no phosphor apps
+        with mock.patch.object(retro, "effect_installed", return_value=True), \
+                mock.patch.object(retro, "crt", return_value=0):
+            vals = retro.look()
+        self.assertEqual(vals[retro._kid("kwinrc", ("Plugins",), "aiws_retroEnabled")], "true")
+        self.assertEqual(vals[retro._kid("kwinrc", ("Effect-aiws_retro",), "Scanlines")], "0.000")
+
     def test_picture_viewers_are_never_measured_as_a_whole(self):
         # Gwenview: a bright photo made e-paper turn the whole viewer dark (blown-out
         # interface, inverted photo), a dark one dropped its interface to black
@@ -554,8 +562,12 @@ class Customise(unittest.TestCase):
         self.assertIn("matches(m_viewerClasses, cls) ? KindViewer : KindApp", (base / "retro.cpp").read_text())
         self.assertIn('name="ViewerClasses"', (base / "retroconfig.kcfg").read_text())
         spec = (ROOT / "packaging" / "kwin6-effect-aiws-retro.spec").read_text()
-        self.assertIn("Version:        1.3.0", spec)          # installed PCs rebuild the effect
-        self.assertIn("VERSION 1.3.0", (base / "CMakeLists.txt").read_text())
+        self.assertIn("Version:        1.3.1", spec)          # installed PCs rebuild the effect
+        self.assertIn("VERSION 1.3.1", (base / "CMakeLists.txt").read_text())
+        # Omarchy's plugin strip over the Plasma bar is the bar (aiws plugins)
+        cpp = (base / "retro.cpp").read_text()
+        self.assertIn("matches(m_barClasses, cls) && overDock(g)", cpp)
+        self.assertIn('QStringLiteral("quickshell")', cpp)
 
     def test_browser_policies(self):
         import json as _j

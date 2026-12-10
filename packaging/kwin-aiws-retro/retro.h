@@ -86,6 +86,7 @@ private:
     QStringList m_colorClasses;
     QStringList m_webClasses;
     QStringList m_viewerClasses;
+    QStringList m_barClasses;       // windows laid over a panel that are part of the bar
     QStringList m_pictureClasses;
     bool m_phosphorApps = false;
     int m_panelInset = 5;

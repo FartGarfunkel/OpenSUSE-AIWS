@@ -458,7 +458,9 @@ def look(p: dict | None = None) -> dict[str, str | None]:
     f = font()
     deco = ("org.kde.kdecoration2",)
     strength = crt() / 100
-    effect = effect_installed() and strength > 0
+    # the effect draws the colours on screen and the bar's phosphor too, not only the tube:
+    # on at CRT 0 % as well (it was off then, and the next login had no paper colours at all)
+    effect = effect_installed()
     vals: dict[str, str | None] = {
         _kid("kdeglobals", ("General",), "font"): art.font_spec(f, 10),
         _kid("kdeglobals", ("General",), "fixed"): art.font_spec(f, 10),

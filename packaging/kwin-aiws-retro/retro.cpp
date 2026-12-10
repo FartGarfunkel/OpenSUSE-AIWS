@@ -286,6 +286,7 @@ void RetroEffect::readConfig()
             m_webClasses.append(c.trimmed().toLower());
         }
     }
+    m_barClasses = {QStringLiteral("quickshell"), QStringLiteral("org.quickshell")};
     m_viewerClasses.clear();
     for (const QString &c : RetroConfig::viewerClasses()) {
         if (!c.trimmed().isEmpty()) {
@@ -432,6 +433,26 @@ bool RetroEffect::paintScreen(const RenderTarget &renderTarget, const RenderView
             }
         };
         const QList<EffectWindow *> order = effects->stackingOrder();
+        // Omarchy's shell hosting plugins on the Plasma bar (aiws plugins) lays a clear strip
+        // over the panel: it is the bar too (as an app, the panel under it lost the bar's
+        // phosphor, and the plugins' widgets kept their own colours)
+        QList<RectF> docks;
+        if (m_panelMono) {
+            for (EffectWindow *w : order) {
+                if (w->isDock() && w->isVisible() && !w->isMinimized()) {
+                    docks.append(w->frameGeometry().intersected(screenRect));
+                }
+            }
+        }
+        auto overDock = [&](const RectF &g) {
+            for (const RectF &d : docks) {
+                const RectF i = g.intersected(d);
+                if (!i.isEmpty() && i.width() * i.height() >= 0.9 * g.width() * g.height()) {
+                    return true;
+                }
+            }
+            return false;
+        };
         for (auto it = order.crbegin(); it != order.crend(); ++it) {
             EffectWindow *w = *it;
             if (!w->isVisible() || w->isMinimized() || !w->isOnCurrentDesktop() || w->isDesktop()) {
@@ -451,6 +472,10 @@ bool RetroEffect::paintScreen(const RenderTarget &renderTarget, const RenderView
                 continue;
             }
             const QString cls = w->windowClass();
+            if (!docks.isEmpty() && matches(m_barClasses, cls) && overDock(g)) {
+                push(g, KindBar);
+                continue;
+            }
             int kind = KindOther;                     // AIWS's windows, terminals, fullscreen...
             if (isMonoApp(cls)) {
                 kind = matches(m_webClasses, cls) ? KindWeb : KindPure;   // always phosphor
