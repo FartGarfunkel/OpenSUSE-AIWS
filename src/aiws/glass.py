@@ -269,7 +269,9 @@ def kde_keys(frost: bool) -> list[tuple[str, list[str], str, str]]:
             ("kwinrc", ["Plugins"], f"{BETTER_BLUR}Enabled", "true"),
             ("kwinrc", g, "BlurMatching", "false"),
             ("kwinrc", g, "BlurNonMatching", "true"),                  # every window ...
-            ("kwinrc", g, "WindowClasses", "aiws-desktop-shell\naiws-hud"),   # ... but the desk
+            # ... but the desk, and Omarchy's shell hosting plugins on the Plasma bar (aiws plugins):
+            # its bar is a clear strip laid over the panel, and blurred it blurred the panel away
+            ("kwinrc", g, "WindowClasses", "aiws-desktop-shell\naiws-hud\nquickshell"),
             ("kwinrc", g, "BlurDecorations", "true"),
             ("kwinrc", g, "BlurMenus", "true"),
             ("kwinrc", g, "BlurDocks", "true"),

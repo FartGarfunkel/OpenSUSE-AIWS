@@ -1,0 +1,15 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [ { "Name": "OpenSUSE AIWS" } ],
+        "Category": "System Information",
+        "Description": "An Omarchy plugin's widget (OmaStats, AI Usage, Solfa...) on the bar: Omarchy's shell draws it where this item is. Add plugins in the AIWS Control Center (Plugins)",
+        "EnabledByDefault": true,
+        "Icon": "plugins",
+        "Id": "org.opensuse.aiws.plugin",
+        "License": "GPL-2.0-or-later",
+        "Name": "Omarchy Plugin",
+        "Version": "1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

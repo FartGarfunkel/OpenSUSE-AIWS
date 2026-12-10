@@ -219,6 +219,9 @@ Requires:       %{name} = %{version}
 # Omarchy's shell runs on Quickshell: Tumbleweed's build of it (rebuilt there with Qt)
 Recommends:     noctalia-qs
 Recommends:     inotify-tools
+# Omarchy plugins (aiws plugins): the AI Usage plugin runs ai-usagebar (upstream's signed
+# build, in the AIWS repository); git (aiws requires it) clones them
+Recommends:     ai-usagebar
 # Game Vibes: a local Node server behind a browser app window
 Recommends:     nodejs-default
 Recommends:     jq
@@ -227,8 +230,9 @@ Recommends:     jq
 Omarchy's own files, unchanged, from the release in packaging/omarchy.lock (MIT,
 (c) David Heinemeier Hansson), in /usr/lib/aiws/omarchy: Game Vibes (small games, and a
 studio where a coding agent makes one) and Omarchy's shell (bar, menu, dock,
-notifications), which the AIWS Hyprland desktop can use instead of Waybar. AIWS's
-replacements stand in for the commands that only work on Arch.
+notifications), which the AIWS Hyprland desktop can use instead of Waybar, and which
+hosts Omarchy plugins (OmaStats, AI Usage, ...) on the AIWS Retro and Plasma bars
+(aiws plugins). AIWS's replacements stand in for the commands that only work on Arch.
 
 %package omarchy-apps
 Summary:        Omarchy's own apps for AIWS: Files, Media Viewer, Plain, Omawrite and more
@@ -443,6 +447,7 @@ ln -s %{_prefix}/lib/aiws/bin/aiws-omarchy %{buildroot}%{_bindir}/aiws-omarchy
 ln -s %{_prefix}/lib/aiws/bin/omarchy-notification-send %{buildroot}%{_bindir}/omarchy-notification-send
 install -Dm0755 system/libexec/aiws-privileged %{buildroot}%{_libexecdir}/aiws/aiws-privileged
 install -Dm0755 system/libexec/aiws-firstboot %{buildroot}%{_libexecdir}/aiws/aiws-firstboot
+install -Dm0755 system/libexec/aiws-plugin-slot %{buildroot}%{_libexecdir}/aiws/aiws-plugin-slot
 install -Dm0755 system/libexec/aiws-core %{buildroot}%{_libexecdir}/aiws/aiws-core
 install -Dm0755 system/libexec/aiws-notifications %{buildroot}%{_libexecdir}/aiws/aiws-notifications
 install -Dm0755 system/libexec/aiws-better-blur %{buildroot}%{_libexecdir}/aiws/aiws-better-blur
@@ -481,7 +486,7 @@ install -Dm0644 data/menus/aiws-artcraft.menu %{buildroot}%{_sysconfdir}/xdg/men
 install -Dm0644 data/menus/aiws-artcraft.directory %{buildroot}%{_datadir}/desktop-directories/aiws-artcraft.directory
 # Dolphin: right-click > Ask AI
 install -Dm0644 -t %{buildroot}%{_datadir}/kio/servicemenus data/kio/servicemenus/aiws-ask-ai.desktop data/kio/servicemenus/aiws-ask-ai-image.desktop
-cp -a data/plasma/plasmoids/org.opensuse.aiws data/plasma/plasmoids/org.opensuse.aiws.perf data/plasma/plasmoids/org.opensuse.aiws.session data/plasma/plasmoids/org.opensuse.aiws.desktops %{buildroot}%{_datadir}/plasma/plasmoids/
+cp -a data/plasma/plasmoids/org.opensuse.aiws data/plasma/plasmoids/org.opensuse.aiws.perf data/plasma/plasmoids/org.opensuse.aiws.session data/plasma/plasmoids/org.opensuse.aiws.desktops data/plasma/plasmoids/org.opensuse.aiws.plugin %{buildroot}%{_datadir}/plasma/plasmoids/
 install -Dm0644 data/branding/start-icon-256.png %{buildroot}%{_datadir}/icons/hicolor/256x256/apps/aiws-start.png
 install -d %{buildroot}%{_datadir}/wallpapers
 cp -aL data/wallpapers/AIWS %{buildroot}%{_datadir}/wallpapers/
@@ -696,6 +701,7 @@ fi
 %{_datadir}/plasma/plasmoids/org.opensuse.aiws.perf
 %{_datadir}/plasma/plasmoids/org.opensuse.aiws.session
 %{_datadir}/plasma/plasmoids/org.opensuse.aiws.desktops
+%{_datadir}/plasma/plasmoids/org.opensuse.aiws.plugin
 %dir %{_sysconfdir}/xdg/menus
 %dir %{_sysconfdir}/xdg/menus/applications-merged
 %config(noreplace) %{_sysconfdir}/xdg/menus/applications-merged/aiws-artcraft.menu

@@ -23,4 +23,6 @@ grep -rlE '^#![[:space:]]*/usr/bin/(env[[:space:]]+)?ash([[:space:]]|$)' "$dest"
 # Quickshell (noctalia-qs) refuses unknown pragmas, and the shell runs without it
 sed -i '1{/^\/\/@ pragma OmarchyLoadPatch$/d}' "$dest/shell/shell.qml"
 cp -a "$repo/data/omarchy-overrides/." "$dest/"
+# Omarchy's shell hosting plugins next to Plasma (aiws plugins): inert unless started so
+python3 "$repo/packaging/omarchy-hosted.py" "$dest" >/dev/null
 chmod -R u+w,go-w "$dest"

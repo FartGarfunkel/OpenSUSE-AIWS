@@ -1,0 +1,9 @@
+# ai-usagebar (https://github.com/akitaonrails/ai-usagebar, MIT): AI plan usage (Claude's
+# 5-hour and weekly limits, Codex, Copilot, ...) for the AI Usage Omarchy plugin. AIWS ships
+# upstream's signed release build, as Omarchy does (ai-usagebar-bin): fetched and checked by
+# packaging/ai-usagebar-fetch.sh, packaged by packaging/ai-usagebar.spec
+# (packaging/build-ai-usagebar.sh), published with the AIWS repository.
+version=1.58.0
+sha256_x86_64=f1d7e7f7cd370570f1ed86419161495b59aada994200f33c1db01ab70e913787
+# AkitaOnRails (ai-usagebar release signing), as pinned in upstream's packaging/aur/PKGBUILD-bin
+signing_key=AE42EF5D73DD92E248815C95B65CCCAF64A99438

@@ -1,0 +1,170 @@
+#!/usr/bin/python3 -IS
+"""The Plasma side of Omarchy plugins on an AIWS bar (src/aiws/plugins.py).
+
+Each "Omarchy plugin" item on a Plasma panel (org.opensuse.aiws.plugin) is a slot: Omarchy's
+shell, hosted on Plasma, draws that plugin's widget over it. The item tells the shell where
+it is, and waits to hear how long the widget is so it keeps that much room on the panel:
+
+  aiws-plugin-slot set ID SCREEN EDGE THICKNESS POS   the item for plugin ID is POS along
+                                                      SCREEN's panel on EDGE, THICKNESS thick
+  aiws-plugin-slot unset ID SCREEN                    the item is gone
+  aiws-plugin-slot wait SCREEN ID LAST                print the widget's length once it is
+                                                      not LAST (or LAST after a while)
+
+Files in $XDG_RUNTIME_DIR/aiws: omarchy-slots.json (written here, watched by the shell:
+{"screens": {SCREEN: {"edge", "thickness"}}, "slots": {SCREEN: {ID: POS}}, "seen": {...}})
+and omarchy-bar.json (written by the shell: {SCREEN: {ID: length}}). An item says where it
+is again every half minute; one not heard from for 90 s is dropped (a panel that went away).
+Standard library only, started often by plasmashell: no aiws imports.
+"""
+import fcntl
+import json
+import os
+import subprocess
+import sys
+import time
+
+RUN = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/run/user/%d" % os.getuid(), "aiws")
+SLOTS = os.path.join(RUN, "omarchy-slots.json")
+BAR = os.path.join(RUN, "omarchy-bar.json")
+PLASMA_JSON = os.path.join(os.path.expanduser("~"), ".config", "omarchy", "shell-plasma.json")
+UNIT = "aiws-plugins.service"
+STALE = 90
+EDGES = ("top", "bottom", "left", "right")
+
+
+def read(path, default):
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else default
+    except (OSError, ValueError):
+        return default
+
+
+def write(path, data):
+    tmp = "%s.%d.tmp" % (path, os.getpid())
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, sort_keys=True)
+        f.write("\n")
+    os.replace(tmp, path)          # the shell watches the file: never a half-written one
+
+
+def edit(change):
+    """Change the slots file under a lock (several items write it)."""
+    os.makedirs(RUN, exist_ok=True)
+    with open(SLOTS + ".lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        data = read(SLOTS, {})
+        for k in ("screens", "slots", "seen"):
+            if not isinstance(data.get(k), dict):
+                data[k] = {}
+        change(data)
+        now = time.time()
+        for key, t in list(data["seen"].items()):
+            if now - float(t or 0) > STALE:
+                del data["seen"][key]
+                scr, _, pid = key.partition("/")
+                data["slots"].get(scr, {}).pop(pid, None)
+        for scr in list(data["slots"]):
+            if not data["slots"][scr]:
+                del data["slots"][scr]
+        for scr in list(data["screens"]):
+            if scr not in data["slots"]:
+                del data["screens"][scr]
+        write(SLOTS, data)
+        return data
+
+
+def enabled(pid):
+    layout = (read(PLASMA_JSON, {}).get("bar") or {}).get("layout") or {}
+    return any(isinstance(e, dict) and e.get("id") == pid or e == pid
+               for sec in layout.values() if isinstance(sec, list) for e in sec)
+
+
+def cmd_set(pid, screen, edge, thickness, pos):
+    if edge not in EDGES:
+        return 2
+    thickness, pos = int(float(thickness)), int(float(pos))
+
+    def change(data):
+        data["screens"][screen] = {"edge": edge, "thickness": thickness}
+        data["slots"].setdefault(screen, {})[pid] = pos
+        data["seen"][screen + "/" + pid] = time.time()
+    edit(change)
+    if enabled(pid):
+        # the shell for the plugins: its bar on the panel's edge (a panel moved to another
+        # edge restarts it there), started if it isn't running (a no-op when it is)
+        cfg = read(PLASMA_JSON, {})
+        bar = cfg.get("bar") if isinstance(cfg.get("bar"), dict) else None
+        verb = "start"
+        if bar is not None and bar.get("position") != edge:
+            bar["position"] = edge
+            tmp = PLASMA_JSON + ".aiws.tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(cfg, f, indent=2)
+                f.write("\n")
+            os.replace(tmp, PLASMA_JSON)
+            verb = "restart"
+        subprocess.run(["systemctl", "--user", verb, "--no-block", UNIT],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    return 0
+
+
+def cmd_unset(pid, screen):
+    def change(data):
+        data["slots"].get(screen, {}).pop(pid, None)
+        data["seen"].pop(screen + "/" + pid, None)
+    edit(change)
+    return 0
+
+
+def length(screen, pid):
+    v = read(BAR, {}).get(screen)
+    try:
+        return int(v.get(pid, 0)) if isinstance(v, dict) else 0
+    except (TypeError, ValueError):
+        return 0
+
+
+def cmd_wait(screen, pid, last, timeout=45.0):
+    try:
+        last = int(float(last))
+    except ValueError:
+        last = -1
+    end = time.monotonic() + timeout
+    stamp = None
+    while time.monotonic() < end:
+        try:
+            st = os.stat(BAR)
+            now = (st.st_mtime_ns, st.st_size, st.st_ino)
+        except OSError:
+            now = None
+        if now != stamp:
+            stamp = now
+            n = length(screen, pid)
+            if n != last:
+                print(n)
+                return 0
+        time.sleep(0.2)
+    print(last if last >= 0 else 0)
+    return 0
+
+
+def main(argv):
+    try:
+        if argv[:1] == ["set"] and len(argv) == 6:
+            return cmd_set(*argv[1:])
+        if argv[:1] == ["unset"] and len(argv) == 3:
+            return cmd_unset(*argv[1:])
+        if argv[:1] == ["wait"] and len(argv) == 4:
+            return cmd_wait(*argv[1:])
+    except (OSError, ValueError) as e:
+        print("aiws-plugin-slot: %s" % e, file=sys.stderr)
+        return 1
+    print(__doc__.split("\n\n")[1], file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

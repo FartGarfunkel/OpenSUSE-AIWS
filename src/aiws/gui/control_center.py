@@ -3637,6 +3637,223 @@ class AppsPage(Page):
             self.box.addWidget(c)
 
 
+class PluginsPage(Page):
+    title = "Plugins"
+    subtitle = ("Omarchy plugins on every desktop: bar widgets such as OmaStats or AI Usage, panels and services "
+                "from Omarchy's marketplace. On AIWS Retro and Plasma each plugin widget is an item on your bar "
+                "that moves like the others (right-click the bar › Enter Edit Mode). Plugins run as you, "
+                "unsandboxed: read one before you add it.")
+    KINDS = [("All kinds", ""), ("Bar widgets", "Bar widget"), ("Services", "Service"), ("Panels", "Panel"),
+             ("Overlays", "Overlay")]
+    SORTS = [("Most stars", "stars"), ("Newest", "new"), ("Name", "name")]
+    SHOWN = 40
+
+    def __init__(self, win):
+        super().__init__(win)
+        self.actions.addWidget(button("Update plugins", self._update_all))
+        self.actions.addWidget(button("Marketplace website", lambda: QDesktopServices.openUrl(
+            QUrl("https://plugins.omarchy.org/"))))
+        self.catalog: list[dict] = []
+        self.inst: dict = {}
+
+        c, l = card("Installed", "Turned on: in Omarchy's shell on Hyprland, and on the AIWS Retro or Plasma bar.")
+        self.inst_box = QVBoxLayout()
+        self.inst_box.setSpacing(2)
+        l.addLayout(self.inst_box)
+        self.lay.addWidget(c)
+
+        c, l = card("Add from a git URL", "Any Omarchy plugin repository (manifest.json at its top).")
+        row = QHBoxLayout()
+        self.url = QLineEdit()
+        self.url.setPlaceholderText("https://github.com/someone/omarchy-plugin.git")
+        self.url.returnPressed.connect(lambda: self._add(self.url.text().strip()))
+        row.addWidget(self.url, 1)
+        row.addWidget(button("Add", lambda: self._add(self.url.text().strip()), kind="primary"))
+        l.addLayout(row)
+        self.lay.addWidget(c)
+
+        c, l = card("Marketplace", "plugins.omarchy.org: thousands of community plugins. ✓ checked by the "
+                    "marketplace, ★ GitHub stars.")
+        row = QHBoxLayout()
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Search: usage, music, stats, weather...")
+        self.search.textChanged.connect(lambda _t: self._search_later.start(250))
+        row.addWidget(self.search, 1)
+        self.kind = QComboBox()
+        for t, v in self.KINDS:
+            self.kind.addItem(t, v)
+        self.kind.currentIndexChanged.connect(lambda _i: self._show_market())
+        row.addWidget(self.kind)
+        self.sort = QComboBox()
+        for t, v in self.SORTS:
+            self.sort.addItem(t, v)
+        self.sort.currentIndexChanged.connect(lambda _i: self._show_market())
+        row.addWidget(self.sort)
+        self.verified = QCheckBox("✓ only")
+        self.verified.toggled.connect(lambda _v: self._show_market())
+        row.addWidget(self.verified)
+        l.addLayout(row)
+        self.market_note = label("Loading the marketplace...", "rowDesc", wrap=True)
+        l.addWidget(self.market_note)
+        self.market_box = QVBoxLayout()
+        self.market_box.setSpacing(2)
+        l.addLayout(self.market_box)
+        self.lay.addWidget(c)
+        self.lay.addStretch(1)
+        self._search_later = QTimer(self)
+        self._search_later.setSingleShot(True)
+        self._search_later.timeout.connect(self._show_market)
+
+    @staticmethod
+    def _clear(box: QVBoxLayout) -> None:
+        while box.count():
+            it = box.takeAt(0)
+            if it.widget():
+                it.widget().deleteLater()
+
+    def refresh(self) -> None:
+        super().refresh()
+        gen = self.new_gen()
+
+        def work():
+            from .. import plugins
+            return plugins.status()
+
+        self.win.runner.run(work, done=lambda st: gen == self._gen and self._fill(st),
+                            error=lambda e: self.win.toast(f"Plugins: {e}"))
+        if not self.catalog:
+            def market():
+                from .. import plugins
+                return plugins.catalog()
+            self.win.runner.run(market, done=self._got_catalog,
+                                error=lambda e: self.market_note.setText(f"The marketplace could not be read: {e}"))
+
+    def _fill(self, st: dict) -> None:
+        self.inst = st.get("installed") or {}
+        self._clear(self.inst_box)
+        if not self.inst:
+            self.inst_box.addWidget(label("None yet: add one from the marketplace below.", "rowDesc"))
+        for pid, s in sorted(self.inst.items(), key=lambda kv: str(kv[1]["name"]).lower()):
+            widget = "bar-widget" in (s.get("kinds") or [])
+            desc = f"{pid} · {s.get('version') or '?'}"
+            if s["on"] and widget and s.get("on_bar") is False:
+                desc += " · no item on the bar"
+            box = QWidget()
+            h = QHBoxLayout(box)
+            h.setContentsMargins(0, 0, 0, 0)
+            h.setSpacing(8)
+            if s["on"] and widget and s.get("on_bar") is False:
+                h.addWidget(button("Put on the bar", lambda p=pid: self._do(f"{p}: on the bar", "put_on_bar", p)))
+            if s["on"] and not widget and any(k in (s.get("kinds") or []) for k in ("panel", "overlay")):
+                h.addWidget(button("Open", lambda p=pid: self._do(f"{p}: opened", "ipc", "shell", "toggle", p, "{}")))
+            h.addWidget(button("Remove", lambda p=pid, n=s["name"]: self._remove(p, n)))
+            sw = ToggleSwitch(bool(s["on"]))
+            sw.toggled.connect(lambda v, p=pid: self._do(f"{p}: {'on' if v else 'off'}",
+                                                         "turn_on" if v else "turn_off", p))
+            h.addWidget(sw)
+            self.inst_box.addWidget(setting_row(str(s["name"]), desc, box))
+        if st.get("session_kde"):
+            on = any(s["on"] for s in self.inst.values())
+            self.inst_box.addWidget(label(
+                "Omarchy's shell draws them: " + ("running" if st.get("host") else "not running")
+                + ("" if on else " (no plugin is on)"), "rowDesc"))
+        if self.catalog:
+            self._show_market()
+
+    def _do(self, what: str, fn: str, *args) -> None:
+        def work():
+            from .. import plugins
+            return getattr(plugins, fn)(*args)
+        self.win.toast(f"{what}...")
+        self.win.runner.run(work, done=lambda _r: (self.win.toast(what), self.refresh()),
+                            error=lambda e: (self.win.error("Plugins", str(e)), self.refresh()))
+
+    def _add(self, url: str) -> None:
+        if not url:
+            return
+        if not self.win.ask("Add an Omarchy plugin",
+                            f"{url}\n\nA plugin runs inside Omarchy's shell as you, unsandboxed: it can read "
+                            "your files and run programs. Add it only if you trust it (read its code first).",
+                            ok="Add it"):
+            return
+        self.url.clear()
+        self._do(f"added {url.rstrip('/').rsplit('/', 1)[-1]}", "add", url)
+
+    def _remove(self, pid: str, name: str) -> None:
+        if self.win.ask("Remove a plugin", f"Turn {name} off and delete it ({pid})?", ok="Remove", danger=True):
+            self._do(f"{name} removed", "remove", pid)
+
+    def _update_all(self) -> None:
+        def work():
+            from .. import plugins
+            return plugins.update()
+        self.win.toast("Updating plugins...")
+        self.win.runner.run(work, done=lambda r: (self.win.toast(
+            "Plugins: " + (", ".join(f"{k} {v}" for k, v in r.items()) or "none installed")), self.refresh()),
+            error=lambda e: self.win.error("Plugins", str(e)))
+
+    def _got_catalog(self, items: list) -> None:
+        self.catalog = items or []
+        self._show_market()
+
+    def _show_market(self) -> None:
+        from .. import plugins
+        self._clear(self.market_box)
+        words = [w for w in self.search.text().lower().split() if w]
+        kind = self.kind.currentData() or ""
+        items = []
+        for p in self.catalog:
+            if p.get("status") == "Built in":
+                continue
+            if kind and kind not in str(p.get("kind") or ""):
+                continue
+            if self.verified.isChecked() and p.get("verificationStatus") != "verified":
+                continue
+            hay = " ".join(str(p.get(k) or "") for k in ("name", "id", "description", "tags", "author", "category")).lower()
+            if all(w in hay for w in words):
+                items.append(p)
+        how = self.sort.currentData()
+        if how == "new":
+            items.sort(key=lambda p: str(p.get("addedAt") or ""), reverse=True)
+        elif how == "name":
+            items.sort(key=lambda p: str(p.get("name") or "").lower())
+        else:
+            items.sort(key=lambda p: -int(p.get("stars") or 0))
+        self.market_note.setText(f"{len(items)} plugins" + (f", the first {self.SHOWN} shown" if len(items) > self.SHOWN else "")
+                                 + (" · nothing matches" if not items else ""))
+        for p in items[:self.SHOWN]:
+            pid = str(p.get("id"))
+            mark = "✓ " if p.get("verificationStatus") == "verified" else ""
+            meta = [f"★{int(p.get('stars') or 0)}", str(p.get("kind") or ""), str(p.get("category") or ""),
+                    f"by {p.get('author')}" if p.get("author") else ""]
+            desc = " · ".join(m for m in meta if m) + "\n" + str(p.get("description") or "")
+            note = plugins.plasma_note(p)
+            extra = plugins.install_extra(p)
+            if note:
+                desc += f"\n{note}"
+            if extra:
+                desc += "\nIts install also runs: " + " && ".join(extra) + " (set that up by hand)"
+            box = QWidget()
+            h = QHBoxLayout(box)
+            h.setContentsMargins(0, 0, 0, 0)
+            h.setSpacing(8)
+            repo = str(p.get("repo") or "")
+            if repo.startswith("https://"):
+                h.addWidget(button("Code", lambda u=repo: QDesktopServices.openUrl(QUrl(u)), tip=repo))
+            url = plugins.install_url(p)
+            if pid in self.inst:
+                b = button("Installed")
+                b.setEnabled(False)
+            elif url and str(p.get("installAvailable")) == "True":
+                b = button("Add", lambda u=url: self._add(u), kind="primary")
+            else:
+                b = button("Manual setup")
+                b.setEnabled(False)
+                b.setToolTip(str(p.get("installNote") or "This one has its own installer: see its code page."))
+            h.addWidget(b)
+            self.market_box.addWidget(setting_row(mark + str(p.get("name") or pid), desc, box))
+
+
 class GamingPage(Page):
     title = "Gaming"
     subtitle = ("Ready to play, SteamOS style: Steam with Proton for Windows games, Steam Game Mode, GameMode, "
@@ -4371,6 +4588,8 @@ NAV = [
     ("retro", "AIWS Retro", ("video-display-symbolic", "computer-symbolic", "utilities-terminal-symbolic"), "▣",
      RetroPage),
     ("apps", "Apps", ("applications-all-symbolic", "view-app-grid-symbolic", "package-x-generic"), "▦", AppsPage),
+    ("plugins", "Plugins", ("application-x-addon-symbolic", "plugins-symbolic", "preferences-plugin"), "⧉",
+     PluginsPage),
     ("gaming", "Gaming", ("applications-games-symbolic", "input-gaming-symbolic", "applications-games"), "◎",
      GamingPage),
     ("hands", "AI Hands", ("input-mouse-symbolic", "hand-symbolic", "tool-pointer-symbolic"), "✋", HandsPage),

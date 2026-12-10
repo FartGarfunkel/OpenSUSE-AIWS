@@ -35,6 +35,7 @@ rebuilt for openSUSE: no Arch, no pacman, and no lock-in to one desktop.
 | **Safe by default** | Btrfs + snapper snapshots before every package change. Boot an older snapshot from the boot menu if anything breaks |
 | **AIWS Hyprland session** | Whatever desktop you install, the login screen also offers **AIWS Hyprland**: Omarchy's Hyprland desktop (Super-key bindings, waybar, mako, hyprlock) on Tumbleweed packages, with the AIWS hotkeys, the Desk on workspace 1, Geeko colours and an agent/models/passwordless waybar module. Your desktop stays the default. See [docs/HYPRLAND.md](docs/HYPRLAND.md) |
 | **AIWS Retro** | A second desktop next to openSUSE Plasma: an 80s/90s phosphor workstation (green, amber or any colour) with its own bar, launcher, window frames, login, lock and boot screens and a CRT. Every app and every icon matches it, including apps installed later; colours on screen from pure phosphor to soft e-paper colour. Switch in the Control Center or with `aiws retro on`. See [docs/RETRO.md](docs/RETRO.md) |
+| **Omarchy plugins, on every desktop** | Omarchy's plugin marketplace (plugins.omarchy.org) in the Control Center: OmaStats, AI Usage (your Claude plan's weekly and 5-hour limits on the bar), Solfa and thousands more. On AIWS Retro and Plasma each plugin widget is an item on your bar you can move anywhere; on Hyprland they live in Omarchy's bar. See [docs/PLUGINS.md](docs/PLUGINS.md) |
 | **Omarchy, the rest of it** | Omarchy 4.x's own apps, built for openSUSE: **Files** (Folio), Media Viewer, Plain, Omawrite, Signed, Hype, Omacalc, Omacut, Monologue, Omasnap, plus Fantasi and Flowtunes with Omarchy's local-model engine. Omarchy's **24 colour themes** (`aiws theme pick`, Super+Ctrl+Shift+Space) for both desktops and those apps. On AIWS Hyprland: **floating workspaces** (Super+L: windows with minimize/maximize/close title bars, dragged with the mouse), Omarchy's **screensaver**, **Game Vibes**, and optionally **Omarchy's own shell** (its bar, menu, dock and notifications; Control Center > Desktop). Plasma keeps its own default apps |
 | **Desktops in one compact row** | The Plasma taskbar shows the four desktops as small boxes, dots or numbers (Omarchy-style) instead of the big pager; right-click > Configure, or the Control Center |
 | **Several monitors** | Plasma: the taskbar and the desk stay on your main monitor (the one with the panel; `kwriteconfig6 --file kwinrc --group Script-aiws-desk --key output DP-1` picks another), the other screens are free space with your wallpaper, and desktops 2-4 show icons on every screen. AIWS Hyprland: a bar on every monitor, the desk on workspace 1 |
@@ -75,6 +76,8 @@ aiws agent list          # all agents, installed versions, ★ default
 aiws agent default claude
 aiws apps list           # default apps: installed, selected, source
 aiws apps install lmstudio
+aiws plugins search usage  # Omarchy plugins: search | add ID | on | off | update
+aiws plugins add akitaonrails.ai-usagebar
 aiws models list         # catalog with fit for this PC
 aiws models pull qwen3:4b
 aiws models search qwen3 coder gguf    # Hugging Face

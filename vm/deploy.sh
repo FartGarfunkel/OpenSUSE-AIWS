@@ -39,9 +39,9 @@ tar -C "$REPO" --exclude=__pycache__ -cf - bin src data system packaging | "$H/v
   [ -d $d/data/plasma ] && { mkdir -p /usr/share/plasma/plasmoids; for p in $d/data/plasma/plasmoids/*/; do [ -d "$p" ] && cp -a "$p" /usr/share/plasma/plasmoids/; done; } || true
   systemctl daemon-reload
   echo deployed'
-# Omarchy's pieces (aiws-omarchy): the pinned release + data/omarchy-overrides, sent only
-# when either changed (a stamp in the tree)
-stamp=$({ cat "$REPO/packaging/omarchy.lock" "$REPO/packaging/omarchy-tree.sh"
+# Omarchy's pieces (aiws-omarchy): the pinned release + data/omarchy-overrides + the hosting
+# patch (packaging/omarchy-hosted.py), sent only when one changed (a stamp in the tree)
+stamp=$({ cat "$REPO/packaging/omarchy.lock" "$REPO/packaging/omarchy-tree.sh" "$REPO/packaging/omarchy-hosted.py"
           find "$REPO/data/omarchy-overrides" -type f -print0 | sort -z | xargs -0 cat; } | sha256sum | cut -c1-16)
 if [[ $("$H/vmssh.sh" "cat /usr/lib/aiws/omarchy/.aiws-stamp 2>/dev/null") != "$stamp" ]]; then
   t=$(mktemp -d); "$REPO/packaging/omarchy-tree.sh" "$("$REPO/packaging/omarchy-fetch.sh")" "$t/omarchy" "$REPO"

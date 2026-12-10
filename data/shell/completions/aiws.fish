@@ -123,6 +123,8 @@ complete -c aiws -n __fish_use_subcommand -a term-attach -d '(internal) show a t
 complete -c aiws -n __fish_use_subcommand -a session -d 'switch desktop: KDE Plasma, AIWS Retro, AIWS Hyprland: status | switch [plasma|retro|hyprland]'
 complete -c aiws -n __fish_use_subcommand -a retro -d 'AIWS Retro, the 80s/90s workstation desktop: status | on | off | color | crt'
 complete -c aiws -n '__aiws_is 1 retro' -l json -d 'status as JSON'
+complete -c aiws -n __fish_use_subcommand -a plugins -d 'Omarchy plugins on every desktop (OmaStats, AI Usage...): list | search | add | on | off | remove'
+complete -c aiws -n __fish_use_subcommand -a plugin -d 'alias of plugins'
 complete -c aiws -n __fish_use_subcommand -a game -d 'gaming, SteamOS style: status | mode (Steam Game Mode) | desktop | driver (NVIDIA)'
 complete -c aiws -n __fish_use_subcommand -a gaming -d 'alias of game'
 complete -c aiws -n '__aiws_is 1 game gaming' -l json -d 'status as JSON'
