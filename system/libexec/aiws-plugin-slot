@@ -10,6 +10,9 @@ it is, and waits to hear how long the widget is so it keeps that much room on th
   aiws-plugin-slot unset ID SCREEN                    the item is gone
   aiws-plugin-slot wait SCREEN ID LAST                print the widget's length once it is
                                                       not LAST (or LAST after a while)
+  aiws-plugin-slot list                               the installed plugins with a bar widget
+                                                      (JSON: [{"id", "name"}], for the item's
+                                                      settings)
 
 Files in $XDG_RUNTIME_DIR/aiws: omarchy-slots.json (written here, watched by the shell:
 {"screens": {SCREEN: {"edge", "thickness"}}, "slots": {SCREEN: {ID: POS}}, "seen": {...}})
@@ -151,6 +154,24 @@ def cmd_wait(screen, pid, last, timeout=45.0):
     return 0
 
 
+def cmd_list():
+    out = []
+    base = os.path.join(os.path.expanduser("~"), ".config", "omarchy", "plugins")
+    try:
+        names = sorted(os.listdir(base))
+    except OSError:
+        names = []
+    for d in names:
+        m = read(os.path.join(base, d, "manifest.json"), {})
+        kinds = m.get("kinds") if isinstance(m.get("kinds"), list) else []
+        if d.startswith(".") or not m.get("id") or "bar-widget" not in kinds or "bar" in kinds:
+            continue
+        bw = m.get("barWidget") if isinstance(m.get("barWidget"), dict) else {}
+        out.append({"id": str(m["id"]), "name": str(bw.get("displayName") or m.get("name") or m["id"])})
+    print(json.dumps(out))
+    return 0
+
+
 def main(argv):
     try:
         if argv[:1] == ["set"] and len(argv) == 6:
@@ -159,6 +180,8 @@ def main(argv):
             return cmd_unset(*argv[1:])
         if argv[:1] == ["wait"] and len(argv) == 4:
             return cmd_wait(*argv[1:])
+        if argv == ["list"]:
+            return cmd_list()
     except (OSError, ValueError) as e:
         print("aiws-plugin-slot: %s" % e, file=sys.stderr)
         return 1

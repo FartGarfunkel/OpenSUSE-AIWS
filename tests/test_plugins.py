@@ -53,6 +53,7 @@ class HostedPatch(unittest.TestCase):
                          "exclusionMode = ExclusionMode.Ignore", "aiwsScreenModel(Quickshell.screens)"):
                 self.assertIn(want, bar)
             self.assertIn('Quickshell.env("AIWS_OMARCHY_SHELL_JSON")', (Path(d) / "shell/shell.qml").read_text())
+            self.assertIn('property: "watchFiles"', (Path(d) / "shell/shell.qml").read_text())
             with self.assertRaises(SystemExit):        # never twice
                 mod.patch(Path(d))
 
@@ -191,6 +192,17 @@ class SlotHelper(unittest.TestCase):
             out = self.run_slot("wait", "DP-3", "a.w", "0", home=h, run=r)
             self.assertEqual(out.stdout.strip(), "307")
 
+    def test_list_for_the_items_settings(self):
+        with tempfile.TemporaryDirectory() as h, tempfile.TemporaryDirectory() as r:
+            base = Path(h) / ".config" / "omarchy" / "plugins"
+            for pid, kinds, bw in (("a.w", ["bar-widget"], {"displayName": "Widget A"}), ("b.s", ["service"], {}),
+                                   ("c.bar", ["bar", "bar-widget"], {}), ("d.x", ["bar-widget", "service"], {})):
+                (base / pid).mkdir(parents=True)
+                (base / pid / "manifest.json").write_text(json.dumps({"id": pid, "name": pid.upper(), "kinds": kinds,
+                                                                      "barWidget": bw}))
+            out = json.loads(self.run_slot("list", home=h, run=r).stdout)
+            self.assertEqual(out, [{"id": "a.w", "name": "Widget A"}, {"id": "d.x", "name": "D.X"}])
+
     def test_a_panel_on_another_edge_moves_the_bar(self):
         with tempfile.TemporaryDirectory() as h, tempfile.TemporaryDirectory() as r:
             cfg = Path(h) / ".config" / "omarchy" / "shell-plasma.json"
@@ -217,6 +229,12 @@ class Pieces(unittest.TestCase):
         self.assertNotIn("compactRepresentation:", qml)
         self.assertIn(plugins.SLOT_HELPER, qml)
         self.assertIn('name="pluginId"', (d / "contents/config/main.xml").read_text())
+        # added from Plasma's widget list: it asks which plugin, and turns that one on (no second item)
+        self.assertIn("PICK A PLUGIN", qml)
+        self.assertIn('internalAction("configure")', qml)
+        self.assertIn("plugins on \" + q(root.pluginId) + \" --no-bar", qml)
+        self.assertIn("configGeneral.qml", (d / "contents/config/config.qml").read_text())
+        self.assertIn("aiws-plugin-slot list", (d / "contents/ui/configGeneral.qml").read_text())
 
     def test_glass_never_blurs_the_hosted_bar(self):
         self.assertIn("quickshell", (ROOT / "src/aiws/glass.py").read_text().split('"WindowClasses"', 1)[1][:200])

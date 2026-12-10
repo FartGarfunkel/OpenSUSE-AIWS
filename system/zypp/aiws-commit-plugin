@@ -127,9 +127,8 @@ def queue_cmd() -> list:
             "/usr/bin/systemctl", "--user", "start", UNIT]
 
 
-def trigger():
-    if in_chroot_or_installer() or firstboot_running():
-        return
+def users():
+    """The logged-in users whose own systemd runs (a session bus to reach it)."""
     try:
         out = subprocess.run(["loginctl", "list-users", "--no-legend"], capture_output=True,
                              text=True, timeout=5).stdout
@@ -144,13 +143,54 @@ def trigger():
         except KeyError:
             continue
         # no session bus: their systemd is not running (only lingering or logging out)
-        if not os.path.exists(f"{RUN_USER}/{pw.pw_uid}/bus"):
-            continue
+        if os.path.exists(f"{RUN_USER}/{pw.pw_uid}/bus"):
+            yield pw
+
+
+def trigger():
+    if in_chroot_or_installer() or firstboot_running():
+        return
+    for pw in users():
         if not wanted(pw.pw_dir) or recently_updated(pw.pw_dir):
             continue
         try:
             subprocess.run(as_user(pw, queue_cmd()), env=user_env(pw), cwd="/",
                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, timeout=10)
+        except (OSError, subprocess.SubprocessError):
+            continue
+
+
+# Omarchy's shell hosting plugins on the Plasma bar (aiws-plugins.service, aiws plugins) runs
+# from these packages' files; hosted, it does not reload them when they change (a package
+# replaces them one at a time, and a reload halfway left the bar empty): restarted after.
+PLUGIN_HOST = "aiws-plugins.service"
+PLUGIN_HOST_PACKAGES = ("aiws-omarchy", "noctalia-qs")
+
+
+def touched(body: str, names) -> bool:
+    """The transaction installed, updated or removed one of these packages."""
+    try:
+        steps = json.loads(body).get("TransactionStepList")
+    except (ValueError, AttributeError):
+        steps = None
+    if not isinstance(steps, list):
+        return any(f'"{n}"' in body for n in names)
+    for st in steps:
+        if isinstance(st, dict) and st.get("stage") == "ok":
+            sv = st.get("solvable")
+            if isinstance(sv, dict) and sv.get("n") in names:
+                return True
+    return False
+
+
+def plugins_restart(body: str):
+    if in_chroot_or_installer() or not touched(body, PLUGIN_HOST_PACKAGES):
+        return
+    for pw in users():
+        try:
+            subprocess.run(as_user(pw, ["/usr/bin/systemctl", "--user", "try-restart", "--no-block", PLUGIN_HOST]),
+                           env=user_env(pw), cwd="/", stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                            stderr=subprocess.DEVNULL, timeout=10)
         except (OSError, subprocess.SubprocessError):
             continue
@@ -184,6 +224,7 @@ def main():
                 if changed(body):
                     blur_check()
                     trigger()
+                    plugins_restart(body)
             except Exception:  # noqa: BLE001 - never break a package transaction
                 pass
         send("ACK")

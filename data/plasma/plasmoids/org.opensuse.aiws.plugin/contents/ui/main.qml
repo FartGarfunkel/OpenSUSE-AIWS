@@ -4,7 +4,8 @@
  * widget over this item: the item tells the shell where it is (aiws-plugin-slot set) and
  * keeps as much room as the widget is long (aiws-plugin-slot wait). Move it like anything on
  * the panel - in its edit mode, or on the Control Center's Plugins page - and the widget
- * moves with it. Until the shell draws the widget the item shows the plugin's name.
+ * moves with it. Until the shell draws the widget the item shows the plugin's name; an item
+ * added from Plasma's widget list asks which plugin (its settings: configGeneral.qml).
  */
 import QtQuick
 import QtQuick.Layouts
@@ -29,6 +30,20 @@ PlasmoidItem {
     property string sent: ""            // where this item last told the shell it is
     property string screenName: ""
     property bool waiting: false
+    property string shownId: ""         // the plugin this item last told the shell about
+
+    // a plugin picked in the settings: the old one's place forgotten, the new one turned on
+    // (aiws plugins on: in the hosted shell's config, and the shell started)
+    onPluginIdChanged: {
+        if (root.shownId !== "" && root.shownId !== root.pluginId && root.screenName !== "")
+            run(helper + " unset " + q(root.shownId) + " " + q(root.screenName))
+        root.sent = ""
+        root.length = 0
+        root.shownId = root.pluginId
+        if (root.pluginId !== "")
+            run("/usr/bin/aiws plugins on " + q(root.pluginId) + " --no-bar")
+    }
+    Component.onCompleted: root.shownId = root.pluginId
 
     // the item itself is what the panel shows (as the AIWS task list does): a compact
     // representation alone is never shown
@@ -81,17 +96,24 @@ PlasmoidItem {
     Layout.fillHeight: !root.vertical
     Layout.fillWidth: root.vertical
 
-    // until the shell draws the widget here: the plugin's name, dim
+    // until the shell draws the widget here: the plugin's name, dim (no plugin yet: click to pick)
     Text {
         id: name
         anchors.centerIn: parent
         visible: !root.drawn
-        text: root.label.toUpperCase()
+        text: root.pluginId ? root.label.toUpperCase() : "PICK A PLUGIN"
         color: Kirigami.Theme.textColor
         opacity: 0.55
         rotation: root.vertical ? -90 : 0
         font.family: Kirigami.Theme.defaultFont.family
         font.pixelSize: Math.max(9, Math.round((root.vertical ? root.width : root.height) * 0.34))
+    }
+    MouseArea {
+        anchors.fill: parent
+        enabled: !root.pluginId
+        visible: enabled
+        cursorShape: Qt.PointingHandCursor
+        onClicked: Plasmoid.internalAction("configure").trigger()
     }
 
     // Where this item is on its screen, for the shell. A panel moves its items without

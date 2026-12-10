@@ -34,6 +34,40 @@ def load_plugin():
 plugin = load_plugin()
 
 
+class PluginHost(unittest.TestCase):
+    """Omarchy's shell hosting plugins on the Plasma bar is restarted after its packages change
+    (hosted, it ignores its own files changing: a reload halfway through an update left the
+    bar empty)."""
+
+    def test_touched(self):
+        step = lambda n, stage="ok": {"type": "+", "stage": stage, "solvable": {"n": n}}
+        self.assertTrue(plugin.touched(json.dumps({"TransactionStepList": [step("x"), step("aiws-omarchy")]}),
+                                       plugin.PLUGIN_HOST_PACKAGES))
+        self.assertTrue(plugin.touched(json.dumps({"TransactionStepList": [step("noctalia-qs")]}),
+                                       plugin.PLUGIN_HOST_PACKAGES))
+        self.assertFalse(plugin.touched(json.dumps({"TransactionStepList": [step("aiws-omarchy", "todo")]}),
+                                        plugin.PLUGIN_HOST_PACKAGES))
+        self.assertFalse(plugin.touched(json.dumps({"TransactionStepList": [step("aiws")]}),
+                                        plugin.PLUGIN_HOST_PACKAGES))
+        self.assertTrue(plugin.touched('not json, but "aiws-omarchy" is in it', plugin.PLUGIN_HOST_PACKAGES))
+
+    def test_restarts_only_a_running_host(self):
+        pw = mock.Mock(pw_uid=1000, pw_gid=1000, pw_dir="/home/x", pw_name="x")
+        body = json.dumps({"TransactionStepList": [{"stage": "ok", "solvable": {"n": "aiws-omarchy"}}]})
+        with mock.patch.object(plugin, "in_chroot_or_installer", return_value=False), \
+                mock.patch.object(plugin, "users", return_value=[pw]), \
+                mock.patch.object(plugin.subprocess, "run") as run:
+            plugin.plugins_restart(body)
+        cmd = run.call_args[0][0]
+        self.assertEqual(cmd[-5:], ["/usr/bin/systemctl", "--user", "try-restart", "--no-block", "aiws-plugins.service"])
+        self.assertEqual(cmd[0], "/usr/bin/setpriv")               # as the user, no PAM session
+        with mock.patch.object(plugin, "in_chroot_or_installer", return_value=False), \
+                mock.patch.object(plugin, "users", return_value=[pw]), \
+                mock.patch.object(plugin.subprocess, "run") as run:
+            plugin.plugins_restart(json.dumps({"TransactionStepList": [{"stage": "ok", "solvable": {"n": "vim"}}]}))
+        run.assert_not_called()
+
+
 class Changed(unittest.TestCase):
     def test_real_change(self):
         body = json.dumps({"TransactionStepList": [{"type": "+", "stage": "ok", "solvable": {"n": "x"}}]})

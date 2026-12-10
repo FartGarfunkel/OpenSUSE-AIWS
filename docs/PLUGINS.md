@@ -34,7 +34,9 @@ aiws plugins remove crmne.omastats
 ("Omarchy Plugin"). Move it like any item on the panel: right-click the bar › *Enter Edit
 Mode*, drag it, done; the widget follows within half a second. Remove the item and the
 widget is gone from that bar (`aiws plugins bar ID`, or *Put on the bar* in the Control
-Center, puts it back).
+Center, puts it back). You can also add one from Plasma's widget list (*Add Widgets* ›
+*Omarchy Plugin*): it says *PICK A PLUGIN*; click it and choose one of your installed
+plugins (its settings page), and that plugin is turned on.
 
 ## AI Usage
 
@@ -65,6 +67,10 @@ the sha256 and release key pinned in `packaging/ai-usagebar.lock`. Its settings:
   `/usr/libexec/aiws/aiws-plugin-slot` (`$XDG_RUNTIME_DIR/aiws/omarchy-slots.json`, which
   the shell watches) and keeps as much room as the widget is long (the shell writes the
   lengths to `omarchy-bar.json`). An item not heard from for 90 s is taken for gone.
+- Hosted, the shell doesn't reload itself when its own files change (an update replaces
+  them one at a time; a reload halfway left the bar empty): the zypper hook
+  (`aiws-commit-plugin`) restarts `aiws-plugins.service` after `aiws-omarchy` or Quickshell
+  changed. Plugins still reload when their own files change.
 - AIWS Glass blurs behind every window but the ones it lists: Quickshell's windows are
   listed (blurred, the clear strip blurred the panel away).
 

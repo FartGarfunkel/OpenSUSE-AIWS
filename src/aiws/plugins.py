@@ -581,7 +581,8 @@ USAGE = """aiws plugins - Omarchy plugins on every AIWS desktop (Control Center 
   aiws plugins                       what is installed, and on
   aiws plugins search [WORDS]        the marketplace (plugins.omarchy.org), by stars
   aiws plugins add URL|ID [--yes]    install from a git URL or a marketplace id, and turn on
-  aiws plugins on|off ID             turn on / off (on Plasma: its item on the bar too)
+  aiws plugins on|off ID             turn on / off (on Plasma: its item on the bar too;
+                                     on ID --no-bar: not the item)
   aiws plugins bar ID                put an item for it on the Plasma bar again
   aiws plugins open ID               open a plugin's panel or overlay (on Plasma)
   aiws plugins update [ID]           update from their repositories
@@ -641,7 +642,7 @@ def main(argv: list[str]) -> int:
         if sub in ("on", "off", "bar", "remove", "open") and args:
             pid = args[0]
             if sub == "on":
-                turn_on(pid)
+                turn_on(pid, bar="--no-bar" not in args)     # --no-bar: from a bar item itself
             elif sub == "off":
                 turn_off(pid)
             elif sub == "bar":

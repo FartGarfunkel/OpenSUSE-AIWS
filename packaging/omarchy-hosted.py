@@ -9,6 +9,7 @@ Hyprland session's Omarchy shell is the stock one. Hosted on Plasma the shell:
 
 - reads its own shell.json (AIWS_OMARCHY_SHELL_JSON): Plasma does the desktop, so the
   hosted shell has no menu, wallpaper, notifications, lock... and only plugin widgets;
+- doesn't reload itself when its own files change (a package update restarts it);
 - puts each plugin widget over the item a Plasma panel keeps for it (the "Omarchy plugin"
   applet, org.opensuse.aiws.plugin, movable like anything on the panel), on the screens
   with such items and as thick as the panel: the items say where they are in
@@ -32,6 +33,15 @@ SHELL = [(
 ''',
     '''  // AIWS hosted: the shell on Plasma (aiws plugins) keeps a shell.json of its own
   readonly property string userConfigPath: Quickshell.env("AIWS_OMARCHY_SHELL_JSON") || (home + "/.config/omarchy/shell.json")
+  // AIWS hosted: no reload when the shell's own files change - a package update replaces
+  // them one at a time and a reload halfway left the bar empty; the update restarts it
+  // (aiws-commit-plugin). Plugins still reload when theirs change (Omarchy watches them).
+  Binding {
+    target: Quickshell
+    property: "watchFiles"
+    value: false
+    when: Quickshell.env("AIWS_OMARCHY_HOST") === "plasma"
+  }
 ''')]
 
 BAR = [
