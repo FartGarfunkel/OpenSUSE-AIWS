@@ -6,6 +6,10 @@ After=graphical-session.target plasma-plasmashell.service
 ConditionPathExists=/usr/lib/aiws/omarchy/shell/shell.qml
 
 [Service]
+# Part of the bar, so it lives with the desktop (session.slice, which outweighs apps and
+# agents' builds - 50-aiws-desktop.conf): in app.slice a long compile starved it and the
+# bar's plugin items stopped answering clicks or vanished.
+Slice=session.slice
 # aiws plugins host: exits at once outside AIWS Retro/Plasma or with no plugin turned on;
 # otherwise it becomes Omarchy's shell (Quickshell), hosted for Plasma (omarchy-hosted.py)
 ExecStart=/usr/bin/aiws plugins host

@@ -986,9 +986,41 @@ class EveryIconEverywhere(unittest.TestCase):
         src = (ROOT / "src" / "aiws" / "screensaver.py").read_text()
         self.assertIn("background_opacity=0", src)           # only the characters, over the screen
         self.assertIn('("layer", "overlay")', src)            # above the bar and everything else
-        # every screen its own rain, and a film (an app keeping the screen on) holds it off
-        self.assertIn('("screen", str(n)), ("screenrule", "2")', src)
+        # every screen its own rain - put there by a KWin script by connector name (KWin did not
+        # apply a "screen" rule to a window that starts fullscreen: both rains fell on one screen)
+        self.assertIn("workspace.sendClientToScreen", src)
+        self.assertNotIn('("screen", str(n))', src)
+        with mock.patch.object(screensaver, "outputs", return_value=["DP-3", "DP-1"]), \
+                mock.patch.object(screensaver, "ensure_rule"), \
+                mock.patch.object(screensaver, "_place_script") as place, \
+                mock.patch.object(screensaver.subprocess, "Popen") as popen:
+            screensaver._rain_everywhere()
+            place.assert_called_once_with(["DP-3", "DP-1"])
+            self.assertEqual([c[0][0][2] for c in popen.call_args_list],
+                             ["aiws-screensaver-0", "aiws-screensaver-1"])
+            self.assertEqual(popen.call_args[0][0][-1], "run")
+        # and a film (an app keeping the screen on) holds it off
         self.assertIn('HasInhibition", "4"', src)
+        # its settings: off, main screen only, even over a video
+        with mock.patch.object(screensaver, "restart_idle"), mock.patch.object(screensaver, "stop") as stop:
+            self.assertEqual(screensaver.configure(on=False), ["screensaver: off"])
+            stop.assert_called_once()
+            self.assertEqual(screensaver.minutes(), 0)
+            screensaver.configure(on=True, where="primary", videos=True)
+            self.assertEqual(screensaver.minutes(), 3)
+            self.assertEqual(screensaver.screens(), 1)
+            screensaver.configure(minutes_=0)
+            self.assertFalse(screensaver.enabled())
+            screensaver.configure(on=True)
+            self.assertEqual(screensaver.minutes(), 3)
+        with mock.patch.object(screensaver, "_pids", return_value=[]), \
+                mock.patch.object(screensaver.shutil, "which", return_value="/usr/bin/x"), \
+                mock.patch.object(screensaver, "screen_kept_on", return_value=True), \
+                mock.patch.object(screensaver, "_rain_everywhere") as rain:
+            screensaver.start()                               # "even while a video plays"
+            rain.assert_called_once()
+        with mock.patch.object(screensaver, "restart_idle"):
+            screensaver.configure(where="all", videos=False)
         with mock.patch.object(screensaver, "_pids", return_value=[]), \
                 mock.patch.object(screensaver.shutil, "which", return_value="/usr/bin/x"), \
                 mock.patch.object(screensaver, "screen_kept_on", return_value=True), \

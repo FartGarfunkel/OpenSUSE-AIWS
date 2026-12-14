@@ -306,11 +306,37 @@ def _saver_minutes() -> int:
 
 
 def set_screensaver(minutes: int) -> list[str]:
-    settings.set("retro.screensaver", max(0, min(240, int(minutes))))
+    """The waiting time (0 turns it off)."""
     from . import screensaver
-    screensaver.restart_idle()
-    m = screensaver.minutes()
-    return ["screensaver off" if m == 0 else f"screensaver after {m} min without input"]
+    return screensaver.configure(minutes_=int(minutes))
+
+
+def set_screensaver_on(on: bool) -> list[str]:
+    from . import screensaver
+    return screensaver.configure(on=bool(on))
+
+
+def set_screensaver_screens(where: str) -> list[str]:
+    from . import screensaver
+    return screensaver.configure(where=where)
+
+
+def set_screensaver_videos(on: bool) -> list[str]:
+    from . import screensaver
+    return screensaver.configure(videos=bool(on))
+
+
+def screensaver_preview() -> list[str]:
+    from . import screensaver
+    screensaver.preview()
+    return ["screensaver preview: any key or a mouse move ends it"]
+
+
+def _saver_status() -> dict:
+    from . import screensaver
+    return {"screensaver": screensaver.minutes(), "screensaver_on": screensaver.enabled(),
+            "screensaver_wait": screensaver.wait_minutes(), "screensaver_screens": screensaver.which_screens(),
+            "screensaver_videos": screensaver.over_video()}
 
 
 def glass() -> bool:
@@ -1482,7 +1508,7 @@ def status() -> dict:
             "launcher_icons": launcher_icons(), "pager": pager(), "bar_stripe": bar_stripe(),
             **{f"bar_{name}": bar(name) for name in BAR},
             "phosphor_apps": phosphor_apps(), "phosphor_all": phosphor_all(), "color_apps": color_apps(),
-            "web_apps": web_apps(), "screensaver": _saver_minutes(),
+            "web_apps": web_apps(), **_saver_status(),
             "font": font(), "font_default": art.FONT, "accents": accents(), "accent_colours": accent_colours(),
             "effect": effect_installed(), "enabled": bool(settings.get("retro.enabled", False))}
 
@@ -1612,12 +1638,8 @@ def main(argv: list[str]) -> int:
         for n in notes:
             util.say(n)
         return 0
-    if sub == "screensaver":     # the digital rain: run | start | stop | idle | MINUTES (0: off)
+    if sub == "screensaver":     # the digital rain and its settings (aiws retro screensaver help)
         from . import screensaver
-        if len(words) > 1 and words[1].isdigit():
-            for n in set_screensaver(int(words[1])):
-                util.say(n)
-            return 0
         return screensaver.main(words[1:])
     if sub == "tray":    # (aiws-retro-tray.service) apps' picture tray icons as drawn icons
         from . import retro_tray

@@ -543,6 +543,7 @@ install -Dm0644 data/retro/env/aiws-desktop.sh %{buildroot}%{_sysconfdir}/xdg/pl
 install -Dm0644 system/systemd/aiws-desktop2@.service %{buildroot}%{_unitdir}/aiws-desktop2@.service
 # the two desktops' document portals hand the shared mount back and forth: a clean exit (21)
 install -Dm0644 system/systemd/user-dropins/xdg-document-portal.service.d/50-aiws.conf %{buildroot}%{_userunitdir}/xdg-document-portal.service.d/50-aiws.conf
+install -Dm0644 system/systemd/user-dropins/session.slice.d/50-aiws-desktop.conf %{buildroot}%{_userunitdir}/session.slice.d/50-aiws-desktop.conf
 install -Dm0755 system/libexec/aiws-hyprbars %{buildroot}%{_libexecdir}/aiws/aiws-hyprbars
 install -Dm0644 -t %{buildroot}%{_unitdir} system/systemd/aiws-hyprbars.service system/systemd/aiws-hyprbars-rebuild.service
 install -d %{buildroot}%{_libdir}/aiws/hyprland-plugins
@@ -652,6 +653,8 @@ fi
 %dir %{_prefix}/lib/zypp/plugins/commit
 %{_prefix}/lib/zypp/plugins/commit/aiws
 %{_userunitdir}/aiws-*
+%dir %{_userunitdir}/session.slice.d
+%{_userunitdir}/session.slice.d/50-aiws-desktop.conf
 %{_unitdir}/aiws-firstboot.service
 %{_unitdir}/aiws-apps-firstboot.service
 %{_unitdir}/aiws-gpu-driver.service

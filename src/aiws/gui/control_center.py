@@ -4265,14 +4265,6 @@ class RetroPage(Page):
                                 "Only these show the colours chosen above (and anything fullscreen): AIWS, the "
                                 "terminals and games by default. Add an app here for photo or video work "
                                 "(window names, comma-separated; name* for a prefix)", self.color_apps))
-        self.saver = QSpinBox()
-        self.saver.setRange(0, 240)
-        self.saver.setSuffix(" min")
-        self.saver.setSpecialValueText("off")
-        self.saver.editingFinished.connect(lambda: self._apply("set_screensaver", self.saver.value()))
-        l.addWidget(setting_row("Screensaver", "Digital rain in the phosphor after this long without input "
-                                               "(films and games hold it off; any key or the mouse ends it)",
-                                self.saver))
         self.web_apps = QLineEdit()
         self.web_apps.setMinimumWidth(240)
         self.web_apps.editingFinished.connect(
@@ -4290,6 +4282,32 @@ class RetroPage(Page):
                                 "Apps you want drawn entirely in the phosphor, pictures too - none by default: every "
                                 "app's pictures get the paper colour (window names, comma-separated; name* for a "
                                 "prefix)", self.mono_apps))
+        self.lay.addWidget(c)
+
+        c, l = card("Screensaver", "Digital rain in the phosphor over the blurred desktop. Any key or a mouse "
+                                   "move ends it; the lock screen still comes at its own time.")
+        self.saver_on = ToggleSwitch(True)
+        self.saver_on.toggled.connect(lambda on: self._apply("set_screensaver_on", on))
+        l.addWidget(setting_row("Screensaver", "On or off", self.saver_on))
+        self.saver = QSpinBox()
+        self.saver.setRange(1, 240)
+        self.saver.setSuffix(" min")
+        self.saver.editingFinished.connect(lambda: self._apply("set_screensaver", self.saver.value()))
+        l.addWidget(setting_row("Start after", "This long without input", self.saver))
+        self.saver_where = QComboBox()
+        self.saver_where.addItem("Every screen", "all")
+        self.saver_where.addItem("Main screen only", "primary")
+        self.saver_where.currentIndexChanged.connect(
+            lambda _i: self._apply("set_screensaver_screens", self.saver_where.currentData()))
+        l.addWidget(setting_row("Screens", "Where the rain falls", self.saver_where))
+        self.saver_videos = QCheckBox("Even then")
+        self.saver_videos.toggled.connect(lambda on: self._apply("set_screensaver_videos", on))
+        l.addWidget(setting_row("While a video or call plays",
+                                "Normally a playing film, call or game holds the screensaver off (a browser tab "
+                                "playing in the background counts too). Tick to start it anyway", self.saver_videos))
+        prev = QPushButton("Preview")
+        prev.clicked.connect(lambda: self._apply("screensaver_preview"))
+        l.addWidget(setting_row("Try it", "Shows it now; any key or a mouse move ends it", prev))
         self.lay.addWidget(c)
 
         c, l = card("Picture", "Brightness, contrast and gamma of everything on screen, on top of the colours: "
@@ -4410,8 +4428,17 @@ class RetroPage(Page):
             self.color_apps.setText(", ".join(st.get("color_apps") or []))
         if not self.saver.hasFocus():
             self.saver.blockSignals(True)
-            self.saver.setValue(int(st.get("screensaver", 3)))
+            self.saver.setValue(int(st.get("screensaver_wait", st.get("screensaver", 3)) or 3))
             self.saver.blockSignals(False)
+        for w, v in ((self.saver_on, bool(st.get("screensaver_on", True))),
+                     (self.saver_videos, bool(st.get("screensaver_videos", False)))):
+            w.blockSignals(True)
+            w.setChecked(v)
+            w.blockSignals(False)
+        self.saver.setEnabled(bool(st.get("screensaver_on", True)))
+        self.saver_where.blockSignals(True)
+        self.saver_where.setCurrentIndex(max(0, self.saver_where.findData(st.get("screensaver_screens", "all"))))
+        self.saver_where.blockSignals(False)
         if not self.web_apps.hasFocus():
             self.web_apps.setText(", ".join(st.get("web_apps") or []))
         self.every.blockSignals(True)

@@ -28,12 +28,38 @@ CLASS = "aiws-screensaver"
 CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ@#$%&*+=<>?/\\|{}[]~^:;"
 
 
-def minutes() -> int:
-    """Minutes without input before the rain (0: never)."""
+def wait_minutes() -> int:
+    """The waiting time chosen, whether the screensaver is on or not."""
     try:
-        return max(0, min(240, int(settings.get("retro.screensaver", 3))))
+        return max(1, min(240, int(settings.get("retro.screensaver", 3)) or 3))
     except (TypeError, ValueError):
         return 3
+
+
+def enabled() -> bool:
+    """The on/off switch (older settings: 0 minutes meant off)."""
+    try:
+        if int(settings.get("retro.screensaver", 3)) == 0:
+            return False
+    except (TypeError, ValueError):
+        pass
+    return bool(settings.get("retro.screensaver_on", True))
+
+
+def minutes() -> int:
+    """Minutes without input before the rain (0: off)."""
+    return wait_minutes() if enabled() else 0
+
+
+def which_screens() -> str:
+    """"all" (every screen) or "primary" (the main screen only)."""
+    v = str(settings.get("retro.screensaver_screens", "all"))
+    return v if v in ("all", "primary") else "all"
+
+
+def over_video() -> bool:
+    """Start even while an app keeps the screen on (a film, a call)."""
+    return bool(settings.get("retro.screensaver_videos", False))
 
 
 def _rgb(hexv: str) -> tuple[int, int, int]:
@@ -152,15 +178,85 @@ def screen_kept_on() -> bool:
     return r.returncode == 0 and r.stdout.strip() == "true"
 
 
-def screens() -> int:
-    """How many screens are on (each gets its own rain)."""
+def outputs() -> list[str]:
+    """The screens that are on, by connector name, the main screen first."""
     try:
         import json
         r = subprocess.run(["kscreen-doctor", "-j"], capture_output=True, text=True, timeout=5)
-        n = sum(1 for o in json.loads(r.stdout).get("outputs", []) if o.get("enabled"))
-        return max(1, min(8, n))
-    except (OSError, ValueError, subprocess.SubprocessError, AttributeError):
-        return 1
+        outs = [o for o in json.loads(r.stdout).get("outputs", []) if o.get("enabled")]
+        outs.sort(key=lambda o: (int(o.get("priority") or 99), str(o.get("name"))))
+        return [str(o.get("name")) for o in outs if o.get("name")][:8]
+    except (OSError, ValueError, subprocess.SubprocessError, AttributeError, TypeError):
+        return []
+
+
+def screens() -> int:
+    """How many screens get their own rain."""
+    n = len(outputs())
+    return 1 if which_screens() == "primary" else max(1, n)
+
+
+PLACE_SCRIPT = "aiws-screensaver-place"
+# KWin starts a window that asks for fullscreen on the active screen and does not apply the
+# "screen" window rule to it, so both rains used to land on one screen (often the one with
+# the mouse). This script puts rain N fullscreen on its own screen, by connector name, and
+# keeps it there; it stays loaded while the rain is up (stop() unloads it).
+_PLACE_JS = """// AIWS: each screensaver window fullscreen on its own screen (managed by AIWS)
+const names = %s;
+function place(w) {
+    const m = /^aiws-screensaver-(\\d+)$/.exec(w.resourceClass || "");
+    if (!m) return;
+    const screens = workspace.screens;
+    const want = names[parseInt(m[1])];
+    let out = null;
+    for (const s of screens) if (s.name === want) out = s;
+    if (!out) out = screens[parseInt(m[1]) %% screens.length];
+    if (!out) return;
+    if (w.output !== out || !w.fullScreen) {
+        w.fullScreen = false;
+        workspace.sendClientToScreen(w, out);
+        w.frameGeometry = out.geometry;
+        w.fullScreen = true;
+    }
+    w.keepAbove = true;
+}
+for (const w of workspace.stackingOrder) place(w);
+workspace.windowAdded.connect(function (w) {
+    place(w);
+    w.outputChanged.connect(function () { place(w); });
+    w.fullScreenChanged.connect(function () { if (!w.fullScreen) place(w); });
+});
+"""
+
+
+def _place_script(names: list[str]) -> None:
+    """Load (or reload) the placing script in KWin."""
+    q = _qdbus()
+    if not q:
+        return
+    import json
+    path = paths.STATE / "screensaver-place.js"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(_PLACE_JS % json.dumps(names))
+    kw = dict(capture_output=True, text=True, timeout=5)
+    try:
+        subprocess.run([q, "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.unloadScript", PLACE_SCRIPT], **kw)
+        r = subprocess.run([q, "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.loadScript",
+                            str(path), PLACE_SCRIPT], **kw)
+        sid = r.stdout.strip()
+        if r.returncode == 0 and sid.lstrip("-").isdigit() and int(sid) >= 0:
+            subprocess.run([q, "org.kde.KWin", f"/Scripting/Script{sid}", "org.kde.kwin.Script.run"], **kw)
+        else:   # older KWin: the id-less entry point
+            subprocess.run([q, "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.start"], **kw)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+def _unplace_script() -> None:
+    q = _qdbus()
+    if q:
+        subprocess.run([q, "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.unloadScript", PLACE_SCRIPT],
+                       capture_output=True, timeout=5)
 
 
 RULE = "aiws-screensaver"
@@ -181,20 +277,25 @@ def ensure_rule(count: int = 1) -> None:
         return subprocess.run([r, "--file", "kwinrulesrc", "--group", group, "--key", key],
                               capture_output=True, text=True).stdout.strip()
 
-    ids = [i for i in read("General", "rules").split(",") if i]
+    # KWin 6 keeps the list as "Order" (older: "rules"); whichever is there
+    ids = [i for i in (read("General", "Order") or read("General", "rules")).split(",") if i]
     changed = False
     for n in range(count):
         rule = f"{RULE}-{n}"
-        if rule in ids and read(rule, "layer") == "overlay" and read(rule, "screen") == str(n):
+        if rule in ids and read(rule, "layer") == "overlay" and not read(rule, "screenrule"):
             continue
         if rule not in ids:
             ids.append(rule)
         for k, v in (("Description", f"AIWS Retro: the screensaver covers screen {n + 1}"),
                      ("wmclass", f"{CLASS}-{n}"), ("wmclassmatch", "1"), ("wmclasscomplete", "false"),
-                     ("screen", str(n)), ("screenrule", "2"), *RULE_KEYS):
+                     *RULE_KEYS):
             subprocess.call([w, "--file", "kwinrulesrc", "--group", rule, "--key", k, v])
+        # the screen is the placing script's job now (the rule's was never applied to it)
+        for k in ("screen", "screenrule"):
+            subprocess.call([w, "--file", "kwinrulesrc", "--group", rule, "--key", k, "--delete"])
         changed = True
     if changed:
+        subprocess.call([w, "--file", "kwinrulesrc", "--group", "General", "--key", "Order", ",".join(ids)])
         subprocess.call([w, "--file", "kwinrulesrc", "--group", "General", "--key", "rules", ",".join(ids)])
         subprocess.call([w, "--file", "kwinrulesrc", "--group", "General", "--key", "count", str(len(ids))])
         q = _qdbus()
@@ -204,8 +305,10 @@ def ensure_rule(count: int = 1) -> None:
 
 
 def _rain_everywhere() -> None:
-    count = screens()
+    names = outputs()
+    count = 1 if which_screens() == "primary" else max(1, len(names))
     ensure_rule(count)
+    _place_script(names[:count])
     aiws = shutil.which("aiws") or "aiws"
     for n in range(count):
         subprocess.Popen(["kitty", "--class", f"{CLASS}-{n}", "--title", "AIWS", "--start-as=fullscreen",
@@ -215,7 +318,7 @@ def _rain_everywhere() -> None:
                           "-o", "window_padding_width=0",
                           "-o", "cursor_shape=block", "-o", "confirm_os_window_close=0",
                           "-o", "hide_window_decorations=yes",
-                          aiws, "retro", "screensaver"],
+                          aiws, "retro", "screensaver", "run"],
                          cwd=str(paths.USER_HOME), start_new_session=True, env=util.desktop_env(),
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
@@ -225,7 +328,7 @@ def start() -> int:
     screen on, wait for it instead (until the rain may start, or any input ends the wait)."""
     if _pids() or not shutil.which("kitty"):
         return 0
-    if screen_kept_on():
+    if not over_video() and screen_kept_on():
         if not _pids(WAITER):
             aiws = shutil.which("aiws") or "aiws"
             subprocess.Popen([aiws, "retro", "screensaver", "wait"], cwd=str(paths.USER_HOME),
@@ -248,12 +351,38 @@ def wait() -> int:
 
 
 def stop() -> int:
-    for p in _pids() + _pids(WAITER):
+    for p in _pids() + _pids(WAITER) + _pids("hypridle -c " + str(paths.STATE / "screensaver-preview.conf")):
         try:
             os.kill(p, signal.SIGTERM)
         except OSError:
             pass
+    _unplace_script()
     return 0
+
+
+def preview() -> int:
+    """Show it now, whatever plays; any key or a mouse move ends it as usual."""
+    if not shutil.which("kitty"):
+        util.die("the screensaver needs kitty")
+    stop()
+    _rain_everywhere()
+    # hypridle is not watching for the end of a preview: end it on the next input ourselves
+    aiws = shutil.which("aiws") or "aiws"
+    conf = paths.STATE / "screensaver-preview.conf"
+    conf.write_text("listener {\n    timeout = 1\n    on-timeout = true\n"
+                    f"    on-resume = {aiws} retro screensaver stop\n}}\n")
+    if shutil.which("hypridle"):
+        subprocess.Popen(["timeout", "600", "hypridle", "-c", str(conf)], start_new_session=True,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=util.desktop_env())
+    return 0
+
+
+def describe() -> str:
+    if not enabled():
+        return "screensaver: off"
+    where = "every screen" if which_screens() == "all" else "the main screen"
+    video = ", even while a video plays" if over_video() else ", held off while a video plays"
+    return f"screensaver: on after {wait_minutes()} min without input, on {where}{video}"
 
 
 CONF = paths.STATE / "retro-hypridle.conf"
@@ -277,8 +406,43 @@ def idle() -> int:
     return 0
 
 
+def configure(on: bool | None = None, minutes_: int | None = None, where: str | None = None,
+              videos: bool | None = None) -> list[str]:
+    """Change any of the settings, restart the idle watch, say what it is now."""
+    if minutes_ is not None:
+        if int(minutes_) <= 0:
+            on = False
+        else:
+            settings.set("retro.screensaver", max(1, min(240, int(minutes_))))
+    elif on and not settings.get("retro.screensaver", 3):
+        settings.set("retro.screensaver", 3)     # turned back on after "0 = off"
+    if on is not None:
+        settings.set("retro.screensaver_on", bool(on))
+        if not on:
+            stop()
+    if where is not None:
+        if where not in ("all", "primary"):
+            util.die("screens: all | primary")
+        settings.set("retro.screensaver_screens", where)
+    if videos is not None:
+        settings.set("retro.screensaver_videos", bool(videos))
+    restart_idle()
+    return [describe()]
+
+
+USAGE = """aiws retro screensaver [command]
+  (none) | status       what it is set to
+  on | off              turn it on or off
+  MINUTES               wait this long without input (0: off)
+  screens all|primary   every screen, or the main screen only
+  videos on|off         start even while a video or call keeps the screen on
+  preview               show it now (any key or the mouse ends it)
+  run                   the rain itself, in this terminal"""
+
+
 def main(argv: list[str]) -> int:
-    sub = argv[0] if argv else "run"
+    sub = argv[0] if argv else "status"
+    arg = argv[1] if len(argv) > 1 else ""
     if sub == "start":
         return start()
     if sub == "stop":
@@ -287,7 +451,27 @@ def main(argv: list[str]) -> int:
         return wait()
     if sub == "idle":
         return idle()
-    return rain()
+    if sub == "run":
+        return rain()
+    if sub in ("preview", "test", "now"):
+        return preview()
+    if sub == "status":
+        print(describe())
+        return 0
+    if sub in ("on", "off"):
+        notes = configure(on=sub == "on")
+    elif sub.isdigit():
+        notes = configure(minutes_=int(sub))
+    elif sub == "screens" and arg in ("all", "primary"):
+        notes = configure(where=arg)
+    elif sub in ("videos", "video") and arg in ("on", "off"):
+        notes = configure(videos=arg == "on")
+    else:
+        print(USAGE)
+        return 0 if sub in ("help", "-h", "--help") else 2
+    for n in notes:
+        util.say(n)
+    return 0
 
 
 def restart_idle() -> None:

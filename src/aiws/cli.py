@@ -771,6 +771,10 @@ def main(argv: list[str] | None = None) -> int:
             "AIWS Retro, the 80s/90s workstation desktop: status | on | off | color | crt")
     s.add_argument("--json", action="store_true", help="status as JSON")
     s.add_argument("rest", nargs=argparse.REMAINDER)
+    s = sub("screensaver", lambda a: __import__("aiws.screensaver", fromlist=["main"]).main(a.rest),
+            "the screensaver: status | on | off | MINUTES | screens all|primary | videos on|off | preview",
+            "saver")
+    s.add_argument("rest", nargs=argparse.REMAINDER)
     s = sub("plugins", lambda a: __import__("aiws.plugins", fromlist=["main"]).main(a.rest),
             "Omarchy plugins on every desktop (OmaStats, AI Usage...): list | search | add | on | off | remove",
             "plugin")

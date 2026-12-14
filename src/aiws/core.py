@@ -13,6 +13,9 @@ model to explain and suggest fixes, with you in the loop.
   Health      restarts known-safe services that failed, frees disk space
               (snapper cleanup, zypper cache, journal) before it runs out,
               reports btrfs device errors.
+  GPU         a program that hangs the graphics card twice in 15 minutes is
+              stopped and blocked for 15 minutes (a failed GPU reset needs
+              a power-off to recover).
   Rollback    every boot must reach a working desktop. Two failed boots
               in a row after an update → automatic snapper rollback to the
               last snapshot that booted fine, then reboot.
@@ -51,6 +54,10 @@ DEFAULTS = {
     "crash_notify": True,
     "boot_ok_grace_s": 90,
     "max_failed_boots": 2,
+    "gpu_guard": True,              # stop a program that keeps hanging the GPU (GpuGuard)
+    "gpu_hang_limit": 2,
+    "gpu_hang_window_s": 900,
+    "gpu_quarantine_s": 900,
     "interval_s": 10,
     "health_every_s": 300,
 }
@@ -274,6 +281,124 @@ class CrashWatch:
         return {}
 
 
+class GpuGuard:
+    """A program that hangs the GPU again and again is stopped before the card is lost.
+
+    Every hang makes the driver reset the GPU, and a reset can fail: on December 13, 2026 a
+    game engine under development hung an RX 6950 XT 18 times in 15 minutes (agents kept
+    relaunching it), the last reset failed ("GPU Recovery Failed") and the screens stayed
+    black until a hard power-off. So: the kernel names the process behind each hang
+    (amdgpu "Process NAME pid N", i915/xe "GPU HANG ... in NAME [N]", NVIDIA Xid "pid=N,
+    name=NAME"); the first hang is a warning; a second by the same program within
+    `gpu_hang_window_s` stops it and keeps it from starting for `gpu_quarantine_s`.
+    The desktop itself (compositors, shells) is never stopped, only reported."""
+
+    PATTERNS = (
+        re.compile(r"amdgpu [0-9a-f:.]+:\s+Process (?P<name>.+?) pid (?P<pid>\d+) thread"),
+        re.compile(r"GPU HANG: ecode [^,]+, in (?P<name>\S+) \[(?P<pid>\d+)\]"),
+        re.compile(r"NVRM: Xid \([^)]*\): (?:8|13|31|32|43|45|69|79|109|119), pid=(?P<pid>\d+), name=(?P<name>[^,]+)"),
+    )
+    FAILED = re.compile(r"GPU Recovery Failed|GPU reset end with ret = -|Xid \([^)]*\): 79,")
+    NEVER_STOP = {"kwin_wayland", "kwin_x11", "Xwayland", "Xorg", "plasmashell", "gnome-shell", "Hyprland",
+                  "sway", "quickshell", "qs", "sddm", "sddm-greeter", "gdm", "systemd", "init"}
+
+    def __init__(self):
+        self.cursor = ""
+        self.hangs: dict[str, list[float]] = {}
+        self.blocked: dict[str, float] = {}     # program name → until
+        self.stopped_pids: set[int] = set()
+
+    @staticmethod
+    def _exe_name(pid: int, fallback: str) -> str:
+        try:
+            return os.path.basename(os.readlink(f"/proc/{pid}/exe")).removesuffix(" (deleted)")
+        except OSError:
+            return fallback.strip()
+
+    @staticmethod
+    def _procs(name: str) -> list[int]:
+        """User processes running the program `name` (never root's)."""
+        out = []
+        for d in Path("/proc").iterdir():
+            if not d.name.isdigit():
+                continue
+            try:
+                if d.stat().st_uid == 0:
+                    continue
+                if os.path.basename(os.readlink(d / "exe")).removesuffix(" (deleted)") == name:
+                    out.append(int(d.name))
+            except OSError:
+                continue
+        return out
+
+    def _kernel_lines(self) -> list[str]:
+        if not shutil.which("journalctl"):
+            return []
+        args = ["journalctl", "-k", "-o", "cat", "--no-pager", "--show-cursor"]
+        args += [f"--after-cursor={self.cursor}"] if self.cursor else ["-n", "0"]
+        rc, out = sh(*args, timeout=15)
+        lines = out.splitlines()
+        if lines and lines[-1].startswith("-- cursor: "):
+            self.cursor = lines.pop()[len("-- cursor: "):]
+        return lines if rc == 0 else []
+
+    def _stop(self, name: str, why: str) -> None:
+        pids = [p for p in self._procs(name) if p not in self.stopped_pids]
+        for p in pids:
+            try:
+                os.kill(p, 9)
+                self.stopped_pids.add(p)
+            except OSError:
+                pass
+        if pids:
+            event("gpu", why, "error", exe=name, pids=pids)
+
+    def tick(self, c: dict) -> dict:
+        if not c.get("gpu_guard", True):
+            return {}
+        now = time.time()
+        window, limit = float(c.get("gpu_hang_window_s", 900)), int(c.get("gpu_hang_limit", 2))
+        quarantine = float(c.get("gpu_quarantine_s", 900))
+        failed = False
+        for line in self._kernel_lines():
+            if self.FAILED.search(line):
+                if failed:
+                    continue
+                failed = True
+                event("gpu", "the graphics card did not recover from a reset. If the screens stay black, "
+                             "a full power-off brings it back.", "error")
+                continue
+            for pat in self.PATTERNS:
+                m = pat.search(line)
+                if not m:
+                    continue
+                pid = int(m.group("pid"))
+                name = self._exe_name(pid, m.group("name"))
+                times = [t for t in self.hangs.get(name, []) if now - t < window] + [now]
+                self.hangs[name] = times
+                if name in self.NEVER_STOP:
+                    event("gpu", f"the GPU hung in {name} (part of the desktop; not stopped)", "warn", exe=name)
+                elif len(times) >= limit:
+                    self.blocked[name] = now + quarantine
+                    self._stop(name, f"stopped {name}: it hung the graphics card {len(times)} times in "
+                                     f"{int(window // 60)} min, and every GPU reset risks the card not coming back. "
+                                     f"{name} is blocked for {int(quarantine // 60)} min (or until "
+                                     "`sudo systemctl restart aiws-core`).")
+                else:
+                    event("gpu", f"{name} hung the graphics card (the driver reset it). If it happens again "
+                                 f"within {int(window // 60)} min, AIWS Core stops it.", "warn", exe=name, pid=pid)
+                break
+        for name, until in list(self.blocked.items()):
+            if now >= until:
+                del self.blocked[name]
+                self.hangs.pop(name, None)
+                event("gpu", f"{name} may run again (its GPU block ended)", "info")
+                continue
+            self._stop(name, f"stopped {name} again: blocked for another {int((until - now) // 60) + 1} min "
+                             "after hanging the graphics card")
+        return {"gpu_blocked": sorted(self.blocked)}
+
+
 class Health:
     def __init__(self):
         self.restarted: dict[str, float] = {}
@@ -432,12 +557,13 @@ def boot_ok(c: dict) -> int:
 # ---- daemon ---------------------------------------------------------------------------
 
 def run_daemon() -> int:
-    mem, perf, health, crashes = MemoryGuard(), PerfGovernor(), Health(), CrashWatch()
+    mem, perf, health, crashes, gpu = MemoryGuard(), PerfGovernor(), Health(), CrashWatch(), GpuGuard()
     event("core", "AIWS Core started")
     while True:
         c = cfg()
         st = {"t": int(time.time()), "version": 1}
-        for name, part in (("memory", mem), ("perf", perf), ("health", health), ("crash", crashes)):
+        for name, part in (("memory", mem), ("perf", perf), ("health", health), ("crash", crashes),
+                           ("gpu", gpu)):
             try:
                 st.update(part.tick(c))
             except Exception as e:  # noqa: BLE001 - one bad check must not stop the guard
