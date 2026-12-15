@@ -153,3 +153,21 @@ The owner's standing requirements:
    `/boot/efi/loader/random-seed` is world-readable (mount options); `python313-linkify-it-py`
    is missing (the AI chat needs it); OpenCode 2 is offered (stay on 1.x or upgrade);
    tests leave temp folders in `/tmp`; the old single `aiws-screensaver` KWin rule can go.
+
+## December 14, 2026: release 170 (local) and the Kosmos OS plan
+
+- **Plan:** the OS becomes **Kosmos OS**, its own distribution on openSUSE (not a skin):
+  `docs/KOSMOS-ROADMAP.md` (phases 0-7, working list, effort) and `docs/KOSMOS-REBRAND.md`
+  (name, identity). **Parked** until the owner's Kosmos engine work allows it (plan usage);
+  start with phase 0 (tested snapshots, test gates), then the phase 1 spike (Omarchy plugins
+  inside plasmashell, no overlay).
+- **Release 170, built and installed on this PC only (not published):** screensaver on every
+  screen (KWin placing script) with its own settings card and `aiws screensaver`; the bar's
+  plugin host in session.slice with 4x CPU/IO weight; AIWS Core GpuGuard (stops a program that
+  hangs the GPU twice in 15 min). Commit bbe48ab.
+- **zypper locks** on the aiws packages keep 170 from being downgraded to the public 169 by
+  `aiws update`. Remove them when 170+ is published:
+  `sudo zypper removelock 'aiws*' patterns-aiws pattern:aiws`.
+- Cause of the Dec 13 black screens: the Kosmos engine hung the RX 6950 XT 18 times (agents
+  relaunching it); the last GPU reset failed. Not Plasma.
+- Known failing tests (before 170 too): test_aiws_shell (kitty session file), test_wave.
