@@ -23,8 +23,8 @@ Ground rules that stay:
 ## Phases and working list
 
 Sizes are in **sessions**: one focused agent session like the December 14 one (a few hours,
-several tasks, building and testing). Rough guide from that day's usage: a session costs
-about 3-5 % of a Claude Ultra week.
+several tasks, building and testing). Measured from the logs: that session cost 0.09 billion
+tokens, about 0.5 % of a Claude Ultra week; count 0.5-1 % per session.
 
 ### Phase 0: release channel and test gates (2-3 sessions) - first
 - [ ] **Kosmos snapshots:** point installed PCs at a pinned Tumbleweed snapshot
@@ -99,7 +99,8 @@ about 3-5 % of a Claude Ultra week.
 
 ## Total and pacing
 
-About **30-45 sessions** for phases 0-5 and 7. At 3-5 % of an Ultra week each that is
-roughly 1.5-2 weeks of a whole plan, so next to the engine (which uses most of each week)
-about **5-8 weeks** at 2-4 OS sessions per week. Order: 0 → 1 (spike first) → 2 → 3 → 4 → 5
+About **30-45 sessions** for phases 0-5 and 7: roughly **15-40 % of one Ultra week in total**
+(measured, December 14: the engine and game work used ~21.8 billion tokens, about 120 % of a
+week, in 5 days). Plan usage is not the limit; testing and the owner's feedback are:
+about **2-4 weeks** of calendar time. Order: 0 → 1 (spike first) → 2 → 3 → 4 → 5
 → 7, with 4 movable earlier if a visible change is wanted sooner.
