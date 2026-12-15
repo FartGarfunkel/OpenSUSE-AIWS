@@ -35,6 +35,17 @@ tokens, about 0.5 % of a Claude Ultra week; count 0.5-1 % per session.
       screensaver, Retro and Plasma login, screenshots kept per release.
 - [ ] Fix the two failing tests (kitty session file, Wave) so a red test means something.
 - [ ] Release notes generated from the commits.
+- [ ] **No package locks anywhere.** Today the catalog apps installed from their GitHub releases
+      (the Craft suite, Wave) are locked by `lock_local_apps` in `aiws-privileged`, because their
+      names are on Tumbleweed's weakremover list and `zypper dup` deletes installed packages
+      with such names that no repository carries. Locks also stop them updating normally.
+      Fix: carry them in the Kosmos package repo like ai-usagebar and the Omarchy apps already
+      are (upstream release pinned by version + sha256, verified, re-signed, published), with an
+      automatic job that picks up new upstream releases, verifies them and publishes after the
+      VM tests. Check each app's licence allows redistribution (Wave: Apache-2.0; the ArtCraft
+      apps: to check); an app that may not be redistributed moves to Flatpak instead. Then
+      remove `lock_local_apps`/`unlock_local_apps` and the existing locks with a migration.
+      Rule from here on: everything updates through a repository; no locks, no temporary pins.
 
 ### Phase 1: one native Kosmos shell on Plasma (6-9 sessions)
 - [ ] **Spike first (1 session):** can Omarchy plugins (QML written for Quickshell) run
