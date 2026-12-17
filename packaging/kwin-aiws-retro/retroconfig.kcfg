@@ -45,6 +45,15 @@
         <entry name="Brightness" type="Double"><default>1.0</default></entry>
         <entry name="Contrast" type="Double"><default>0.0</default></entry>
         <entry name="Gamma" type="Double"><default>1.0</default></entry>
+        <!-- the paper (colour e-paper / NXTPAPER; Control Center > AIWS Retro > Paper): the front
+             light's warmth -1 cool .. 1 warm, the paper white (Oklab lightness), the strongest
+             colour the page holds (Oklab chroma), the matte grain 0..1, the ink's levels per
+             channel (0: smooth, 16: E Ink's 4096 colours, ordered dither) -->
+        <entry name="PaperWarmth" type="Double"><default>0.3</default></entry>
+        <entry name="PaperWhite" type="Double"><default>0.88</default></entry>
+        <entry name="PaperChroma" type="Double"><default>0.075</default></entry>
+        <entry name="PaperGrain" type="Double"><default>0.4</default></entry>
+        <entry name="PaperLevels" type="Int"><default>0</default></entry>
         <!-- the picture mask: how far (8 px blocks) a picture fills its rectangle per pass -->
         <entry name="FillReach" type="Int"><default>64</default></entry>
         <!-- development: read the shaders from this folder (reloaded on reconfigure); show

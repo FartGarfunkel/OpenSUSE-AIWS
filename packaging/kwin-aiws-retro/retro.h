@@ -101,6 +101,11 @@ private:
     float m_brightness = 1.0f;    // the picture controls (Control Center): brightness,
     float m_contrast = 0.0f;      //   contrast (soft paper blacks .. deep blacks),
     float m_gamma = 1.0f;         //   gamma
+    float m_paperWarmth = 0.3f;   // the paper: front-light warmth -1 cool .. 1 warm,
+    float m_paperWhite = 0.88f;   //   paper white (Oklab L), the strongest colour (Oklab C),
+    float m_paperChroma = 0.075f; //   matte grain 0..1, ink levels per channel (0 smooth)
+    float m_paperGrain = 0.4f;
+    int m_paperLevels = 0;
     int m_fullFrames = 3;         // paint whole screens into fresh textures first
     std::map<KWin::LogicalOutput *, Offscreen> m_offscreen;
     std::unique_ptr<KWin::GLShader> m_shader;

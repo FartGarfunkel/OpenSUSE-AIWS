@@ -304,6 +304,11 @@ void RetroEffect::readConfig()
     m_brightness = std::clamp<float>(RetroConfig::brightness(), 0.3f, 2.0f);
     m_contrast = std::clamp<float>(RetroConfig::contrast(), 0.0f, 1.0f);
     m_gamma = std::clamp<float>(RetroConfig::gamma(), 0.4f, 2.5f);
+    m_paperWarmth = std::clamp<float>(RetroConfig::paperWarmth(), -1.0f, 1.0f);
+    m_paperWhite = std::clamp<float>(RetroConfig::paperWhite(), 0.5f, 1.0f);
+    m_paperChroma = std::clamp<float>(RetroConfig::paperChroma(), 0.0f, 0.3f);
+    m_paperGrain = std::clamp<float>(RetroConfig::paperGrain(), 0.0f, 1.0f);
+    m_paperLevels = std::clamp(RetroConfig::paperLevels(), 0, 64);
 }
 
 bool RetroEffect::isActive() const
@@ -509,6 +514,11 @@ bool RetroEffect::paintScreen(const RenderTarget &renderTarget, const RenderView
     m_shader->setUniform("brightness", m_brightness);
     m_shader->setUniform("contrast", m_contrast);
     m_shader->setUniform("gammaPower", m_gamma);
+    m_shader->setUniform("paperWarmth", m_paperWarmth);
+    m_shader->setUniform("paperWhite", m_paperWhite);
+    m_shader->setUniform("paperChroma", m_paperChroma);
+    m_shader->setUniform("paperGrain", m_paperGrain);
+    m_shader->setUniform("paperLevels", m_paperLevels);
     m_shader->setUniform("maskTex", 1);
     m_shader->setUniform("winLight", 2);
     m_shader->setUniform("haveWinLight", winLight ? 1 : 0);

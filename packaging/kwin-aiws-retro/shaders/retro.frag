@@ -25,6 +25,11 @@ uniform int debugMask;      // 1: show the picture mask (red: picture, blue: pag
 uniform float brightness;   // the picture controls (Control Center, aiws retro brightness|contrast|gamma):
 uniform float contrast;     //   brightness x, contrast 0 (soft paper blacks) .. 1 (deep blacks), gamma
 uniform float gammaPower;   //   (above 1 darker midtones, below 1 lighter)
+uniform float paperWarmth;  // the paper (Control Center > Paper): front-light warmth -1 cool .. 1 warm
+uniform float paperWhite;   //   the paper white, Oklab lightness
+uniform float paperChroma;  //   the strongest colour the page holds, Oklab chroma
+uniform float paperGrain;   //   the matte grain, 0..1
+uniform int paperLevels;    //   the ink's levels per channel: 0 smooth, 16 E Ink's 4096 colours (dithered)
 uniform sampler2D winLight; // how light each window is on the whole (one texel per rect, winlight.frag)
 uniform int haveWinLight;   // 1: winLight is there
 
@@ -106,6 +111,46 @@ float colourWeight(vec3 lab)
 // hue exactly with paper chroma (about half at the default: soft, never vivid); lightness
 // as on a reflective screen (soft ink blacks, a paper white below full); less deep blue, no
 // yellow cast. mono 1: everything the phosphor; fade 0 and mono 0: the colours as they are
+// The page (Oklab), after colour e-paper (E Ink Kaleido 3: a colour filter over black-and-white
+// ink, "tender" colour, a darker page than mono e-ink, a blue-reducing front light) and TCL
+// NXTPAPER's Colour Paper mode ("warm tones", a matte etched surface): a warm light-grey paper
+// white, never a lit white; a soft warm ink black. Everything here is a Control Center
+// control (Paper): warmth, paper white, colour strength, grain, ink levels. docs/RETRO.md.
+const float PAPER_INK = 0.285;     // the ink's lightness at Contrast 0 (~ #33302C)
+
+// the front light's colour as an Oklab tint of the page: warm toward a soft amber (an
+// e-reader's warm light, NXTPAPER's Colour Paper), cool toward a faint blue-white
+vec2 paperTint()
+{
+    return paperWarmth >= 0.0 ? vec2(0.0045, 0.019) * paperWarmth : vec2(0.0015, 0.013) * paperWarmth;
+}
+
+// E Ink's ink: a few levels per channel, ordered dither (fixed to the screen's pixels)
+float bayer4(ivec2 p)
+{
+    const float m[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0,
+                                  3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
+    return (m[(p.x & 3) + 4 * (p.y & 3)] + 0.5) / 16.0;
+}
+
+vec3 inkLevels(vec3 c)
+{
+    float n = float(paperLevels - 1);
+    vec3 g = pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2));
+    g = floor(g * n + bayer4(ivec2(gl_FragCoord.xy))) / n;
+    return pow(clamp(g, 0.0, 1.0), vec3(2.2));
+}
+
+// the matte surface: fixed to the screen's pixels (never moving, never shimmering), a fine
+// tooth with a coarser fibre under it, -0.5..0.5
+float paperGrain()
+{
+    vec2 p = floor(gl_FragCoord.xy);
+    float fine = fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
+    float fibre = fract(sin(dot(floor(p / 3.0), vec2(39.3468, 11.135))) * 24634.6345);
+    return (fine - 0.5) * 0.6 + (fibre - 0.5) * 0.4;
+}
+
 vec3 paperModel(vec3 c, float w, float neutralPull, vec3 tl, float lt)
 {
     float l = clamp(luma(c), 0.0, 1.0);
@@ -114,21 +159,32 @@ vec3 paperModel(vec3 c, float w, float neutralPull, vec3 tl, float lt)
     float np = max(neutralPull, 1.0 - smoothstep(0.03, 0.08, l));
     np = min(np, clamp(mono / 0.3, 0.0, 1.0));
     vec3 grey = mix(lab, ph, np);
-    // the paper look on everything alike, as on a real matte reflective screen: colours at
-    // about half their chroma, the phosphor itself soft (sage, never neon), soft ink blacks,
-    // a paper white below full
     float paper = min(1.0, 2.0 * fade);
-    vec3 col = vec3(lab.x, lab.yz * (1.0 - 0.5 * paper));
-    col = mix(col, ph, mono * mono * mono);
+    // tender colour: chroma soft-clipped, not halved - a faint colour keeps nearly all of itself,
+    // a vivid one tops out at PAPER_CMAX (Kaleido's watercolour); the hue never moves
+    float C = length(lab.yz);
+    float cmax = max(paperChroma, 1e-4);
+    float Cp = cmax * tanh(C / cmax);
+    vec2 ab = C > 1e-5 ? lab.yz * (mix(C, Cp, paper) / C) : lab.yz;
+    vec3 col = mix(vec3(lab.x, ab), ph, mono * mono * mono);
     vec3 o = mix(grey, col, w);
     o.yz *= mix(1.0 - 0.45 * paper, 1.0, w);
-    // soft ink blacks and a paper white below full; Contrast deepens both toward the screen's own
-    float ink = 0.22 * (1.0 - contrast);
-    float white = 0.95 + 0.05 * contrast;
-    o.x = mix(o.x, ink + (white - ink) * o.x, paper);
+    // lightness as on the page: soft ink to a warm paper white (Contrast deepens both toward the
+    // screen's own); a colour sits darker than the page in proportion to its colour (the filter
+    // over the ink takes light: blues most)
+    float ink = PAPER_INK * (1.0 - contrast);
+    float white = paperWhite + (1.0 - paperWhite) * 0.5 * contrast;
+    float t = clamp(o.x, 0.0, 1.0);
+    o.x = mix(o.x, ink + (white - ink) * t, paper);
+    float cn = length(o.yz);
+    o.x -= paper * (0.85 * cn + (o.z < 0.0 ? 0.6 * -o.z : 0.0));
     if (o.z < 0.0) {
-        o.z *= 1.0 - 0.15 * paper;
+        o.z *= 1.0 - 0.25 * paper;          // less deep blue (a blue-reducing front light)
     }
+    // the page's own warm tone shows through everything but the phosphor's colours
+    o.yz += paper * (1.0 - mono) * paperTint() * (0.35 + 0.65 * t);
+    // the matte grain, stronger on the light page than in the ink
+    o.x += paper * 0.03 * paperGrain * paperGrain() * (0.35 + 0.65 * t);
     return max(fromOklab(o), vec3(0.0));
 }
 
@@ -236,6 +292,9 @@ void main()
     c *= 1.0 - scanlines * sl;
     vec2 d = (texcoord0 - 0.5) * vec2(1.0, texSize.y / max(texSize.x, 1.0));
     c *= 1.0 - vignette * smoothstep(0.28, 0.85, length(d));
+    if (paperLevels > 1 && fade > 0.25) {
+        c = inkLevels(c);       // E Ink's few levels, last: on exactly what reaches the screen
+    }
     tex.rgb = c * white;
     fragColor = nitsToDestinationEncoding(tex);
 }
