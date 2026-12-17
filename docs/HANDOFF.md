@@ -171,3 +171,31 @@ The owner's standing requirements:
 - Cause of the Dec 13 black screens: the Kosmos engine hung the RX 6950 XT 18 times (agents
   relaunching it); the last GPU reset failed. Not Plasma.
 - Known failing tests (before 170 too): test_aiws_shell (kitty session file), test_wave.
+
+## December 17, 2026: release 180, every model in the Models list
+
+- **Live model lists** (`models.library()`, `models.hf_catalog()`, cached a day in `~/.cache/aiws/`):
+  every ollama.com/library tag (sizes from the size chips, or the real `:latest` size from its tags
+  page; cloud-only models skipped) plus Hugging Face GGUFs (most downloaded / trending / liked, and
+  the quantizers unsloth, bartowski, ISTA-DASLab, peasantsmith (Maya), ggml-org, lmstudio-community)
+  with the real size of each quant, up to 6 quants per repo. About 2,400 rows, filed under the
+  catalog's own headings by type (`_live_section`); "Show uncensored" hides the live uncensored ones.
+  Off switches: `models.live_library`, `models.live_hf`.
+- **Hugging Face notes:** HF rate-limits bursts (429): refresh reuses unchanged repos, 6 requests at a
+  time, retries in 10 min after a partial refresh. Quants that share a last shard (DeepSeek-V4.1 ISTA:
+  the ~111 GB Engram shard `-00006-of-00006`) get it added; incomplete uploads are not offered.
+- **Direct downloads** (`models.is_direct`): split / foldered HF GGUFs and the 6 Strata packs
+  (`STRATA_PACKS`, Strata's pinned revisions, SHA256SUMS checked) go into `models.gguf_dir` without
+  Ollama, resumable, free space checked; Strata packs are then `strata models import`ed if Strata is
+  installed. Control Center → Models has a **Model folder** picker (warns on NTFS/exFAT).
+- **Models table:** every column drag-to-resize, widths remembered (QSettings `models/columns`),
+  right-click header to fit / reset. Was ResizeToContents (slow with 2,400 rows).
+- Releases 176-179 were local builds of this work; 180 is the published one.
+- **Next:** reformat the SN770 (nvme1n1, NTFS: too slow for streaming through ntfs-3g) as ext4/XFS
+  once its move to the 4 TB (`~/sn770-move.sh`, log `~/sn770-move.log`) is done and checked; then a
+  "Run" for downloaded big MoE GGUFs (Tumbleweed `llamacpp`, experts streamed from the NVMe; later
+  tandem.cpp / Project Maya), measured on the RX 6950 XT. Research: Inkling 2 Mini (Strata SQ-15) is
+  the best model that fits the GPU; DeepSeek-V4.1-Flash-1017 / GLM-5.3-Flash are the best big ones.
+- **Found:** the Kosmos editor ignores SIGTERM (an agent's leftover `--editor` ran 20 h at 130 % CPU);
+  AIWS Core's crash notifications (`notify-send -A`) wait forever when dismissed (4 were stuck);
+  plasmashell averages ~44 % of a core.
