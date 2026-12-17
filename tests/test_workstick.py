@@ -1,4 +1,5 @@
 """aiws work: restoring the AIWS work from an install stick (iso/write-stick.sh --work). No root."""
+import aiws_test_env  # noqa: E402,F401  - temp XDG folders; must come before any aiws import
 import io
 import json
 import os

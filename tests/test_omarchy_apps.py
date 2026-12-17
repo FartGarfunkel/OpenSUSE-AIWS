@@ -10,6 +10,7 @@
   to every name the apps read
 - omarchy-notification-send: options and actions parse like Omarchy's script
 """
+import aiws_test_env  # noqa: E402,F401  - temp XDG folders; must come before any aiws import
 import importlib.machinery
 import importlib.util
 import json
@@ -27,7 +28,7 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "packaging" / "omarchy-apps"))
 _T = tempfile.mkdtemp()
 for _v in ("XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"):
-    os.environ[_v] = os.path.join(_T, _v.lower())
+    os.environ[_v] = os.path.join(aiws_test_env.ROOT, _v.lower())
 
 import specgen  # noqa: E402
 from aiws import omarchy_apps, theme  # noqa: E402

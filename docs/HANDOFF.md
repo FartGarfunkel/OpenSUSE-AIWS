@@ -196,6 +196,16 @@ The owner's standing requirements:
   "Run" for downloaded big MoE GGUFs (Tumbleweed `llamacpp`, experts streamed from the NVMe; later
   tandem.cpp / Project Maya), measured on the RX 6950 XT. Research: Inkling 2 Mini (Strata SQ-15) is
   the best model that fits the GPU; DeepSeek-V4.1-Flash-1017 / GLM-5.3-Flash are the best big ones.
+- **Fixed: a full test run broke the real Retro desktop** (why the picture sliders "stopped working
+  again"). aiws.paths reads the XDG folders at the first aiws import, and 15 of 22 test modules
+  imported aiws without redirecting them, so in `unittest discover` test_retro deleted and rewrote
+  `~/.local/state/aiws/retro/{active,profiles.json}` (marker "plasma": `_effect_live` stopped writing
+  the effect keys) and the fontconfig / GTK files. Now `tests/aiws_test_env.py` (one temp XDG root,
+  imported first by every module) keeps the suite off the real files (checked by fingerprinting
+  them around a full run); the 4 test_retro "known failures" were this bug and pass now (5 left:
+  kitty, wave). Repaired here: marker back to "retro", the test's fake `retro_user` override
+  dropped (the live config had no overrides). The saved plain-Plasma profile is the test's (AIWS
+  defaults: AIWSGlass, Noto Sans, Breeze): /home has no snapshots, the original is gone.
 - **Found:** the Kosmos editor ignores SIGTERM (an agent's leftover `--editor` ran 20 h at 130 % CPU);
   AIWS Core's crash notifications (`notify-send -A`) wait forever when dismissed (4 were stuck);
   plasmashell averages ~44 % of a core.

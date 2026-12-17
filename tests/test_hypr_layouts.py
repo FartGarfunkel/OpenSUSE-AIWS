@@ -10,6 +10,7 @@ Static checks (no Hyprland here): the pieces that have to agree with each other 
 - aiws-hypr has the layout/minimized commands the bar and the menu call
 - the one-time Waybar migration adds the counter to an old copy, once
 """
+import aiws_test_env  # noqa: E402,F401  - temp XDG folders; must come before any aiws import
 import json
 import os
 import pathlib
@@ -23,7 +24,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 _T = tempfile.mkdtemp()
 for _v in ("XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"):
-    os.environ[_v] = os.path.join(_T, _v.lower())
+    os.environ[_v] = os.path.join(aiws_test_env.ROOT, _v.lower())
 
 from aiws import theme  # noqa: E402
 

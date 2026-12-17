@@ -5,6 +5,7 @@ No network, no root.
 
 Run: python3 -m pytest tests/  (or python3 tests/test_gaming.py)
 """
+import aiws_test_env  # noqa: E402,F401  - temp XDG folders; must come before any aiws import
 import os
 import re
 import subprocess

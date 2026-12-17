@@ -3,6 +3,7 @@
 Run: python3 -m pytest tests/test_hands.py   (needs: mcp, Pillow, websockets for every test;
 tests that need a missing module are skipped)
 """
+import aiws_test_env  # noqa: E402,F401  - temp XDG folders; must come before any aiws import
 import asyncio
 import json
 import os

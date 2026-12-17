@@ -3,6 +3,7 @@ floods and stays short. Synthetic journal lines only.
 
 Run: python3 -m pytest tests/  (or python3 tests/test_doctor.py)
 """
+import aiws_test_env  # noqa: E402,F401  - temp XDG folders; must come before any aiws import
 import json
 import os
 import sys

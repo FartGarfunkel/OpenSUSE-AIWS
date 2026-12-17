@@ -1,5 +1,6 @@
 """aiws plugins: Omarchy plugins on every desktop (src/aiws/plugins.py, the hosted shell's patch
 packaging/omarchy-hosted.py, the Plasma bar item and system/libexec/aiws-plugin-slot). No root."""
+import aiws_test_env  # noqa: E402,F401  - temp XDG folders; must come before any aiws import
 import importlib.util
 import json
 import os

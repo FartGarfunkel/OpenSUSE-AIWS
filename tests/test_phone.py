@@ -1,4 +1,5 @@
 """aiws phone: KDE Connect firewall wiring and the Messages (RCS) app window. No network, no root."""
+import aiws_test_env  # noqa: E402,F401  - temp XDG folders; must come before any aiws import
 import os
 import re
 import sys

@@ -1,4 +1,5 @@
 """The start-menu emblem as terminal art: shipped data matches, lines line up."""
+import aiws_test_env  # noqa: E402,F401  - temp XDG folders; must come before any aiws import
 import json
 import os
 import re

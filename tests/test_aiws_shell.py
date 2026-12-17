@@ -7,6 +7,7 @@ per-user path points into a temp dir (the real ~/.config etc. are never touched)
 Run: python3 -m pytest tests/test_aiws_shell.py
      (Textual tests run when python3-textual is importable, else they skip)
 """
+import aiws_test_env  # noqa: E402,F401  - temp XDG folders; must come before any aiws import
 import asyncio
 import io
 import json

@@ -3,6 +3,7 @@
 Lines are the real kernel messages from December 13, 2026 (RX 6950 XT, 18 hangs, failed reset).
 Run: python3 -m pytest tests/  (or python3 tests/test_core_gpu.py)
 """
+import aiws_test_env  # noqa: E402,F401  - temp XDG folders; must come before any aiws import
 import json
 import sys
 import tempfile

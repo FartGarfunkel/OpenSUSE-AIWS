@@ -1,4 +1,5 @@
 """Glass colour scheme: only the title bar colours turn translucent."""
+import aiws_test_env  # noqa: E402,F401  - temp XDG folders; must come before any aiws import
 import sys
 import unittest
 from pathlib import Path

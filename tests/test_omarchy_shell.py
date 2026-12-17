@@ -7,6 +7,7 @@
 - aiws-hypr: the bar falls back to Waybar; Super + Space opens Omarchy's menu only while
   its shell runs; swaybg stays off under it
 """
+import aiws_test_env  # noqa: E402,F401  - temp XDG folders; must come before any aiws import
 import json
 import os
 import pathlib

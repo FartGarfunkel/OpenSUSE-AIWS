@@ -1,4 +1,5 @@
 """Passwordless KDE wallet: the key matches kwallet's empty-password derivation."""
+import aiws_test_env  # noqa: E402,F401  - temp XDG folders; must come before any aiws import
 import hashlib
 import sys
 import unittest

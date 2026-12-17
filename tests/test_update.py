@@ -4,6 +4,7 @@ No root, nothing started: subprocess is mocked.
 
 Run: python3 -m pytest tests/  (or python3 tests/test_update.py)
 """
+import aiws_test_env  # noqa: E402,F401  - temp XDG folders; must come before any aiws import
 import importlib.machinery
 import importlib.util
 import json

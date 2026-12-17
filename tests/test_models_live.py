@@ -1,4 +1,5 @@
 """Live model lists (ollama.com library, Hugging Face GGUF): parsing only, no network."""
+import aiws_test_env  # noqa: E402,F401  - temp XDG folders; must come before any aiws import
 import unittest
 
 from aiws import models
