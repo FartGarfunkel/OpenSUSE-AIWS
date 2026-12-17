@@ -33,7 +33,7 @@ from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QApplication,
                                QColorDialog, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFrame,
                                QGraphicsDropShadowEffect,
                                QGridLayout, QHBoxLayout, QHeaderView, QKeySequenceEdit, QLabel,
-                               QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
+                               QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox,
                                QPlainTextEdit, QProgressBar, QPushButton, QRadioButton, QScrollArea, QSizePolicy,
                                QSlider, QSpinBox, QStackedWidget, QStyleFactory, QTableWidget,
                                QTableWidgetItem, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
@@ -1484,11 +1484,27 @@ class ModelsPage(Page):
         tr.setIndentation(0)
         tr.setMinimumHeight(260)
         hh = tr.header()
-        hh.setStretchLastSection(False)
         hh.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-        hh.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        for i in range(1, len(self.COLS)):
-            hh.setSectionResizeMode(i, QHeaderView.ResizeMode.ResizeToContents)
+        # Every column is drag-to-resize (double-click an edge to fit); widths are remembered.
+        # (ResizeToContents also re-measured all ~2,400 rows on every change: slow.)
+        hh.setStretchLastSection(True)
+        hh.setMinimumSectionSize(36)
+        for i in range(len(self.COLS)):
+            hh.setSectionResizeMode(i, QHeaderView.ResizeMode.Interactive)
+        tr.setTextElideMode(Qt.TextElideMode.ElideRight)
+        self._cols_qs = QSettings(QSettings.Format.IniFormat, QSettings.Scope.UserScope, "aiws", "control-center")
+        saved = self._cols_qs.value("models/columns")
+        if not (isinstance(saved, QByteArray) and hh.restoreState(saved)):
+            for i, w in enumerate(self.MODEL_COL_WIDTHS):
+                tr.setColumnWidth(i, w)
+        self._cols_save = QTimer(self)
+        self._cols_save.setSingleShot(True)
+        self._cols_save.setInterval(400)
+        self._cols_save.timeout.connect(self._save_columns)
+        hh.sectionResized.connect(lambda *_: self._cols_save.start())
+        hh.setToolTip("Drag a column edge to resize it · double-click an edge to fit · right-click for more")
+        hh.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        hh.customContextMenuRequested.connect(self._columns_menu)
         tr.itemSelectionChanged.connect(self._sel_changed)
         tr.itemDoubleClicked.connect(lambda _i, _c: self.chat())
         self.tree = tr
@@ -1583,9 +1599,44 @@ class ModelsPage(Page):
         rg.addWidget(self.keep, 0, 1)
         rg.addWidget(label("Ollama address", "kvKey"), 1, 0)
         rg.addWidget(self.host, 1, 1)
+        # where big downloads go: Hugging Face GGUFs and Strata packs (Ollama keeps its own store)
+        self.b_folder = button("", self._pick_model_folder, icon=ic(("folder-symbolic", "folder"), "📁"),
+                               tip="Big Hugging Face models and Strata packs download here. Pick a fast NVMe drive.")
+        rg.addWidget(label("Model folder", "kvKey"), 2, 0)
+        rg.addWidget(self.b_folder, 2, 1)
+        self.folder_info = label("", "small", wrap=True)
+        rg.addWidget(self.folder_info, 3, 0, 1, 2)
+        self._show_model_folder()
         sh.addLayout(rg)
         self.lay.addWidget(strip)
         self._sel_changed()
+
+    def _show_model_folder(self) -> None:
+        d = models.gguf_dir()
+        probe = next((p for p in [d, *d.parents] if p.exists()), Path.home())
+        free = shutil.disk_usage(probe).free / 1e9
+        fs = subprocess.run(["findmnt", "-no", "FSTYPE", "--target", str(probe)], capture_output=True,
+                            text=True).stdout.strip()
+        self.b_folder.setText(str(d).replace(str(Path.home()), "~", 1))
+        warn = ""
+        if fs in ("fuseblk", "ntfs", "ntfs3", "exfat", "vfat"):
+            warn = (f" · ⚠ {fs.replace('fuseblk', 'NTFS')} drive: fine for storing, but too slow to run big models "
+                    "from. Format it as ext4 or XFS for that.")
+        self.folder_info.setText(f"{free:,.0f} GB free{warn}")
+
+    def _pick_model_folder(self) -> None:
+        cur = str(models.gguf_dir())
+        d = QFileDialog.getExistingDirectory(self, "Download big models to… (a fast NVMe drive is best)",
+                                             cur if os.path.isdir(cur) else str(Path.home()))
+        if not d:
+            return
+        if not os.access(d, os.W_OK):
+            self.win.error("Can't use that folder", f"{d} is not writable for your user.")
+            return
+        if save_setting("models.gguf_dir", d, self.win):
+            self._show_model_folder()
+            self.win.toast(f"New big-model downloads go to {d}. Existing ones stay where they are.")
+            self.refresh()
 
     # -- data
     def refresh(self) -> None:
@@ -1678,6 +1729,7 @@ class ModelsPage(Page):
                 if mo.note:
                     tip.append(mo.note)
                 it.setToolTip(0, "\n".join(tip))
+                it.setToolTip(1, mo.id)              # full tag even when the column is narrow
                 head.addChild(it)
                 if mo.id == sel_id:
                     reselect = it
@@ -1713,6 +1765,28 @@ class ModelsPage(Page):
             save_setting("models.ollama_host", v, self.win)
             self.refresh()
 
+    # -- columns: drag to resize, remembered between runs
+    MODEL_COL_WIDTHS = (340, 380, 80, 90, 120)       # Model, Tag, Size, Type, Fits (Status stretches)
+
+    def _default_column_widths(self) -> None:
+        for i, w in enumerate(self.MODEL_COL_WIDTHS):
+            self.tree.setColumnWidth(i, w)
+
+    def _save_columns(self) -> None:
+        self._cols_qs.setValue("models/columns", self.tree.header().saveState())
+        self._cols_qs.sync()
+
+    def _columns_menu(self, pos) -> None:
+        hh = self.tree.header()
+        col = hh.logicalIndexAt(pos)
+        menu = QMenu(self)
+        if col >= 0:
+            menu.addAction(f"Fit “{self.COLS[col]}” to its contents", lambda: self.tree.resizeColumnToContents(col))
+        menu.addAction("Fit all columns to their contents",
+                       lambda: [self.tree.resizeColumnToContents(i) for i in range(len(self.COLS) - 1)])
+        menu.addAction("Reset column widths", self._default_column_widths)
+        menu.exec(hh.mapToGlobal(pos))
+
     def selected(self) -> models.Model | None:
         it = self.tree.currentItem()
         if not it or not it.isSelected():
@@ -1726,9 +1800,9 @@ class ModelsPage(Page):
         o_inst = bool(self.state.get("installed"))
         busy = self.pulling is not None
         gguf = bool(m and m.backend == "gguf")
-        self.b_pull.setEnabled(bool(m) and not busy and (not m.installed or m.backend == "strata" or gguf))
-        self.b_pull.setText("Import into Ollama" if gguf else ("Launch in Strata" if m and m.backend == "strata"
-                                                              else "Download"))
+        launch_only = bool(m and m.backend == "strata" and m.id not in models.STRATA_PACKS)
+        self.b_pull.setEnabled(bool(m) and not busy and (not m.installed or launch_only or gguf))
+        self.b_pull.setText("Import into Ollama" if gguf else ("Launch in Strata" if launch_only else "Download"))
         self.b_chat.setEnabled(bool(m) and m.installed and m.backend == "ollama" and o_inst)
         self.b_unload.setEnabled(bool(m) and m.running and up)
         self.b_delete.setEnabled(bool(m) and m.installed and (up or gguf) and m.id != self.pulling)
@@ -1753,19 +1827,23 @@ class ModelsPage(Page):
         if m.backend == "gguf":
             self.win.terminal(aiws_cmd("models", "import", m.extra.get("path", "")), title=f"Import {m.name}")
             return
-        if m.backend == "strata":
+        if m.backend == "strata" and m.id not in models.STRATA_PACKS:
             self.win.terminal(aiws_cmd("models", "pull", m.id), title="Strata")
             return
+        direct = models.is_direct(m.id)
         if m.fit == "too-big" and not self.win.ask(
-                "This model is too big for this PC",
+                "This model is bigger than this PC's memory",
                 f"{m.name} needs about {m.need_gib:.0f} GiB but this PC has a model budget of "
-                f"{self.state['m'].model_budget_gib:.0f} GiB. It will be very slow or fail to load.",
+                f"{self.state['m'].model_budget_gib:.0f} GiB. "
+                + (f"It downloads to {models.gguf_dir()} ({m.size_gb:.0f} GB) and needs an SSD-streaming "
+                   "engine to run: slow, and best from a fast NVMe drive." if direct
+                   else "It will be very slow or fail to load."),
                 ok="Download anyway"):
             return
         mid = m.id
 
         def check():
-            return models.ollama_installed() and models.ollama_up()
+            return direct or (models.ollama_installed() and models.ollama_up())
 
         def checked(ready: bool):
             if not ready:
@@ -1795,9 +1873,10 @@ class ModelsPage(Page):
                     raise _Cancelled()
                 emit(ev)
             models.pull(mid, progress=cb, gui=True)
-            if cfg.get("desktop.hotkeys", True):
-                desktop.write_model_launcher(mid)
-            models.sync_agents()
+            if not models.is_direct(mid):            # Strata packs / split GGUFs aren't Ollama models
+                if cfg.get("desktop.hotkeys", True):
+                    desktop.write_model_launcher(mid)
+                models.sync_agents()
             return mid
 
         def done(_r):
