@@ -563,8 +563,8 @@ class Customise(unittest.TestCase):
         self.assertIn("matches(m_viewerClasses, cls) ? KindViewer : KindApp", (base / "retro.cpp").read_text())
         self.assertIn('name="ViewerClasses"', (base / "retroconfig.kcfg").read_text())
         spec = (ROOT / "packaging" / "kwin6-effect-aiws-retro.spec").read_text()
-        self.assertIn("Version:        1.3.1", spec)          # installed PCs rebuild the effect
-        self.assertIn("VERSION 1.3.1", (base / "CMakeLists.txt").read_text())
+        self.assertIn("Version:        1.4.0", spec)          # installed PCs rebuild the effect
+        self.assertIn("VERSION 1.4.0", (base / "CMakeLists.txt").read_text())
         # Omarchy's plugin strip over the Plasma bar is the bar (aiws plugins)
         cpp = (base / "retro.cpp").read_text()
         self.assertIn("matches(m_barClasses, cls) && overDock(g)", cpp)
@@ -669,8 +669,17 @@ class Customise(unittest.TestCase):
         # a fullscreen browser is like any page: its video follows the same ramp, phosphor whites
         self.assertNotIn("w->isFullScreen() && matches(m_webClasses, cls)", cpp)
 
-        self.assertIn("1.0 - 0.5 * paper", frag)                           # paper chroma
-        self.assertIn("ink + (white - ink) * o.x", frag)                    # ink to paper lightness
+        # the paper (Control Center > Paper): chroma soft-clipped at the paper's colour, not halved;
+        # ink to a paper white the user sets; colours darker than the page; the front light's tint
+        self.assertIn("float Cp = cmax * tanh(C / cmax);", frag)
+        self.assertNotIn("1.0 - 0.5 * paper", frag)
+        self.assertIn("ink + (white - ink) * t", frag)
+        self.assertIn("float white = paperWhite + (1.0 - paperWhite) * 0.5 * contrast;", frag)
+        self.assertIn("o.x -= paper * (0.85 * cn", frag)
+        self.assertIn("paperTint()", frag)
+        for u in ("paperWarmth", "paperWhite", "paperChroma", "paperGrain", "paperLevels"):
+            self.assertIn(f'setUniform("{u}"', cpp)                       # every control reaches it
+            self.assertIn(f"uniform {'int' if u == 'paperLevels' else 'float'} {u};", frag)
         # an interface pixel by pixel (colours paper, greys phosphor), a picture as a whole
         self.assertIn("c = paperModel(mix(phosphor(lu, tl, lt), c, w), w, 1.0, tl, lt);", frag)
         self.assertIn("c = paperModel(c, w, mono, tl, lt);", frag)             # picture windows
@@ -681,10 +690,11 @@ class Customise(unittest.TestCase):
         self.assertIn("c = paperModel(phosphor(li, tl, lt), 0.0, 1.0, tl, lt);", frag)   # the taskbar paper-soft too
         # the picture controls
         self.assertIn("c = pow(max(c, vec3(0.0)), vec3(gammaPower)) * brightness;", frag)
-        self.assertIn("float ink = 0.22 * (1.0 - contrast);", frag)
+        self.assertIn("float ink = PAPER_INK * (1.0 - contrast);", frag)
         self.assertEqual(retro.PICTURE["contrast"], (0, 100, 0))
         keys = retro.look()
-        for k_ in ("Brightness", "Contrast", "Gamma"):
+        for k_ in ("Brightness", "Contrast", "Gamma", "PaperWarmth", "PaperWhite", "PaperChroma", "PaperGrain",
+                   "PaperLevels"):
             self.assertTrue(any(k.endswith(k_) and "Effect-aiws_retro" in k for k in keys), k_)
         # a development build running: reconfigure it, never load aiws_retro next to it
         self.assertIn('e.startswith("aiws_retro_dev")', (ROOT / "src" / "aiws" / "retro.py").read_text())

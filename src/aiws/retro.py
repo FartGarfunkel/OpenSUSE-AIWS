@@ -64,6 +64,64 @@ def tint() -> str:
 # screen's own deep blacks; gamma above 100 darkens the midtones, below lightens them
 PICTURE = {"brightness": (30, 200, 100), "contrast": (0, 100, 0), "gamma": (40, 250, 100)}
 
+# the paper (Control Center > AIWS Retro > Paper, aiws retro paper ...): the colour e-paper /
+# NXTPAPER look of the Muted and Blend colours, (lowest, highest, default) in the Control
+# Center's units. warmth: an e-reader's front light, -100 cool .. 100 warm; white: the paper
+# white (Oklab lightness %); colour: the strongest colour the page holds, 0 nearly grey ..
+# 100 NXTPAPER-rich; grain: the matte surface; ink: 1 = E Ink's 16 levels a channel (4096
+# colours, ordered dither), 0 = smooth
+PAPER = {"warmth": (-100, 100, 30), "white": (60, 100, 88), "colour": (0, 100, 40),
+         "grain": (0, 100, 40), "ink": (0, 1, 0)}
+# after the real screens (docs/RETRO.md); "contrast" is the Picture card's (soft ink blacks)
+PAPER_PRESETS: dict[str, tuple[str, dict[str, int]]] = {
+    "kaleido": ("Colour e-reader (E Ink Kaleido 3)",
+                {"warmth": 25, "white": 80, "colour": 25, "grain": 55, "ink": 1, "contrast": 0}),
+    "gallery": ("Richer colour e-paper (E Ink Gallery 3)",
+                {"warmth": 15, "white": 84, "colour": 50, "grain": 45, "ink": 0, "contrast": 0}),
+    "nxtpaper": ("TCL NXTPAPER Colour Paper",
+                 {"warmth": 50, "white": 90, "colour": 70, "grain": 30, "ink": 0, "contrast": 15}),
+    "newsprint": ("Newsprint", {"warmth": 60, "white": 82, "colour": 20, "grain": 75, "ink": 0, "contrast": 0}),
+}
+
+
+def paper(name: str) -> int:
+    lo, hi, default = PAPER[name]
+    try:
+        return max(lo, min(hi, int(settings.get(f"retro.paper_{name}", default))))
+    except (TypeError, ValueError):
+        return default
+
+
+def set_paper(name: str, value: int) -> list[str]:
+    if name not in PAPER:
+        raise ValueError("aiws retro paper warmth|white|colour|grain|ink N")
+    lo, hi, _ = PAPER[name]
+    settings.set(f"retro.paper_{name}", max(lo, min(hi, int(value))))
+    return _effect_live() + [f"paper {name} {paper(name)}"]
+
+
+def paper_preset() -> str:
+    """The preset the paper settings match, else "custom"."""
+    for pid, (_title, vals) in PAPER_PRESETS.items():
+        if all((picture(k) if k in PICTURE else paper(k)) == v for k, v in vals.items()):
+            return pid
+    return "custom"
+
+
+def set_paper_preset(pid: str) -> list[str]:
+    if pid not in PAPER_PRESETS:
+        raise ValueError(f"aiws retro paper preset {'|'.join(PAPER_PRESETS)}")
+    for k, v in PAPER_PRESETS[pid][1].items():
+        settings.set(f"retro.{k}" if k in PICTURE else f"retro.paper_{k}", v)
+    return _effect_live() + [f"paper: {PAPER_PRESETS[pid][0]}"]
+
+
+def paper_amounts() -> dict[str, str]:
+    """The effect's own numbers (kwinrc Effect-aiws_retro) for the paper settings."""
+    return {"PaperWarmth": f"{paper('warmth') / 100:g}", "PaperWhite": f"{paper('white') / 100:g}",
+            "PaperChroma": f"{0.015 + 0.145 * paper('colour') / 100:.4g}",
+            "PaperGrain": f"{paper('grain') / 100:g}", "PaperLevels": "16" if paper("ink") else "0"}
+
 
 def picture(name: str) -> int:
     lo, hi, default = PICTURE[name]
@@ -522,6 +580,8 @@ def look(p: dict | None = None) -> dict[str, str | None]:
         _kid("kwinrc", ("Effect-aiws_retro",), "Brightness"): f"{picture('brightness') / 100:g}",
         _kid("kwinrc", ("Effect-aiws_retro",), "Contrast"): f"{picture('contrast') / 100:g}",
         _kid("kwinrc", ("Effect-aiws_retro",), "Gamma"): f"{picture('gamma') / 100:g}",
+        # the paper (colour e-paper / NXTPAPER): warmth, paper white, colour, grain, ink levels
+        **{_kid("kwinrc", ("Effect-aiws_retro",), k): v for k, v in paper_amounts().items()},
         # the bar always in pure phosphor (every tray icon matches), its colour stripe kept
         # (Taskbar > Colours: paper - the bar in the same tube as everything else). On a bar at
         # the top Plasma draws no edge along the screen's, so no stripe either
@@ -1504,6 +1564,7 @@ def switch(on: bool, *, ask: bool = True) -> int:
 def status() -> dict:
     return {"installed": installed(), "running": running(), "active": active(), "color": tint(), "crt": crt(),
             **{name: picture(name) for name in PICTURE},
+            **{f"paper_{name}": paper(name) for name in PAPER}, "paper_preset": paper_preset(),
             "colors": colors(), "color_strength": color_strength(), "glass": glass(),
             "launcher_icons": launcher_icons(), "pager": pager(), "bar_stripe": bar_stripe(),
             **{f"bar_{name}": bar(name) for name in BAR},
@@ -1618,6 +1679,22 @@ def main(argv: list[str]) -> int:
             notes = set_color_strength(int(words[1]))
         except (IndexError, ValueError):
             util.die("aiws retro color-strength 0..100")
+        for n in notes:
+            util.say(n)
+        return 0
+    if sub == "paper":
+        # aiws retro paper                      show the paper settings
+        # aiws retro paper preset kaleido|...   a preset after a real screen
+        # aiws retro paper warmth|white|colour|grain|ink N
+        try:
+            if len(words) == 1:
+                print(f"preset {paper_preset()}  " + "  ".join(f"{n} {paper(n)}" for n in PAPER))
+                print("presets: " + "  ".join(f"{k} ({t})" for k, (t, _v) in PAPER_PRESETS.items()))
+                return 0
+            notes = (set_paper_preset(words[2]) if words[1] == "preset" else set_paper(words[1], int(words[2])))
+        except (IndexError, ValueError):
+            util.die("aiws retro paper [preset " + "|".join(PAPER_PRESETS) + " | "
+                     + "|".join(PAPER) + " N]")
         for n in notes:
             util.say(n)
         return 0

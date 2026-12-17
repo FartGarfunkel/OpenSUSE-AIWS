@@ -4416,6 +4416,44 @@ class RetroPage(Page):
         l.addWidget(setting_row("Back to the defaults", "Brightness 100 %, contrast 0 %, gamma 100 %", reset))
         self.lay.addWidget(c)
 
+        # the paper: how the Muted and Blend colours look like colour e-paper / NXTPAPER
+        from .. import retro as _retro
+        c, l = card("Paper", "How the Muted and Blend colours look like colour e-paper or a TCL NXTPAPER screen. "
+                             "Start from a real screen, then tune it; Contrast above sets how deep the ink is.")
+        self.paper_preset = QComboBox()
+        for pid, (title, _vals) in _retro.PAPER_PRESETS.items():
+            self.paper_preset.addItem(title, pid)
+        self.paper_preset.addItem("Custom", "custom")
+        self.paper_preset.activated.connect(self._paper_preset)
+        l.addWidget(setting_row("Like", "A preset after a real screen: picking one sets everything below", self.paper_preset))
+        self.paper: dict[str, tuple[QSlider, QLabel]] = {}
+        for name, title, desc, unit in (
+                ("warmth", "Warmth", "The front light: cool (blue-white) · 0 neutral · warm (an e-reader's amber)", ""),
+                ("white", "Paper white", "How light the page is: real e-paper is a light grey, never a lit white", "%"),
+                ("colour", "Colour", "The strongest colour the page holds: low like Kaleido's watercolour, high like NXTPAPER", "%"),
+                ("grain", "Texture", "The matte surface: a fine grain fixed to the screen (0: smooth)", "%")):
+            lo, hi, _d = _retro.PAPER[name]
+            sl = QSlider(Qt.Orientation.Horizontal)
+            sl.setRange(lo, hi)
+            sl.setSingleStep(5)
+            sl.setPageStep(10)
+            sl.setMinimumWidth(240)
+            val = label("", "kvVal")
+            sl.valueChanged.connect(lambda v, lab=val, u=unit: lab.setText(f"{v:+d}" if not u else f"{v}{u}"))
+            sl.valueChanged.connect(lambda _v, n=name: self._paper(n))
+            pw = QWidget()
+            ph = QHBoxLayout(pw)
+            ph.setContentsMargins(0, 0, 0, 0)
+            ph.addWidget(sl, 1)
+            ph.addWidget(val)
+            l.addWidget(setting_row(title, desc, pw))
+            self.paper[name] = (sl, val)
+        self.paper_ink = ToggleSwitch(False)
+        self.paper_ink.toggled.connect(lambda _v: self._paper("ink"))
+        l.addWidget(setting_row("E Ink dithering", "Only 16 levels a colour, like E Ink's 4,096 colours: photos and "
+                                                   "gradients get its fine dot pattern", self.paper_ink))
+        self.lay.addWidget(c)
+
         c, l = card("CRT", "Scanlines, a phosphor glow and darker edges over everything on screen, games and videos "
                            "included. Subtle by default; 0 switches it off.")
         self.crt = QSlider(Qt.Orientation.Horizontal)
@@ -4535,6 +4573,19 @@ class RetroPage(Page):
                 sl.setValue(int(st.get(name, {"brightness": 100, "contrast": 0, "gamma": 100}[name])))
                 sl.blockSignals(False)
                 val.setText(f"{sl.value()}%")
+        for name, (sl, val) in self.paper.items():
+            if not sl.isSliderDown() and f"paper_{name}" not in self._live_pending and f"paper_{name}" in st:
+                sl.blockSignals(True)
+                sl.setValue(int(st[f"paper_{name}"]))
+                sl.blockSignals(False)
+                val.setText(f"{sl.value():+d}" if name == "warmth" else f"{sl.value()}%")
+        if "paper_ink" in st and "paper_ink" not in self._live_pending:
+            self.paper_ink.blockSignals(True)
+            self.paper_ink.setChecked(bool(st["paper_ink"]))
+            self.paper_ink.blockSignals(False)
+        i = self.paper_preset.findData(st.get("paper_preset", "custom"))
+        if i >= 0:
+            self.paper_preset.setCurrentIndex(i)
         if not self.crt.isSliderDown() and "crt" not in self._live_pending:
             self.crt.blockSignals(True)
             self.crt.setValue(int(st.get("crt", 40)))
@@ -4657,6 +4708,27 @@ class RetroPage(Page):
             return retro.set_picture(name, v)
 
         self._live(name, work)
+
+    def _paper(self, name: str) -> None:
+        v = int(self.paper_ink.isChecked()) if name == "ink" else self.paper[name][0].value()
+        self.paper_preset.setCurrentIndex(self.paper_preset.findData("custom"))
+
+        def work():
+            from .. import retro
+            return retro.set_paper(name, v)
+
+        self._live(f"paper_{name}", work)
+
+    def _paper_preset(self, _i: int) -> None:
+        pid = self.paper_preset.currentData()
+        if pid == "custom":
+            return
+
+        def work():
+            from .. import retro
+            return retro.set_paper_preset(pid)
+
+        self.win.runner.run(work, done=lambda _notes: self.refresh())
 
     def _picture_reset(self) -> None:
         def work():
