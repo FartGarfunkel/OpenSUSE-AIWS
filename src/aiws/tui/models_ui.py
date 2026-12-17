@@ -1248,7 +1248,10 @@ class ModelsApp(App):
                 b.disabled = True
             return
         if t.backend == "strata":
-            pull.label, pull.disabled = "▶ Launch Strata", False
+            if t.name in models.STRATA_PACKS and not t.installed:
+                pull.label, pull.disabled = "⬇ Download", False      # plain download, no Strata needed
+            else:
+                pull.label, pull.disabled = "▶ Launch Strata", False
             run.disabled = stop.disabled = dele.disabled = True
             return
         if t.backend == "gguf":
@@ -1345,7 +1348,7 @@ class ModelsApp(App):
         if t is None:
             self.notify("Select a model first.", severity="warning")
             return
-        if t.backend == "strata":
+        if t.backend == "strata" and t.name not in models.STRATA_PACKS:
             self._strata()
             return
         if t.backend == "gguf":
@@ -1499,7 +1502,8 @@ class ModelsApp(App):
             try:
                 # models.pull would try to install Ollama (sudo) if it's gone;
                 # never let that happen behind the UI.
-                if not (models.ollama_installed() and models.ollama_up()):
+                direct = models.is_direct(d.name)     # Strata packs / split HF GGUFs: no Ollama
+                if not direct and not (models.ollama_installed() and models.ollama_up()):
                     raise RuntimeError("Ollama is not running (press d again to set it up)")
                 models.pull(d.name, progress=progress)
                 d.state, d.status = "done", "ready"
@@ -1510,7 +1514,7 @@ class ModelsApp(App):
             except Exception as e:
                 d.state, d.error = "failed", str(getattr(e, "reason", e)) or type(e).__name__
             d.finished = time.monotonic()
-            if d.state == "done":
+            if d.state == "done" and not models.is_direct(d.name):
                 try:
                     models.sync_agents()
                 except Exception:
