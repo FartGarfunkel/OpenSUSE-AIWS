@@ -143,7 +143,7 @@ vec3 inkLevels(vec3 c)
 
 // the matte surface: fixed to the screen's pixels (never moving, never shimmering), a fine
 // tooth with a coarser fibre under it, -0.5..0.5
-float paperGrain()
+float matteGrain()
 {
     vec2 p = floor(gl_FragCoord.xy);
     float fine = fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
@@ -184,7 +184,7 @@ vec3 paperModel(vec3 c, float w, float neutralPull, vec3 tl, float lt)
     // the page's own warm tone shows through everything but the phosphor's colours
     o.yz += paper * (1.0 - mono) * paperTint() * (0.35 + 0.65 * t);
     // the matte grain, stronger on the light page than in the ink
-    o.x += paper * 0.03 * paperGrain * paperGrain() * (0.35 + 0.65 * t);
+    o.x += paper * 0.03 * paperGrain * matteGrain() * (0.35 + 0.65 * t);
     return max(fromOklab(o), vec3(0.0));
 }
 

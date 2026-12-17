@@ -109,6 +109,7 @@ private:
     int m_fullFrames = 3;         // paint whole screens into fresh textures first
     std::map<KWin::LogicalOutput *, Offscreen> m_offscreen;
     std::unique_ptr<KWin::GLShader> m_shader;
+    bool m_shaderFailed = false;  // the CRT shader did not compile: never retried per frame
     std::unique_ptr<KWin::GLShader> m_maskShader;
     std::unique_ptr<KWin::GLShader> m_morphShader;
     std::unique_ptr<KWin::GLShader> m_holdShader;

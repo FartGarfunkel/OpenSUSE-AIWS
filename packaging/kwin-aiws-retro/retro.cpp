@@ -64,6 +64,7 @@ void RetroEffect::dropShaders()
     // read again at the next frame (a changed ShaderDir, or its files)
     effects->makeOpenGLContextCurrent();
     m_shader.reset();
+    m_shaderFailed = false;           // a changed setting or file: worth one more try
     m_maskShader.reset();
     m_morphShader.reset();
     m_holdShader.reset();
@@ -385,9 +386,13 @@ RetroEffect::Offscreen *RetroEffect::ensure(const RenderTarget &renderTarget, co
 bool RetroEffect::paintScreen(const RenderTarget &renderTarget, const RenderViewport &viewport, int mask,
                               const Region &deviceRegion, LogicalOutput *screen)
 {
-    if (!m_shader) {
+    // a shader that does not compile is tried once, not every frame: a compile and its
+    // logged source per frame brought the whole desktop down to a frame every few seconds
+    // (1.4.0). It is tried again only after the settings change (dropShaders).
+    if (!m_shader && !m_shaderFailed) {
         m_shader = loadShader(QStringLiteral("retro.frag"));
         if (!m_shader) {
+            m_shaderFailed = true;
             qCCritical(AIWS_RETRO) << "AIWS Retro: the CRT shader did not compile; drawing without it";
         }
     }

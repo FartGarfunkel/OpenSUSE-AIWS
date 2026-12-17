@@ -16,6 +16,8 @@ import os
 import pathlib
 import re
 import sys
+import shutil
+import subprocess
 import tempfile
 import unittest
 from unittest import mock
@@ -124,6 +126,32 @@ class Artwork(unittest.TestCase):
             self.assertEqual(art.mime_icon(name), f"aiws-retro-{kind}", name)
             self.assertIn(art.mime_icon(name), art.RETRO_ICONS)
         self.assertIn("FollowsColorScheme=true", art.icon_index())
+
+
+@unittest.skipUnless(shutil.which("glslangValidator"), "glslangValidator (package glslang-devel/glslang) not installed")
+class ShadersCompile(unittest.TestCase):
+    """Every CRT shader compiles. 1.4.0 shipped a name clash (the uniform paperGrain and a
+    function paperGrain()) that KWin's string checks could not see: the effect then tried to
+    compile on every frame and the desktop ran at a frame every few seconds."""
+
+    STUB = ("uniform float destinationReferenceLuminance;\n"
+            "vec4 sourceEncodingToNitsInDestinationColorspace(vec4 c) { return c; }\n"
+            "vec4 nitsToDestinationEncoding(vec4 c) { return c; }\n")
+
+    def test_every_shader_compiles(self):
+        shaders = sorted((ROOT / "packaging" / "kwin-aiws-retro" / "shaders").glob("*.frag"))
+        self.assertTrue(shaders)
+        with tempfile.TemporaryDirectory() as t:
+            for f in shaders:
+                out = pathlib.Path(t) / f.name
+                out.write_text(f.read_text().replace('#include "colormanagement.glsl"', self.STUB))
+                r = subprocess.run(["glslangValidator", str(out)], capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, f"{f.name}:\n{r.stdout}{r.stderr}")
+
+    def test_a_broken_shader_is_never_retried_per_frame(self):
+        cpp = (ROOT / "packaging" / "kwin-aiws-retro" / "retro.cpp").read_text()
+        self.assertIn("if (!m_shader && !m_shaderFailed) {", cpp)
+        self.assertIn("m_shaderFailed = false;", cpp)       # only a changed setting tries again
 
 
 class EnvManager(unittest.TestCase):
@@ -563,8 +591,8 @@ class Customise(unittest.TestCase):
         self.assertIn("matches(m_viewerClasses, cls) ? KindViewer : KindApp", (base / "retro.cpp").read_text())
         self.assertIn('name="ViewerClasses"', (base / "retroconfig.kcfg").read_text())
         spec = (ROOT / "packaging" / "kwin6-effect-aiws-retro.spec").read_text()
-        self.assertIn("Version:        1.4.0", spec)          # installed PCs rebuild the effect
-        self.assertIn("VERSION 1.4.0", (base / "CMakeLists.txt").read_text())
+        self.assertIn("Version:        1.4.1", spec)          # installed PCs rebuild the effect
+        self.assertIn("VERSION 1.4.1", (base / "CMakeLists.txt").read_text())
         # Omarchy's plugin strip over the Plasma bar is the bar (aiws plugins)
         cpp = (base / "retro.cpp").read_text()
         self.assertIn("matches(m_barClasses, cls) && overDock(g)", cpp)
